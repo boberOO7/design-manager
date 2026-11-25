@@ -66,10 +66,10 @@
 
 ```bash
 # Find formula for slide type
-python ../design-system/scripts/search-slides.py "problem agitation" -d copy
+python scripts/search-slides.py "problem agitation" -d copy
 
 # Get emotion-appropriate formula
-python ../design-system/scripts/search-slides.py "urgency cta" -d copy
+python scripts/search-slides.py "urgency cta" -d copy
 ```
 
 ## Quick Reference

@@ -111,8 +111,6 @@ credentials.
 | `pnpm dev:refresh-prod` | Download, sanitize, and restore a linked production snapshot locally. |
 | `pnpm dev:reset` | Restore the cached sanitized snapshot locally without remote access. |
 | `pnpm bootstrap-studio` | Interactively create a studio and first administrator. |
-| `graphify query "<question>"` | Query the repository knowledge graph. |
-| `graphify update .` | Refresh the graph after source or documentation changes. |
 
 ## Database changes and generated types
 

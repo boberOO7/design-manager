@@ -57,10 +57,7 @@ const TAILWIND_CONFIGS = [
   'tailwind.config.mjs',
   'tailwind.config.ts'
 ];
-// Sibling sub-skill, resolved from this file's location so it works in every
-// install context (plugin cache, project or --global CLI install), not only
-// when the process runs from a project root that contains .claude/skills/.
-const GENERATE_TOKENS_SCRIPT = path.resolve(__dirname, '..', '..', 'design-system', 'scripts', 'generate-tokens.cjs');
+const GENERATE_TOKENS_SCRIPT = path.join(__dirname, 'generate-tokens.cjs');
 
 /**
  * Find project files that already act as design-token sources.
@@ -406,7 +403,7 @@ function main() {
       console.error('⚠️  Failed to regenerate CSS:', e.message);
     }
   } else {
-    console.warn(`⚠️  design-system sub-skill not found at ${generateScript}; ${DESIGN_TOKENS_CSS} not regenerated`);
+    console.warn(`⚠️  Token generator missing at ${generateScript}; ${DESIGN_TOKENS_CSS} not regenerated`);
   }
 
   console.log('\n✨ Brand sync complete!');

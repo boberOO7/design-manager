@@ -19,9 +19,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parent.parent
 SCRIPT = SCRIPTS / "sync-brand-to-tokens.cjs"
 BRAND_STARTER = SCRIPTS.parent / "templates" / "brand-guidelines-starter.md"
-TOKENS_STARTER = (
-    SCRIPTS.parent.parent / "design-system" / "templates" / "design-tokens-starter.json"
-)
+TOKENS_STARTER = SCRIPTS.parent / "templates" / "design-tokens-starter.json"
 
 
 def _run(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
@@ -62,10 +60,7 @@ def test_sync_parses_bundled_starter_template(tmp_path):
     assert primitive["secondary"]["500"]["$value"] == "#8B5CF6"
     assert primitive["accent"]["500"]["$value"] == "#10B981"
 
-    # #474: the sibling design-system script is resolved from this skill's own
-    # location, so the CSS regeneration must run even though tmp_path has no
-    # .claude/skills/ tree. Before the fix it was resolved from the working
-    # directory and silently skipped in every layout but a project install.
+    # The generator resolves relative to the skill, even in a standalone project.
     assert "Regenerated" in result.stdout, result.stdout
     css = tmp_path / "assets" / "design-tokens.css"
     assert css.exists() and css.stat().st_size > 0

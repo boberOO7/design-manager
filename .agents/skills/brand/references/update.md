@@ -94,8 +94,7 @@ Output summary:
 
 ## Skills Used
 
-- `brand` - Brand context extraction and sync
-- `design-system` - Token generation
+Brand provides context extraction, token generation, and sync.
 
 ## Examples
 

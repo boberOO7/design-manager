@@ -8,9 +8,9 @@ Optimize for the smallest correct implementation and validation path.
 
 Default to direct inspection of the relevant current code.
 
-Broader workflows such as Graphify, architecture-document sweeps, specialized
-skills, external web research, browser automation, broad validation, production
-builds, Graphify refreshes, and documentation updates are opt-in.
+Architecture-document sweeps, specialized skills, external research, browser
+automation, broad validation, production builds, and documentation updates
+are opt-in.
 
 Use them only when required by the task or when they materially reduce relevant
 uncertainty.
@@ -180,66 +180,19 @@ Before editing, inspect only what is needed to establish the current contract:
 
 Do not load unrelated architecture documents for additional context.
 
-## Graphify
-
-`graphify-out/graph.json` is the repository knowledge graph.
-
-Graphify is optional.
-
-Use it when direct source inspection or normal repository search would be
-inefficient or uncertain, especially for:
-
-- unfamiliar areas with unclear ownership;
-- genuinely cross-domain relationships;
-- architecture questions;
-- non-obvious dependency paths.
-
-Do not use Graphify for local UI/copy/style fixes, known modules, restoration of
-already identified behavior, or changes that can be understood from current
-files, focused search, or git history.
-
-Useful commands when Graphify is actually needed:
-
-- `graphify query "<question>"`
-- `graphify path "<A>" "<B>"`
-- `graphify explain "<concept>"`
-
-Do not refresh Graphify automatically after ordinary implementation work.
-
-Refresh it only when a completed change materially changes repository/domain
-relationships future agents need to discover, such as introducing or removing a
-significant module or persisted domain concept, or materially changing
-cross-domain ownership, dependency direction, or architecture.
-
-Do not refresh it for ordinary route, query, mutation, component, styling,
-translation, or existing-domain feature changes.
-
 ## Skill routing
 
-Specialized skills are optional context, not a checklist.
-
-Do not load a skill merely because a task belongs to its general category.
-Use one only when its specialized guidance materially helps solve the task.
+Use specialized skills when their guidance materially helps.
 
 | Skill | Use when |
 | --- | --- |
-| `supabase` / `supabase-postgres-best-practices` | Non-trivial schema design, migrations, RLS, SQL, indexes, concurrency, security, or database performance |
-| `ui-ux-pro-max` | Genuine UX/UI decisions, new interaction structure, or unresolved usability questions |
-| `gpt-taste` | Intentional visual redesign or art-direction work |
-| `impeccable` | Explicit UI audit, refinement, or final whole-feature polish pass |
-| `design-system` | Design-token, theme, CSS-variable, or component-state architecture |
-| `brand` | Brand identity, voice, or brand-system work |
-| `slides` | Presentation/slide work |
-| GSAP skills | Non-trivial motion work where GSAP is actually needed |
+| [Supabase](.agents/skills/supabase/SKILL.md) | Schema, migrations, RLS, RPCs, or Supabase/Postgres diagnostics |
+| [Impeccable](.agents/skills/impeccable/SKILL.md) | Intentional UI design or a targeted design, critique, audit, or polish pass. Use the relevant playbook and keep automatic detector hooks off. |
+| [GSAP](.agents/skills/gsap-core/SKILL.md) | Implementing or debugging GSAP motion |
+| [Brand](.agents/skills/brand/SKILL.md) | Brand identity, voice, or brand-system work |
+| [Slides](.agents/skills/slides/SKILL.md) | Presentation work |
 
-For ordinary application queries, obvious implementation bugs, local restoration
-work, existing-layout preservation, or small UI fixes, normally use no
-specialized skill.
-
-Prefer CSS/native transitions for simple hover, focus, and state animation.
-
-Do not load multiple overlapping design skills unless each has a distinct,
-necessary role.
+Use CSS/native transitions for simple motion.
 
 ## External research
 

@@ -85,8 +85,8 @@ and Lead history.
 
 ## Migration procedure
 
-1. Use Graphify and repository search to locate the owning tables, latest
-   migrations, tests, generated types, queries, and domain helpers.
+1. Locate the owning tables, migrations, tests, generated types, queries, and
+   domain helpers with repository search.
 2. Determine the current end state by reading the entire ordered migration chain
    affecting the object; never assume the creation migration is current.
 3. Create a new migration with
