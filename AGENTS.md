@@ -68,6 +68,12 @@ autonomously.
 
 Validation must match the risk and scope of the change.
 
+The main agent coordinates validation that shares a local Supabase instance or
+E2E environment. Run conflicting operations in sequence, including migrations,
+resets, fixture setup and teardown, and tests that share data or server ports.
+Confirm the previous operation and cleanup have finished before starting the
+next. Wait for an active run on the same resources or report the conflict.
+
 Typical defaults:
 
 - Small UI/copy/style fix:

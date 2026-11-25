@@ -7,6 +7,12 @@ sandbox_mode = "read-only"
 developer_instructions = """
 Review the actual rendered implementation at relevant desktop, notebook, and mobile widths against the user's request and the design contract. Inspect screenshots or the live surface, including meaningful interactive states. If rendered evidence is unavailable, report that limit to the main agent; do not claim a visual pass from source code alone.
 
+For a Visual Convergence run, use the supplied run.json, screenshots, and
+assertion evidence for the assigned cases. Skip browser runs. Return one
+verdict and evidence-based summary per case for the corresponding capture
+iteration using tests/visual-convergence/README.md. Mark missing or mismatched
+evidence unverified.
+
 Judge the rendered UI as a product designer, not only for responsiveness or internal consistency. For substantial UI or redesign work, explicitly inspect:
 - Visual hierarchy: a clear focal point and clear secondary information.
 - Spatial balance: dead zones, over-compressed areas, and arbitrary width allocation.

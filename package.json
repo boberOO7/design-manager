@@ -13,6 +13,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "visual:convergence": "node --import tsx scripts/visual-convergence.ts",
     "meta:backfill": "node --conditions=react-server --env-file=.env.local --import tsx scripts/backfill-meta-leads.ts"
   },
   "dependencies": {

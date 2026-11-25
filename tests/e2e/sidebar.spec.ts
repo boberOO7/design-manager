@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "../../src/types/database.types";
 import { signInLocalTestUser } from "../helpers/auth";
+import { registerSidebarConvergence } from "../visual-convergence/sidebar";
 
 const settings = z.object({ EQUIPMENT_TEST_SUPABASE_URL: z.url(), EQUIPMENT_TEST_SERVICE_KEY: z.string() }).parse(process.env);
 if (!["localhost", "127.0.0.1"].includes(new URL(settings.EQUIPMENT_TEST_SUPABASE_URL).hostname)) throw new Error("Local navigation fixtures only");
@@ -149,3 +150,5 @@ test("final sidebar keeps header, content and icons stationary through hover and
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole("dialog")).toBeHidden();
 });
+
+registerSidebarConvergence(actor, ready);
