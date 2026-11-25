@@ -50,7 +50,7 @@ function QuickIncomeForm({ data, project, stream, today, onPending, onSaved }: {
   const [contractor, setContractor] = useState("");
   const defaultCategory = data.categories.find(category => !category.archived_at && category.default_key === (stream === "contractor_bonus" ? "contractor_bonus" : "other_income"));
   const matchingAccounts = activeAccounts.filter(account => account.currency === currency);
-  return <FinanceActionForm action={saveProjectIncome} onSaved={result => onSaved(result.id)} onPending={onPending}
+  return <FinanceActionForm mobileStickyActions action={saveProjectIncome} onSaved={result => onSaved(result.id)} onPending={onPending}
     label={t(mode === "received" ? "projectIncome.saveReceived" : "projectIncome.saveExpected")}
     disabled={!defaultCategory || (mode === "received" && (!accountId || !matchingAccounts.some(account => account.id === accountId)))} submitClassName="min-h-11">
     <input type="hidden" name="projectId" value={project.projectId}/><input type="hidden" name="stream" value={stream}/>

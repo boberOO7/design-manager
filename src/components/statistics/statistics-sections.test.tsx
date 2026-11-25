@@ -78,4 +78,13 @@ describe("employee time-off statistics table", () => {
     expect(markup).toContain("table-fixed");
     expect([...markup.matchAll(/<col class="w-36"/g)]).toHaveLength(7);
   });
+
+  it("keeps mobile employee details equal to the desktop hours with a nonstandard workday", async () => {
+    const { cells, markup } = await table(2.25, true, true, 450);
+    const mobile = markup.slice(markup.indexOf('data-testid="attendance-comparison"'), markup.indexOf('<table'));
+    const values = [...mobile.matchAll(/<dd\b[^>]*>(.*?)<\/dd>/g)].map(match => match[1].replace(/<[^>]*>/g, "").trim());
+    expect(values).toEqual(cells.slice(1, -1).map(value => `${value} год:хв`));
+    expect(mobile).toContain("2:00");
+    expect(mobile).toContain("Майбутні плани");
+  });
 });

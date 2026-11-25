@@ -221,10 +221,15 @@ test("review timer island morphs without shifting the header and shares state ac
   await expect(island).toHaveCSS("height", "36px");
 
   // Layout checks share this live session and do not start extra timers.
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024, 390, 360]) {
     await page.setViewportSize({ width, height: 844 });
     const assertLayout = async () => {
-      expect((await header.boundingBox())?.height).toBe(headerHeight);
+      const height = (await header.boundingBox())?.height ?? 0;
+      if (width < 1024) {
+        expect(height).toBeGreaterThan(headerHeight ?? 0);
+        expect(height).toBeLessThanOrEqual(128);
+        await expect(header.locator("[data-header-profile]")).toBeVisible();
+      } else expect(height).toBe(headerHeight);
       const bounds = await island.boundingBox();
       const headerBounds = await header.boundingBox();
       if (!bounds || !headerBounds) throw new Error("Expected header and island bounds");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import mobile from "./statistics-mobile.module.css";
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -34,23 +35,24 @@ export function TaskTimeReport({ report }: { report: ReturnType<typeof buildWork
       {filter(t("taskTimeAllStages"), stage, setStage, stages)}
       {filter(t("taskTimeAllEmployees"), employeeId, setEmployeeId, employees)}
     </div>
+    <div className="flex justify-end border-t border-[var(--ui-border-subtle)] px-5 py-2 sm:hidden"><button type="button" aria-label={t("taskTimeSort")} aria-pressed={ascending} onClick={() => setAscending(value => !value)} className="inline-flex min-h-11 items-center gap-2 rounded text-xs font-medium text-[var(--ui-text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{t("taskTimeTotal")}{ascending ? <ArrowUp className="size-3.5" aria-hidden="true" /> : <ArrowDown className="size-3.5" aria-hidden="true" />}</button></div>
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-xs">
+      <table className={`w-full text-left text-xs ${mobile.taskTime}`}>
         <thead className="border-y border-[var(--ui-border-subtle)] text-[var(--ui-text-muted)]"><tr>
           <th scope="col" className="px-5 py-3 font-medium">{t("taskTimeTask")}</th>
           <th scope="col" className="px-5 py-3 font-medium">{t("taskTimeProject")}</th>
           <th scope="col" className="px-5 py-3 text-right font-medium">{t("taskWork")}</th>
           <th scope="col" className="px-5 py-3 text-right font-medium">{t("reviewWork")}</th>
-          <th scope="col" aria-sort={ascending ? "ascending" : "descending"} className="px-5 py-2 text-right font-medium"><button type="button" onClick={() => setAscending(value => !value)} className="inline-flex min-h-9 items-center justify-end gap-1 whitespace-nowrap rounded focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{t("taskTimeTotal")}{ascending ? <ArrowUp className="size-3.5" aria-hidden="true" /> : <ArrowDown className="size-3.5" aria-hidden="true" />}</button></th>
+          <th scope="col" aria-sort={ascending ? "ascending" : "descending"} className="px-5 py-2 text-right font-medium"><span className="sm:hidden">{t("taskTimeTotal")}</span><button type="button" onClick={() => setAscending(value => !value)} className="hidden min-h-9 sm:inline-flex items-center justify-end gap-1 whitespace-nowrap rounded focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{t("taskTimeTotal")}{ascending ? <ArrowUp className="size-3.5" aria-hidden="true" /> : <ArrowDown className="size-3.5" aria-hidden="true" />}</button></th>
           <th scope="col" className="px-5 py-3 text-right font-medium">{t("taskTimeEmployees")}</th>
         </tr></thead>
         <tbody className="divide-y divide-[var(--ui-border-subtle)]">{rows.map(task => <tr key={task.id}>
           <th scope="row" className="min-w-44 px-5 py-3 font-medium"><Link href={`/projects/${task.project_id}?task=${task.id}`} className="rounded text-[var(--ui-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{task.title}</Link><p className="mt-1 text-[10px] font-normal text-[var(--ui-text-muted)]">{task.stageName}</p></th>
-          <td className="min-w-36 px-5 py-3 text-[var(--ui-text-secondary)]">{task.projectName ?? t("unavailableProject")}{task.directionName ? <p className="mt-1 text-[10px] text-[var(--ui-text-muted)]">{task.directionName}</p> : null}</td>
-          <td className={`whitespace-nowrap px-5 py-3 text-right tabular-nums ${task.taskMinutes ? "text-[var(--ui-text-secondary)]" : "text-[var(--ui-text-muted)]"}`}>{formatStatisticsDuration(task.taskMinutes / 60)} <span className="text-[var(--ui-text-muted)]">{t("durationUnit")}</span></td>
-          <td className={`whitespace-nowrap px-5 py-3 text-right tabular-nums ${task.reviewMinutes ? "text-[var(--ui-success-text)]" : "text-[var(--ui-text-muted)]"}`}>{formatStatisticsDuration(task.reviewMinutes / 60)} <span className="text-[var(--ui-text-muted)]">{t("durationUnit")}</span></td>
-          <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums text-[var(--ui-text)]">{formatStatisticsDuration(task.totalMinutes / 60)} <span className="font-normal text-[var(--ui-text-muted)]">{t("durationUnit")}</span></td>
-          <td className="px-5 py-3 text-right tabular-nums text-[var(--ui-text-secondary)]">{task.employees.length}</td>
+          <td data-label={t("taskTimeProject")} className="min-w-36 px-5 py-3 text-[var(--ui-text-secondary)]">{task.projectName ?? t("unavailableProject")}{task.directionName ? <p className="mt-1 text-[10px] text-[var(--ui-text-muted)]">{task.directionName}</p> : null}</td>
+          <td data-label={t("taskWork")} className={`whitespace-nowrap px-5 py-3 text-right tabular-nums ${task.taskMinutes ? "text-[var(--ui-text-secondary)]" : "text-[var(--ui-text-muted)]"}`}>{formatStatisticsDuration(task.taskMinutes / 60)} <span className="text-[var(--ui-text-muted)]">{t("durationUnit")}</span></td>
+          <td data-label={t("reviewWork")} className={`whitespace-nowrap px-5 py-3 text-right tabular-nums ${task.reviewMinutes ? "text-[var(--ui-success-text)]" : "text-[var(--ui-text-muted)]"}`}>{formatStatisticsDuration(task.reviewMinutes / 60)} <span className="text-[var(--ui-text-muted)]">{t("durationUnit")}</span></td>
+          <td data-label={t("taskTimeTotal")} className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums text-[var(--ui-text)]">{formatStatisticsDuration(task.totalMinutes / 60)} <span className="font-normal text-[var(--ui-text-muted)]">{t("durationUnit")}</span></td>
+          <td data-label={t("taskTimeEmployees")} className="px-5 py-3 text-right tabular-nums text-[var(--ui-text-secondary)]">{task.employees.length}</td>
         </tr>)}</tbody>
       </table>
     </div>

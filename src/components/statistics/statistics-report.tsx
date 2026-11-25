@@ -15,6 +15,7 @@ import { StatisticsMotion } from "./statistics-motion";
 import { StatisticsTooltipLink } from "./statistics-tooltip-link";
 import { TeamActivityCalendar } from "./team-activity-calendar";
 import { StatisticsPeopleProvider, StatisticsPeopleToggle } from "./statistics-people-scope";
+import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 
 export async function StatisticsShell({ period, section, range, children }: {
   period: StatisticsPeriod; section: StatisticsSection; range?: StatisticsStreams["range"]; children: ReactNode;
@@ -29,13 +30,13 @@ export async function StatisticsShell({ period, section, range, children }: {
       </div> : undefined} />
 
     <div className="flex flex-wrap items-center justify-between gap-3">
-    <nav aria-label={t("sections")} className="flex w-full flex-wrap gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:w-fit">
+    <ScrollableTabs activeKey={section} label={t("sections")} className="w-full sm:w-fit" contentClassName="flex flex-wrap gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1">
       {statisticsSections.map(item => <Link key={item} href={`/statistics?period=${period}&section=${item}`} scroll={false} aria-current={section === item ? "page" : undefined} className="flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-[var(--ui-radius-control)] px-2 text-xs font-medium sm:flex-none sm:px-4 sm:text-sm text-[var(--ui-text-secondary)] transition-colors duration-[180ms] hover:bg-[var(--ui-surface)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] aria-[current=page]:bg-[var(--ui-surface)] aria-[current=page]:text-[var(--ui-text)] aria-[current=page]:shadow-[var(--ui-shadow-panel)]">{t(`section_${item}`)}</Link>)}
-    </nav>
-    {section !== "feedback" ? <nav aria-label={t("period")} className="flex max-w-full flex-wrap gap-1 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-1">
+    </ScrollableTabs>
+    {section !== "feedback" ? <ScrollableTabs activeKey={period} label={t("period")} className="w-fit" contentClassName="flex flex-wrap gap-1 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-1">
       {statisticsPeriods.map(item => <Link key={item} href={`/statistics?period=${item}&section=${section}`} scroll={false} aria-current={period === item ? "page" : undefined}
-        className={`rounded-[calc(var(--ui-radius-control)-2px)] px-2.5 py-2 text-xs font-medium transition-colors duration-[180ms] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] sm:px-3 ${period === item ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)]"}`}>{t(`period${item}`)}</Link>)}
-    </nav> : null}
+        className={`inline-flex min-h-11 items-center rounded-[calc(var(--ui-radius-control)-2px)] px-2.5 py-2 text-xs font-medium transition-colors duration-[180ms] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] sm:min-h-0 sm:px-3 ${period === item ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)]"}`}>{t(`period${item}`)}</Link>)}
+    </ScrollableTabs> : null}
     </div>
     <div key={`${section}:${period}`} className="min-w-0 space-y-4">{children}
       {section !== "feedback" ? <details className="text-xs text-[var(--ui-text-muted)]"><summary className="w-fit cursor-pointer rounded py-2 font-medium transition-colors duration-[180ms] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{t("definitions")}</summary><dl className="mt-2 divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-subtle)] px-4 leading-5">{["history", section].map(key => <div key={key} className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr]"><dt className="font-medium text-[var(--ui-text-secondary)]">{t(`method_${key}_label`)}</dt><dd>{t(`method_${key}`)}</dd></div>)}</dl></details> : null}

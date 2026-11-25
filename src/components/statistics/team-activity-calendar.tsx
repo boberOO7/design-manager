@@ -6,6 +6,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { Select, SelectItem } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatStatisticsDuration } from "@/lib/statistics";
@@ -85,18 +86,18 @@ export function TeamActivityCalendar({ today }: { today: string }) {
       <h2 id="stats-team-activity-title" className="flex items-center gap-1 text-base font-semibold text-[var(--ui-text)]">
         {t("activityTitle")}<StatisticsInfo label={t("activityTitle")}><p>{t("activityDefinition")}</p></StatisticsInfo>
       </h2>
-      <nav aria-label={t("activityMonthNavigation")} className="flex items-center gap-1">
-        <Button variant="ghost" size="sm" className="size-8 px-0" aria-label={t("activityPreviousMonth")} onClick={() => setMonth(shiftActivityMonth(month, -1))}><ChevronLeft className="size-4" aria-hidden="true" /></Button>
-        <span data-testid="activity-month" aria-live="polite" className="min-w-36 text-center text-xs font-medium capitalize text-[var(--ui-text)]">{monthLabel}</span>
-        <Button variant="ghost" size="sm" className="size-8 px-0" aria-label={t("activityNextMonth")} onClick={() => setMonth(shiftActivityMonth(month, 1))}><ChevronRight className="size-4" aria-hidden="true" /></Button>
-        <Button variant="outline" size="sm" className="ml-1 text-xs" onClick={() => setMonth(currentMonth)}>{t("activityToday")}</Button>
+      <nav aria-label={t("activityMonthNavigation")} className="flex w-full items-center gap-1 sm:w-auto">
+        <Button variant="ghost" size="sm" className="size-11 shrink-0 px-0 sm:size-8" aria-label={t("activityPreviousMonth")} onClick={() => setMonth(shiftActivityMonth(month, -1))}><ChevronLeft className="size-4" aria-hidden="true" /></Button>
+        <span data-testid="activity-month" aria-live="polite" className="min-w-0 flex-1 whitespace-nowrap text-center text-xs font-medium capitalize text-[var(--ui-text)] sm:min-w-36 sm:flex-none">{monthLabel}</span>
+        <Button variant="ghost" size="sm" className="size-11 shrink-0 px-0 sm:size-8" aria-label={t("activityNextMonth")} onClick={() => setMonth(shiftActivityMonth(month, 1))}><ChevronRight className="size-4" aria-hidden="true" /></Button>
+        <Button variant="outline" size="sm" className="ml-1 h-11 shrink-0 text-xs max-sm:px-2 sm:h-8" onClick={() => setMonth(currentMonth)}>{t("activityToday")}</Button>
       </nav>
     </div>
     {failed ? <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-xs text-[var(--ui-danger-text)]"><span>{t("activityLoadFailed")}</span><Button variant="ghost" size="sm" onClick={() => setRetry(value => value + 1)}>{t("activityRetry")}</Button></div> : null}
     <div aria-busy={loading} className="relative">
       {!current ? <p role="status" className={`${report ? "absolute inset-0" : ""} px-4 py-8 text-xs text-[var(--ui-text-muted)]`}>{loading ? t("activityLoading") : t("activityNoData")}</p> : null}
       {report ? <div className={current ? "" : "invisible"} aria-hidden={!current}>
-        {people.length ? <ActivityGrid report={{ ...report, people }} liveAvailable={!failed && !!current} />
+        {people.length ? <><MobileActivityCalendar report={{ ...report, people }} liveAvailable={!failed && !!current} /><ActivityGrid report={{ ...report, people }} liveAvailable={!failed && !!current} /></>
           : <p className="px-4 py-8 text-xs text-[var(--ui-text-muted)]">{t("activityNoPeople")}</p>}
       </div> : null}
     </div>
@@ -119,7 +120,7 @@ function ActivityGrid({ report, liveAvailable }: { report: TeamActivityReport; l
   const locale = useLocale();
   const dates = report.people[0].days.map(day => day.date);
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "narrow", timeZone: "UTC" });
-  return <div className="overflow-x-auto px-4 pb-3 [scrollbar-gutter:stable]" data-testid="activity-scroll">
+  return <div className="hidden overflow-x-auto px-4 pb-3 [scrollbar-gutter:stable] sm:block" data-testid="activity-scroll">
     <table className="w-full table-fixed border-separate border-spacing-0 text-xs" style={{ minWidth: `${208 + dates.length * 28}px` }} aria-label={t("activityTitle")}>
       <thead><tr>
         <th scope="col" className="sticky left-0 z-20 w-52 bg-[var(--ui-surface)] py-3 pr-3 text-left text-[11px] font-medium text-[var(--ui-text-muted)]">{t("employee")}</th>
@@ -139,7 +140,27 @@ function ActivityGrid({ report, liveAvailable }: { report: TeamActivityReport; l
   </div>;
 }
 
-export function ActivityCell({ day, name, workday, liveAvailable }: { day: TeamActivityDay; name: string; workday: number; liveAvailable: boolean }) {
+function MobileActivityCalendar({ report, liveAvailable }: { report: TeamActivityReport; liveAvailable: boolean }) {
+  const t = useTranslations("Statistics");
+  const locale = useLocale();
+  const [employeeId, setEmployeeId] = useState("");
+  const person = report.people.find(person => person.id === employeeId) ?? report.people[0];
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+  const firstDay = person.days[0]?.date;
+  const offset = firstDay ? (new Date(firstDay).getUTCDay() + 6) % 7 : 0;
+  return <div className="space-y-3 px-4 py-3 sm:hidden" data-testid="activity-mobile">
+    <Select aria-label={t("activityEmployee")} value={person.id} onValueChange={setEmployeeId}>
+      {report.people.map(person => <SelectItem key={person.id} value={person.id}>{person.name || t("formerEmployee")}</SelectItem>)}
+    </Select>
+    <div className="grid grid-cols-7 gap-y-1" role="group" aria-label={`${person.name} · ${report.month}`}>
+      {Array.from({ length: 7 }, (_, index) => <span key={index} className="py-1 text-center text-xs text-[var(--ui-text-muted)]">{weekday.format(new Date(Date.UTC(2026, 0, 5 + index)))}</span>)}
+      {Array.from({ length: offset }, (_, index) => <span key={`offset-${index}`} aria-hidden="true" />)}
+      {person.days.map(day => <ActivityCell key={day.date} day={day} name={person.name || t("formerEmployee")} workday={report.workdayMinutes} liveAvailable={liveAvailable} showDate />)}
+    </div>
+  </div>;
+}
+
+export function ActivityCell({ day, name, workday, liveAvailable, showDate = false }: { day: TeamActivityDay; name: string; workday: number; liveAvailable: boolean; showDate?: boolean }) {
   const t = useTranslations("Statistics");
   const timeOff = useTranslations("TimeOff");
   const locale = useLocale();
@@ -158,7 +179,8 @@ export function ActivityCell({ day, name, workday, liveAvailable }: { day: TeamA
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Tooltip content={open ? null : summary} interactive contentClassName="w-[30rem] max-w-[min(30rem,var(--radix-tooltip-content-available-width))]"><Popover.Trigger asChild>
       <button type="button" data-activity-date={day.date} data-recorded={day.recorded} data-activity-state={state} data-day-kind={day.kind} data-weekend={day.weekend} aria-label={`${name}, ${date}: ${total} · ${context}${absenceContext ? ` · ${absenceContext}` : ""}${running ? ` · ${t("activityRunning")}` : ""}`}
-        className="relative inline-flex size-7 items-center justify-center rounded transition-transform duration-[140ms] ease-[ease-out] hover:z-30 motion-safe:hover:[transform:scale(1.1)] focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none 2xl:size-9">
+        className={`relative inline-flex items-center justify-center rounded transition-transform duration-[140ms] ease-[ease-out] hover:z-30 motion-safe:hover:[transform:scale(1.1)] focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none ${showDate ? "h-12 w-full flex-col gap-1" : "size-7 2xl:size-9"}`}>
+        {showDate ? <span aria-hidden="true" className="text-xs tabular-nums text-[var(--ui-text-secondary)]">{Number(day.date.slice(8))}</span> : null}
         <ActivityMark state={state} kind={day.kind} partialAbsence={partialAbsence} />
         {running ? <span data-testid="activity-running" aria-hidden="true" className="absolute right-0.5 top-0.5 size-2 rounded-full border border-[var(--ui-surface)] bg-[var(--ui-info-text)]" /> : null}
       </button>

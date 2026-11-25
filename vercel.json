@@ -22,10 +22,6 @@
     {
       "path": "/api/equipment/maintenance-notifications",
       "schedule": "15 3 * * *"
-    },
-    {
-      "path": "/api/equipment/catalog/sync",
-      "schedule": "30 4 * * *"
     }
   ]
 }

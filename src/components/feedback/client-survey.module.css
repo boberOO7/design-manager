@@ -21,7 +21,7 @@
   --survey-hover: color-mix(in srgb, var(--survey-accent) 78%, white);
   --survey-pressed: color-mix(in srgb, var(--survey-accent) 86%, black);
 }
-.container { width: min(100% - 40px, 720px); margin-inline: auto; padding: 28px 0 max(28px, env(safe-area-inset-bottom)); }
+.container { width: min(100% - 40px, 720px); margin-inline: auto; padding: 28px 0 max(28px, env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
 .brand { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--survey-line); }
 .brand > div { color: var(--survey-text); }
 .studio { margin-top: 12px; max-width: 24ch; overflow-wrap: anywhere; font-size: 12px; font-weight: 400; color: var(--survey-muted); }
@@ -130,6 +130,6 @@
 .optional { font-size: 12px; color: var(--survey-muted); }
 .choiceOptions { clear: both; display: grid; gap: 12px; padding-top: 24px; }
 .choiceOptions label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--survey-line); border-radius: 4px; cursor: pointer; font-size: 16px; }
-.choiceOptions input { accent-color: var(--survey-accent-ink); width: 18px; height: 18px; }
+.choiceOptions input { accent-color: var(--survey-accent-ink); width: 18px; height: 18px; flex-shrink: 0; }
 
 .page[data-background="paper"] { --survey-tick-lit: var(--survey-accent-ink); }

@@ -20,7 +20,7 @@ export async function AppHeader({ crmAttentionCount, joinedAt, leaderboardVisibl
   ]);
   if (!profile) {
     return (
-      <header className="flex h-[var(--ui-shell-header-height)] shrink-0 items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-5 lg:px-8">
+      <header className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 lg:h-[var(--ui-shell-header-height)] lg:gap-0 lg:px-8 lg:py-0">
         <div className="flex min-w-0 items-center gap-3">
           <MobileNavigation crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={leaderboardVisibleToEmployees} systemRole={systemRole} />
           <div className="min-w-0">
@@ -29,11 +29,11 @@ export async function AppHeader({ crmAttentionCount, joinedAt, leaderboardVisibl
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <ThemeSwitch />
+          <div className="hidden lg:contents"><ThemeSwitch /></div>
           <div className="inline-flex size-11 items-center justify-center rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text-secondary)]" aria-label={t("notificationsUnavailable")}>
             <Bell size={16} />
           </div>
-          <SignOutButton />
+          <div className="hidden lg:contents"><SignOutButton /></div>
         </div>
       </header>
     );
@@ -41,16 +41,17 @@ export async function AppHeader({ crmAttentionCount, joinedAt, leaderboardVisibl
 
   const notifications = await getNotificationData();
   const roleKey = getCanonicalRoleTranslationKey(profile.job_title);
+  const roleLabel = roleKey ? roles(roleKey) : profile.job_title;
 
   return (
-    <header data-application-header className="relative flex h-[var(--ui-shell-header-height)] shrink-0 items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-5 lg:px-8">
-      <div data-header-identity className="flex min-w-0 items-center gap-3">
-        <MobileNavigation crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={leaderboardVisibleToEmployees} systemRole={systemRole} />
-        <Link data-header-profile href={`/team/${profile.id}`} aria-label={t("viewProfile")} className="flex min-w-0 items-center gap-3 rounded-[var(--ui-radius-control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2">
+    <header data-application-header className="relative flex min-h-16 shrink-0 flex-wrap items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 lg:h-[var(--ui-shell-header-height)] lg:flex-nowrap lg:px-8 lg:py-0">
+      <div data-header-identity className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial lg:gap-3">
+        <MobileNavigation account={{ fullName: profile.full_name, roleLabel, href: `/team/${profile.id}` }} crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={leaderboardVisibleToEmployees} systemRole={systemRole} />
+        <Link data-header-profile href={`/team/${profile.id}`} aria-label={t("viewProfile")} title={`${profile.full_name} · ${roleLabel}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--ui-radius-control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2 lg:flex-initial lg:gap-3">
           <UserAvatar imageUrl={profile.avatar_url} name={profile.full_name} size="header" decorative />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-[var(--ui-text)]">{profile.full_name}</p>
-            <p className="truncate text-xs text-[var(--ui-text-muted)]">{roleKey ? roles(roleKey) : profile.job_title}</p>
+            <p className="truncate text-xs text-[var(--ui-text-muted)]">{roleLabel}</p>
           </div>
         </Link>
         <ProfileAvatarEditor
@@ -68,12 +69,12 @@ export async function AppHeader({ crmAttentionCount, joinedAt, leaderboardVisibl
           userId={profile.id}
         />
       </div>
-      <div data-header-review-controls className="ml-3 flex min-w-0 flex-1 items-center justify-end gap-2">
+      <div data-header-review-controls className="ml-2 flex shrink-0 items-center justify-end gap-2 lg:ml-3 lg:min-w-0 lg:flex-1">
         <div data-header-main-controls className="flex shrink-0 items-center gap-2">
           <WorkLogTrigger />
-          <ThemeSwitch />
+          <div className="hidden lg:contents"><ThemeSwitch /></div>
           <NotificationBell initialData={notifications} popupsEnabled={profile.notification_popups_enabled} soundEnabled={profile.notification_sound_enabled} userId={profile.id} />
-          <SignOutButton />
+          <div className="hidden lg:contents"><SignOutButton /></div>
         </div>
       </div>
       <ActiveReviewTimer />

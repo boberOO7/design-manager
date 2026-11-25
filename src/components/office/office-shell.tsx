@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 
 const tabs = [
   { href: "/office", key: "overview", icon: LayoutDashboard, adminOnly: false },
@@ -27,12 +28,12 @@ export function OfficeShell({ children, isAdmin }: { children: React.ReactNode; 
       <div><h1 className="text-2xl font-bold tracking-tight text-[var(--ui-text)] sm:text-3xl">{t("title")}</h1><p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--ui-text-secondary)]">{t("description")}</p></div>
       {!equipmentRoute ? isAdmin ? <Button type="button" size="lg" onClick={() => setChooserOpen(true)}><Plus className="mr-2 size-4" aria-hidden="true" />{t("create")}</Button> : <Button asChild size="lg"><OfficeCreateLink href="/office/submissions?create=submission"><Plus className="mr-2 size-4" aria-hidden="true" />{t("create")}</OfficeCreateLink></Button> : null}
     </header>
-    <nav aria-label={t("tabs.label")} className="flex gap-1 overflow-x-auto border-b border-[var(--ui-border)]">
+    <ScrollableTabs activeKey={pathname} label={t("tabs.label")} contentClassName="flex gap-1 border-b border-[var(--ui-border)]">
       {tabs.filter((tab) => !tab.adminOnly || isAdmin).map(({ href, key, icon: Icon }) => {
         const active = href === "/office" ? pathname === href : pathname.startsWith(href);
         return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn("flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "border-[var(--ui-action-primary)] text-[var(--ui-text)]" : "border-transparent text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]")}><Icon className="size-4" aria-hidden="true" />{t(`tabs.${key}`)}</Link>;
       })}
-    </nav>
+    </ScrollableTabs>
     {children}
     {isAdmin && !equipmentRoute ? <Dialog isOpen={chooserOpen} onRequestClose={() => setChooserOpen(false)} closeLabel={t("close")} title={t("chooser.title")} description={t("chooser.description")} className="max-w-lg">
       <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">

@@ -9,13 +9,12 @@ describe("Dialog focus management", () => {
     expect(source).toContain("focus-visible:outline-none");
   });
 
-  it("handles nested dialog keys before an underlying drawer", () => {
-    expect(source).toContain('addEventListener("keydown", handleKeyDown, true)');
-    expect(source).toContain('removeEventListener("keydown", handleKeyDown, true)');
+  it("lets nested popovers consume Escape before handling modal keys", () => {
+    expect(source).toContain('addEventListener("keydown", handleKeyDown)');
+    expect(source).toContain('removeEventListener("keydown", handleKeyDown)');
   });
 
   it("limits Escape and focus trapping to the topmost nested dialog", () => {
-    expect(source).toContain("function isTopmostDialog");
-    expect(source).toContain("event.defaultPrevented || !isTopmostDialog(panel)");
+    expect(source).toContain("event.defaultPrevented || !isTopmostModal(panel)");
   });
 });

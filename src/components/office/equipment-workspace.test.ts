@@ -97,17 +97,12 @@ describe("Equipment application flow", () => {
     expect(form).toContain('name="pcConfiguration"');
     expect(form).toContain('CPU_FAMILIES[cpu.manufacturer]');
     expect(form).toContain('GPU_FAMILIES[gpu.vendor]');
-    expect(form).toContain('type="cpu" manufacturer={cpu.manufacturer} family={cpu.family ?? ""}');
-    expect(form).toContain('type="gpu" manufacturer={gpu.vendor} family={gpu.family ?? ""}');
-    expect(form).toContain('<EquipmentCatalogCombobox');
     expect(form).toContain('if (pc && !item?.[key])');
     expect(form).toContain('!hasStructured[key]');
     expect(form).toContain('config.drives.map');
     expect(form).toContain('{computer ? <>');
     expect(form).toContain('section("motherboard"');
     expect(form).toContain('section("powerSupply"');
-    expect(form).toContain('type="motherboard"');
-    expect(form).toContain('type="power_supply"');
     expect(form).toContain('!pc || Object.values(identity).some(Boolean)');
   });
 

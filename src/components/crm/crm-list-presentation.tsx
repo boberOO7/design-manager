@@ -30,13 +30,13 @@ function CrmSearch({ section, query = "", onQueryChange, loading }: SearchProps 
   return <label className="relative w-full min-w-0 md:w-96"><span className="sr-only">{t("search")}</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-text-muted)]" aria-hidden="true" /><Input className="h-10 pl-9 disabled:opacity-100 disabled:bg-[var(--ui-surface)]" type="search" disabled={loading} value={query} onChange={(event) => onQueryChange?.(event.target.value)} placeholder={t(`${section}.searchPlaceholder`)} /></label>;
 }
 
-export function LeadsToolbar({ query, onQueryChange, loading = false, status = "all", onStatusChange, attentionOnly = false, attentionCount = 0, onAttentionChange }: SearchProps & { status?: string; onStatusChange?: (value: string) => void; attentionOnly?: boolean; attentionCount?: number; onAttentionChange?: () => void }) {
+export function LeadsToolbar({ query, onQueryChange, loading = false, status = "all", onStatusChange, attentionOnly = false, attentionCount = 0, onAttentionChange, metaHref = "/crm/leads/meta" }: SearchProps & { status?: string; onStatusChange?: (value: string) => void; attentionOnly?: boolean; attentionCount?: number; onAttentionChange?: () => void; metaHref?: string }) {
   const t = useTranslations("Crm");
   return <div className="flex flex-col gap-3 border-b border-[var(--ui-border)] p-4 md:flex-row md:flex-wrap md:items-center">
     <CrmSearch section="leads" query={query} onQueryChange={onQueryChange} loading={loading} />
     <Button type="button" variant="ghost" aria-pressed={attentionOnly} disabled={loading || attentionCount === 0} onClick={onAttentionChange} className={cn("gap-2", attentionOnly && "bg-[var(--ui-danger-surface)] text-[var(--ui-danger-text)] hover:bg-[var(--ui-danger-surface)]")}><AlertCircle className="size-4" aria-hidden="true" />{t("filters.needsAttention", { count: loading ? "—" : attentionCount })}</Button>
     <Select aria-label={t("statusFilter")} value={status} onValueChange={onStatusChange} disabled={loading} className="md:w-60 disabled:opacity-100 disabled:bg-[var(--ui-surface)]"><SelectItem value="all">{t("filters.all")}</SelectItem>{CRM_LEAD_STATUSES.map((value) => <SelectItem key={value} value={value} textValue={t(`leadStatus.${value}`)}><LeadStatusLabel status={value} label={t(`leadStatus.${value}`)} /></SelectItem>)}</Select>
-    <Button asChild variant="ghost" className="gap-2 text-[var(--ui-info-text)] md:ml-auto"><Link href="/crm/leads/meta"><Megaphone className="size-4" aria-hidden="true" />{t("meta.title")}</Link></Button>
+    <Button asChild variant="ghost" className="gap-2 text-[var(--ui-info-text)] md:ml-auto"><Link href={metaHref} prefetch={false}><Megaphone className="size-4" aria-hidden="true" />{t("meta.title")}</Link></Button>
   </div>;
 }
 

@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DragDropProvider, DragOverlay, KeyboardSensor, PointerSensor, type DragEndEvent } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { GripVertical, Plus, SlidersHorizontal, Trash2, Monitor, Smartphone } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical, Plus, SlidersHorizontal, Trash2, Monitor, Smartphone } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { FormField, Input, Textarea } from "@/components/ui/form-field";
@@ -74,10 +75,8 @@ export function FeedbackTemplateEditor({ initial }: { initial: Initial }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const updateQuestion = (id: string, change: Partial<FeedbackQuestion>) => setConfig(current => ({ ...current, questions: current.questions.map(q => q.id === id ? { ...q, ...change } : q) }));
-  function reorder(event: DragEndEvent) {
-    setActiveQuestionId(null);
-    const source = event.operation.source?.id, target = event.operation.target?.id;
-    if (event.canceled || pending || !source || !target || source === target) return;
+  function moveQuestion(source: string | number, target: string | number) {
+    if (pending || source === target) return;
     setConfig(current => {
       const from = current.questions.findIndex(q => q.id === source);
       const to = current.questions.findIndex(q => q.id === target);
@@ -87,6 +86,11 @@ export function FeedbackTemplateEditor({ initial }: { initial: Initial }) {
       questions.splice(to, 0, moved);
       return { ...current, questions };
     });
+  }
+  function reorder(event: DragEndEvent) {
+    setActiveQuestionId(null);
+    const source = event.operation.source?.id, target = event.operation.target?.id;
+    if (!event.canceled && source !== undefined && target !== undefined) moveQuestion(source, target);
   }
   function addQuestion() {
     const id = crypto.randomUUID();
@@ -122,20 +126,15 @@ export function FeedbackTemplateEditor({ initial }: { initial: Initial }) {
     } catch { setError(t("saveError")); }
     finally { setPending(false); }
   }
-  return <div className="space-y-4" data-feedback-editor>
-    <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+  return <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_auto]" data-feedback-editor>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 self-center text-xs">
         <span className="font-medium text-[var(--ui-text-secondary)]">{t("editor.publishedVersion", { version })}</span>
         <span className="flex items-center gap-1.5 text-[var(--ui-text-muted)]"><span aria-hidden className={cn("size-1.5 rounded-full", dirty ? "bg-[var(--ui-warning-text)]" : "bg-[var(--ui-success-text)]")} />{dirty ? t("editor.unsaved") : t("editor.savedState")}</span>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button size="compact" variant="outline" disabled={pending || !dirty} onClick={cancel}>{t("editor.cancel")}</Button>
-        <Button size="compact" disabled={pending || !dirty} onClick={() => void save()}>{pending ? t("saving") : t("editor.saveChanges")}</Button>
-      </div>
-    </div>
+    <div className="min-w-0 space-y-4 sm:col-span-2 sm:row-start-2">
     <p className="text-xs leading-5 text-[var(--ui-text-muted)]">{t("editor.historyHint")}</p>
     {notice && !dirty ? <p role="status" className="text-sm text-[var(--ui-success-text)]">{notice}</p> : null}
-    {error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
+    {error ? <p role="alert" className="hidden text-sm text-[var(--ui-danger-text)] sm:block">{error}</p> : null}
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
       <div className="flex max-w-full flex-wrap gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1" role="group" aria-label={t("editor.view")}>
         <Button size="compact" variant={view === "edit" ? "outline" : "ghost"} aria-pressed={view === "edit"} onClick={() => setView("edit")}>{t("editor.edit")}</Button>
@@ -149,7 +148,7 @@ export function FeedbackTemplateEditor({ initial }: { initial: Initial }) {
         <FeedbackAppearanceControls accent={config.accent} background={config.background} disabled={pending} onChange={patch => setConfig(current => ({ ...current, ...patch }))} />
       </div>
       <div ref={previewStage} className={styles.previewStage} data-preview-device={view}>
-        <div className={cn(styles.previewViewport, view === "mobile" && styles.phoneViewport)} style={view === "mobile" ? { width: phoneViewport.width * phoneScale, height: phoneViewport.height * phoneScale } : undefined}>
+        <div className={cn(styles.previewViewport, view === "mobile" ? styles.phoneViewport : styles.desktopViewport)} style={view === "mobile" ? { width: phoneViewport.width * phoneScale, height: phoneViewport.height * phoneScale } : undefined}>
           <iframe key={view} ref={iframe} onLoad={preview} src="/survey/preview" title={t("editor.previewTitle")} className={styles.previewFrame} style={view === "mobile" ? { width: phoneViewport.width, height: phoneViewport.height, transform: `scale(${phoneScale})` } : undefined} />
         </div>
       </div>
@@ -178,7 +177,10 @@ export function FeedbackTemplateEditor({ initial }: { initial: Initial }) {
         <p id="feedback-reorder-hint" className="sr-only">{t("editor.reorderHint")}</p>
         <DragDropProvider sensors={questionSensors} onDragStart={event => setActiveQuestionId(String(event.operation.source?.id ?? ""))} onDragEnd={reorder}>
           <ol className="divide-y divide-[var(--ui-border-subtle)] border-y border-[var(--ui-border)]">
-            {config.questions.map((q, index) => <QuestionRow key={q.id} question={q} index={index} label={questionLabel(q)} pending={pending} expanded={expandedQuestion === q.id} onToggle={() => setExpandedQuestion(current => current === q.id ? null : q.id)} onUpdate={change => updateQuestion(q.id, change)} onRemove={() => { setConfig(current => ({ ...current, questions: current.questions.filter(item => item.id !== q.id) })); setExpandedQuestion(null); }} />)}
+            {config.questions.map((q, index) => <QuestionRow key={q.id} question={q} index={index} label={questionLabel(q)} pending={pending} expanded={expandedQuestion === q.id}
+              onMoveUp={index > 0 ? () => moveQuestion(q.id, config.questions[index - 1].id) : undefined}
+              onMoveDown={index < config.questions.length - 1 ? () => moveQuestion(q.id, config.questions[index + 1].id) : undefined}
+              onToggle={() => setExpandedQuestion(current => current === q.id ? null : q.id)} onUpdate={change => updateQuestion(q.id, change)} onRemove={() => { setConfig(current => ({ ...current, questions: current.questions.filter(item => item.id !== q.id) })); setExpandedQuestion(null); }} />)}
           </ol>
           <DragOverlay>{activeQuestion ? <div className="flex w-[min(48rem,calc(100vw-2rem))] items-center gap-3 rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 py-3 text-sm shadow-[var(--ui-shadow-panel)]"><GripVertical className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden /><span className="min-w-0 truncate">{questionLabel(activeQuestion)}</span></div> : null}</DragOverlay>
         </DragDropProvider>
@@ -190,6 +192,14 @@ export function FeedbackTemplateEditor({ initial }: { initial: Initial }) {
         </div>
       </section>
     </fieldset>}
+    </div>
+    <div className={cn("sticky bottom-0 z-20 min-w-0 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-2 sm:static sm:col-start-2 sm:row-start-1 sm:border-0 sm:bg-transparent sm:p-0", !dirty && !error && "max-sm:hidden")}>
+      {error ? <p role="alert" className="mb-2 text-sm text-[var(--ui-danger-text)] sm:hidden">{error}</p> : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button size="compact" className="max-sm:min-h-11" variant="outline" disabled={pending || !dirty} onClick={cancel}>{t("editor.cancel")}</Button>
+        <Button size="compact" className="max-sm:min-h-11" disabled={pending || !dirty} onClick={() => void save()}>{pending ? t("saving") : t("editor.saveChanges")}</Button>
+      </div>
+    </div>
   </div>;
 }
 
@@ -199,9 +209,10 @@ function resizeTextarea(node: HTMLTextAreaElement | null) {
   node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
 }
 
-function QuestionRow({ question: q, index, label, pending, expanded, onToggle, onUpdate, onRemove }: {
+function QuestionRow({ question: q, index, label, pending, expanded, onToggle, onUpdate, onRemove, onMoveUp, onMoveDown }: {
   question: FeedbackQuestion; index: number; label: string; pending: boolean; expanded: boolean;
   onToggle: () => void; onUpdate: (change: Partial<FeedbackQuestion>) => void; onRemove: () => void;
+  onMoveUp?: () => void; onMoveDown?: () => void;
 }) {
   const t = useTranslations("Feedback");
   const { ref, handleRef, isDragging } = useSortable({ id: q.id, index, group: "feedback-questions", type: "feedback-question", accept: "feedback-question", disabled: pending, plugins: [] });
@@ -211,6 +222,13 @@ function QuestionRow({ question: q, index, label, pending, expanded, onToggle, o
   return <li ref={ref} data-question-id={q.id} data-dragging={isDragging || undefined} className={cn(styles.question, isDragging && styles.dragging)}>
     <div className={styles.row}>
       <Tooltip content={isDragging ? undefined : t("editor.dragQuestion", { name: label })}><button ref={handleRef} type="button" disabled={pending} aria-label={t("editor.dragQuestion", { name: label })} aria-describedby="feedback-reorder-hint" className={cn(styles.iconButton, styles.handle)}><GripVertical size={16} aria-hidden /></button></Tooltip>
+      <Popover.Root>
+        <Popover.Trigger asChild><button type="button" disabled={pending} aria-label={t("editor.orderQuestion", { name: label })} className={cn(styles.iconButton, styles.moveButton)}><ArrowUpDown size={16} aria-hidden /></button></Popover.Trigger>
+        <Popover.Portal><Popover.Content align="start" sideOffset={4} collisionPadding={12} className="z-[70] rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 shadow-[var(--ui-shadow-popover)]">
+          <Popover.Close asChild><Button type="button" variant="ghost" className="min-h-11 w-full justify-start" disabled={!onMoveUp} onClick={onMoveUp}><ArrowUp size={16} aria-hidden />{t("editor.moveUp")}</Button></Popover.Close>
+          <Popover.Close asChild><Button type="button" variant="ghost" className="min-h-11 w-full justify-start" disabled={!onMoveDown} onClick={onMoveDown}><ArrowDown size={16} aria-hidden />{t("editor.moveDown")}</Button></Popover.Close>
+        </Popover.Content></Popover.Portal>
+      </Popover.Root>
       <Textarea ref={resizeTextarea} rows={1} autoFocus={!builtin && expanded && !q.label} className={styles.questionText} aria-label={t("editor.wording")} maxLength={500} value={q.label} placeholder={t("editor.wording")} onInput={event => resizeTextarea(event.currentTarget)} onChange={event => onUpdate({ label: event.target.value })} />
       <span className={styles.type} title={builtin ? t("editor.standard") : t("editor.custom")}>{typeLabel}</span>
       <Tooltip content={t("editor.visible")}><button type="button" role="switch" aria-label={t("editor.visible")} aria-checked={q.visible} disabled={pending} className={cn(styles.iconButton, styles.visibility)} onClick={() => onUpdate({ visible: !q.visible })}>

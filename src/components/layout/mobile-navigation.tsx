@@ -11,12 +11,15 @@ import { StudioFlowMark } from "@/components/brand/studioflow-mark";
 import { Drawer } from "@/components/ui/drawer";
 import { ShellControl } from "@/components/layout/shell-control";
 import { cn } from "@/lib/utils";
+import { ThemeSwitch } from "@/components/layout/theme-switch";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 
 const mobileNavigationId = "mobile-application-navigation";
 
-export function MobileNavigation({ crmAttentionCount, leaderboardVisibleToEmployees, systemRole }: { crmAttentionCount: number; leaderboardVisibleToEmployees: boolean; systemRole: string }) {
+export function MobileNavigation({ account, crmAttentionCount, leaderboardVisibleToEmployees, systemRole }: { account?: { fullName: string; roleLabel: string; href: string }; crmAttentionCount: number; leaderboardVisibleToEmployees: boolean; systemRole: string }) {
   const pathname = usePathname();
   const t = useTranslations("Navigation");
+  const accountLabels = useTranslations("Account");
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const items = getNavigationItems(systemRole, leaderboardVisibleToEmployees);
@@ -65,6 +68,13 @@ export function MobileNavigation({ crmAttentionCount, leaderboardVisibleToEmploy
             </NavigationLink>;
           })}
         </nav>
+        <div className="shrink-0 space-y-3 border-t border-[var(--ui-border)] px-5 py-4">
+          {account ? <Link href={account.href} aria-label={`${accountLabels("viewProfile")}: ${account.fullName} · ${account.roleLabel}`} onClick={() => setOpen(false)} className="flex min-h-11 flex-col justify-center rounded-[var(--ui-radius-control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
+            <span className="break-words text-sm font-semibold text-[var(--ui-text)]">{account.fullName}</span>
+            <span className="break-words text-xs text-[var(--ui-text-muted)]">{account.roleLabel}</span>
+          </Link> : null}
+          <div className="flex flex-wrap items-center gap-2"><ThemeSwitch /><SignOutButton /></div>
+        </div>
       </div>
     </Drawer>
   </>;

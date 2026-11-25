@@ -177,18 +177,6 @@ export function TaskDetailsDrawer({
     });
   }, [checklistStore, onTaskUpdated]);
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        requestClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  });
-
   function requestClose() {
     if (isSaving) return;
     if (isEditing && isDirty) {
@@ -383,7 +371,7 @@ export function TaskDetailsDrawer({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="flex h-dvh flex-col bg-[var(--ui-surface)] text-[var(--ui-text)] outline-none"
+        className="flex h-full min-h-0 flex-col bg-[var(--ui-surface)] text-[var(--ui-text)] outline-none"
       >
         <header className="sticky top-0 z-10 border-b border-[var(--ui-border-subtle)] bg-[var(--ui-surface)] px-5 py-4 sm:px-6">
           <div className="flex items-start justify-between gap-4">
@@ -498,7 +486,7 @@ export function TaskDetailsDrawer({
               </section> : null}
               {task.description?.trim() ? <section>
                 <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t("description")}</h3>
-                <p className="mt-2 max-w-prose whitespace-pre-wrap text-sm leading-7 text-[var(--ui-text-secondary)]">{task.description}</p>
+                <p className="mt-2 max-w-prose whitespace-pre-wrap text-sm leading-7 text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{task.description}</p>
               </section> : null}
               <section className="border-t border-[var(--ui-border-subtle)] pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

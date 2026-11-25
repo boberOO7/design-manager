@@ -131,15 +131,13 @@ and Lead history.
 - `src/data/queries/index.ts` still exposes some mock-data compatibility helpers;
   authenticated product authorization must never use mock identity or mock rows.
 
-## Shared equipment reference data
+## Cron run history
 
-`equipment_catalog_models` and its manufacturer ranking table are shared,
-admin-readable autocomplete references independent of studio inventory.
-`equipment_catalog_provider_products` holds admin-readable, worker-written provider
-identity/state needed for incremental synchronization and points only to canonical
-models. The service-only `equipment_catalog_sync_state` coordinates idempotent imports; deletion
-from either catalog table is not granted even to the worker. See
-[Equipment catalog](equipment-catalog.md).
+The daily `studioflow-cron-run-history-retention` job runs at 05:00 in the
+scheduler's configured time zone. It keeps successful runs for 14 days and
+failed runs for 30 days, measured from completion. Unfinished runs stay in
+`cron.job_run_details`. Schedule it as the database administrator so its cleanup
+can see history across job owners.
 
 ## Finance compensation and recurring schedules
 

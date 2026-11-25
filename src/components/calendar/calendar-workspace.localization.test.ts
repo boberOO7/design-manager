@@ -224,7 +224,7 @@ describe("Calendar actions and time-format settings", () => {
 describe("Calendar viewport sizing", () => {
   it("uses one shared compact title-to-card gap and fills the Month and Week cards from the app shell", () => {
     expect(source).toContain('const fillsViewport = initialView !== "agenda"');
-    expect(source).toContain('className="calendar-viewport min-w-0 space-y-3"');
+    expect(source).toContain('calendar-viewport min-w-0 space-y-3');
     expect(source).toContain('calendar-fill-card');
     expect(source).toContain('calendar-toolbar');
     expect(source).toContain('className="calendar-month-view"');

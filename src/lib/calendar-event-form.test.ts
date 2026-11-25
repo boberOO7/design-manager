@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatCalendarTime, instantToDateOnly } from "./calendar";
 import type { CalendarItem } from "../types/calendar";
-import { getCalendarEventTypeAttendees, createCalendarEventFormValues, getAllDayEventBounds, getBusinessTripTitle, getInclusiveAllDayEndDate, getSiteVisitTitle, getWorkMakeupTitle, groupCalendarEventProjects, isCalendarEventInviteeSelectable, toCalendarEventMutationPayload, updateEventStartDate, updateEventStartTime, type CalendarEventFormValues } from "./calendar-event-form";
+import { canEditCalendarEvent, getCalendarEventTypeAttendees, createCalendarEventFormValues, getAllDayEventBounds, getBusinessTripTitle, getInclusiveAllDayEndDate, getSiteVisitTitle, getWorkMakeupTitle, groupCalendarEventProjects, isCalendarEventInviteeSelectable, toCalendarEventMutationPayload, updateEventStartDate, updateEventStartTime, type CalendarEventFormValues } from "./calendar-event-form";
 import { calendarEventSchema, timeOffRequestSchema } from "./validation/calendar";
 import { getTimeOffRequestPresentation } from "./time-off-labels";
 import { CALENDAR_EVENT_TYPES } from "../types/calendar";
@@ -22,6 +22,30 @@ const baseValues: CalendarEventFormValues = {
   meetingMode: "offline",
   description: "",
 };
+
+describe("Calendar detail edit permissions", () => {
+  const organizer = { id: "organizer", full_name: "Organizer", job_title: "Designer", avatar_url: null, projectIds: [] };
+  const item: Extract<CalendarItem, { source: "calendar_event" }> = {
+    source: "calendar_event", id: "event", key: "calendar_event:event", title: "Event", eventType: "general", organizer,
+    startDate: "2026-11-10", endDate: "2026-11-10", startsAt: "2026-11-10T07:00:00Z", endsAt: "2026-11-10T08:00:00Z", allDay: false,
+    projectId: null, personIds: [organizer.id], description: null, location: null, meetingUrl: null, meetingMode: null, project: null, participants: [], invitees: [],
+  };
+
+  it.each(CALENDAR_EVENT_TYPES.filter((type) => type !== "interview"))("allows the organizer and Admin to edit %s through its form", (eventType) => {
+    expect(canEditCalendarEvent({ ...item, eventType }, { currentUserId: organizer.id, isAdmin: false })).toBe(true);
+    expect(canEditCalendarEvent({ ...item, eventType }, { currentUserId: "admin", isAdmin: true })).toBe(true);
+    expect(canEditCalendarEvent({ ...item, eventType }, { currentUserId: "invitee", isAdmin: false })).toBe(false);
+  });
+
+  it("keeps interview editing Admin-only even when an Employee is the organizer", () => {
+    expect(canEditCalendarEvent({ ...item, eventType: "interview" }, { currentUserId: organizer.id, isAdmin: false })).toBe(false);
+    expect(canEditCalendarEvent({ ...item, eventType: "interview" }, { currentUserId: "admin", isAdmin: true })).toBe(true);
+  });
+
+  it("does not impose Week drag restrictions on edits made in the existing form", () => {
+    expect(canEditCalendarEvent({ ...item, allDay: true, occurrenceStart: item.startsAt, recurrenceRule: { frequency: "weekly", interval: 1, weekdays: [], endsOn: null, occurrenceCount: null } }, { currentUserId: organizer.id, isAdmin: false })).toBe(true);
+  });
+});
 
 describe("Calendar event project options", () => {
   it("keeps current projects first and completed projects selectable in a secondary group", () => {

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ChevronDown, Save } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import mobileDialog from "@/components/ui/dialog-mobile.module.css";
 import { Button } from "@/components/ui/button";
 import actionFeedback from "@/components/ui/primary-action-feedback.module.css";
 import { FormField, Input, Textarea } from "@/components/ui/form-field";
@@ -16,6 +17,7 @@ import { studioContactDetailsSchema, studioContactDetailsInputSchema, studioWebs
 import { Tooltip } from "@/components/ui/tooltip";
 import { leadProposalContextSchema, type ProposalCommercialTerms } from "@/lib/proposal-commercial-terms";
 import { LeadCommercialTerms } from "./lead-commercial-terms";
+import { cn } from "@/lib/utils";
 
 const errorSchema = z.enum(["error", "numberRequired", "agreementRequired", "changed", "noRows"]);
 const responseSchema = z.object({ source: proposalSnapshotSchema.nullable(), error: errorSchema.nullable(), leadContext: leadProposalContextSchema.optional(), history: z.array(z.object({ id: z.uuid(), revision: z.number(), created_at: z.string(), designVariant: proposalDesignVariantSchema, showPercentages: z.boolean().optional() })) });
@@ -50,6 +52,8 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
   const loadRequest = useRef(0);
   const requestId = useRef(crypto.randomUUID());
   const designSelect = useRef<HTMLButtonElement>(null);
+  const previewPane = useRef<HTMLDivElement>(null);
+  const revealPreview = useRef(false);
   const valid = presentation && proposalPresentationSchema.safeParse(presentation).success;
 
   const savedContacts = source?.studioContactDetails ? editableContacts(source.studioContactDetails) : null;
@@ -84,6 +88,12 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
     finally { if(loadId === loadRequest.current) setLoading(false); }
   }
   useEffect(() => { void reload(); return () => {loadRequest.current++;}; }, [projectId, orderId, leadId]);
+
+  useEffect(() => {
+    if (editingLeadTerms || !revealPreview.current || !previewPane.current) return;
+    revealPreview.current = false;
+    if (window.matchMedia("(max-width: 639px)").matches) previewPane.current.scrollIntoView({ block: "start" });
+  }, [editingLeadTerms]);
 
   useEffect(() => {
     if (readOnly || selected || editingLeadTerms || !source || !presentation || !valid ) return;
@@ -126,6 +136,7 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
       const details = next.studioContactDetails;
       setContactsOpen(!details || !studioContactDetailsInputSchema.safeParse(details).success || !Object.values(details).some(value => value?.trim()));
       setContactsFeedback(null);
+      revealPreview.current = true;
       setEditingLeadTerms(false); setDesignPreviews({}); setLoading(true);
       requestId.current = crypto.randomUUID();
     } catch { setError("error"); }
@@ -182,11 +193,11 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
       if (expandedSelect) { expandedSelect.click(); return; }
     }
     onClose();
-  }} closeDisabled={pending} title={`${t("action")}${orderName ? ` · ${orderName}` : ""}`} closeLabel={t("close")} className={editingLeadTerms ? "sm:!max-w-[70rem]" : "sm:!max-w-[70rem] sm:!h-[calc(100dvh-2rem)]"}>
-    <div className={editingLeadTerms ? "min-h-0 flex-1 overflow-y-auto" : "grid min-h-0 flex-1 overflow-y-auto md:overflow-hidden md:grid-cols-[20rem_minmax(0,1fr)]"}>
+  }} closeDisabled={pending} title={`${t("action")}${orderName ? ` · ${orderName}` : ""}`} closeLabel={t("close")} headerClassName={leadId ? mobileDialog.dialogHeader : undefined} className={editingLeadTerms ? "sm:!max-w-[70rem]" : "sm:!max-w-[70rem] sm:!h-[calc(100dvh-2rem)]"}>
+    <div className={cn(editingLeadTerms ? "min-h-0 flex-1 overflow-y-auto" : "grid min-h-0 flex-1 overflow-y-auto md:overflow-hidden md:grid-cols-[20rem_minmax(0,1fr)]", leadId && "max-sm:overscroll-contain max-sm:[&_input:not([type=checkbox])]:text-base max-sm:[&_textarea]:text-base")}>
       <div className={editingLeadTerms ? "mx-auto w-full max-w-[60rem] space-y-4 p-4 sm:p-6" : "min-w-0 space-y-4 border-b border-[var(--ui-border)] p-4 md:overflow-y-auto md:border-b-0 md:border-r sm:p-6"}>
         {data?.history.length ? <section aria-label={t("history")} className="space-y-2"><h3 className="text-sm font-medium">{t("history")}</h3><div className="flex flex-wrap gap-2">{data.history.map((item) => <Button key={item.id} type="button" variant="outline" size="sm" disabled={pending} aria-pressed={selected === item.id} onClick={() => { setSelected(item.id); setEditingLeadTerms(false); setDesignVariant(item.designVariant); setPreview(`${endpoint}${separator}id=${item.id}`); setLoading(false); setError(null); }}>{t("revision", { number: item.revision })}</Button>)}</div></section> : null}
-        {!selected && !readOnly && data?.leadContext ? editingLeadTerms ? <LeadCommercialTerms context={data.leadContext} initialTerms={leadTerms} initialTitle={presentation?.projectTitle} formId={leadTermsFormId} numberLocked={Boolean(data.history.length)} pending={pending} onApply={applyLeadTerms} /> : <Button variant="outline" disabled={pending} onClick={() => { setEditingLeadTerms(true); setLoading(false); }}>{t("editLeadTerms")}</Button> : null}
+        {!selected && !readOnly && data?.leadContext ? editingLeadTerms ? <LeadCommercialTerms context={data.leadContext} initialTerms={leadTerms} initialTitle={presentation?.projectTitle} formId={leadTermsFormId} numberLocked={Boolean(data.history.length)} pending={pending} onApply={applyLeadTerms} /> : source ? <Button variant="outline" disabled={pending} onClick={() => { setEditingLeadTerms(true); setLoading(false); }}>{t("editLeadTerms")}</Button> : null : null}
         {selected ? <><p className="text-sm text-[var(--ui-text-secondary)]">{t("saved")}</p>{!readOnly ? <Button variant="outline" onClick={() => void reload(true)} disabled={pending}>{t("newRevision")}</Button> : null}</> : !readOnly && !editingLeadTerms && presentation && source ? <fieldset disabled={pending} className="min-w-0 space-y-3">
           <p className="text-sm font-medium">№ {source.projectNumber} · {t("revision", { number: source.revision })}</p>
           {source.schemaVersion === 2 ? <div className="space-y-1 text-sm"><p className="font-medium">{source.order.name}</p>{source.order.status === "draft" ? <p className="text-xs text-[var(--ui-text-muted)]">{t("orderDraft")}</p> : null}</div> : null}
@@ -194,7 +205,7 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
           <FormField as="div" label={<label htmlFor={noteId}>{t("intro")}</label>}><Textarea id={noteId} className="resize-none overflow-hidden" ref={element=>{if(element){element.style.height="auto";element.style.height=`${element.scrollHeight}px`;}}} onInput={event=>{event.currentTarget.style.height="auto";event.currentTarget.style.height=`${event.currentTarget.scrollHeight}px`;}} placeholder={t("notePlaceholder")} value={presentation.intro} maxLength={1000} rows={3} onChange={(event) => edit("intro", event.target.value)}/></FormField>
           {source.rows.length ? <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 shrink-0 accent-[var(--ui-action-primary)]" checked={presentation.showPercentages !== false} onChange={event => edit("showPercentages", event.target.checked)}/>{t("showPercentages")}</label> : null}
           {source.rows.length ? <AnimatedDisclosure title={t("stageNotes")} defaultOpen={source.rows.some(row => Boolean(row.note))} className="border-t border-[var(--ui-border)] pt-1">
-            <div className="space-y-3 px-1 pb-3 pt-1">{source.rows.map(row => <FormField key={row.id} className="min-w-0" label={<Tooltip content={row.name} onlyWhenTruncated="[data-proposal-stage-name]"><span className="block min-w-0" tabIndex={0}><span data-proposal-stage-name className="block truncate">{row.name}</span></span></Tooltip>}>
+            <div className="space-y-3 px-1 pb-3 pt-1">{source.rows.map(row => <FormField key={row.id} className="min-w-0" label={<Tooltip content={row.name} onlyWhenTruncated="[data-proposal-stage-name]"><span className="block min-w-0" tabIndex={0}><span data-proposal-stage-name className={cn("block truncate", leadId && "max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]")}>{row.name}</span></span></Tooltip>}>
               <Textarea aria-label={t("stageNote", { name: row.name })} value={presentation.stageNotes?.find(item => item.id === row.id)?.note ?? row.note} placeholder={t("stageNotePlaceholder")} rows={1} maxLength={300} className="resize-none overflow-hidden text-xs" ref={element=>{if(element){element.style.height="auto";element.style.height=`${element.scrollHeight}px`;}}} onInput={event=>{event.currentTarget.style.height="auto";event.currentTarget.style.height=`${event.currentTarget.scrollHeight}px`;}} onChange={event => editStageNote(row.id,event.target.value)}/>
             </FormField>)}</div>
           </AnimatedDisclosure> : null}
@@ -215,7 +226,7 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
         {!selected && source && !source.rows.length ? <p role="alert" className="text-sm text-[var(--ui-warning-text)]">{t("noRows")}</p> : null}
         {error ? <div role="alert" className="space-y-2 text-sm text-[var(--ui-danger-text)]"><p>{t(leadId && error === "changed" ? "leadChanged" : error)}</p>{!readOnly ? <Button variant="outline" onClick={() => void reload(true)}>{t(leadId ? "leadRefresh" : "refresh")}</Button> : null}</div> : null}
       </div>
-      {!editingLeadTerms ? <div data-proposal-pane data-proposal-variant={designVariant} className="flex h-[70dvh] min-h-[20rem] flex-col overflow-hidden bg-[var(--ui-surface-muted)] p-2 md:h-full md:min-h-0" aria-busy={loading}>
+      {!editingLeadTerms ? <div ref={previewPane} data-proposal-pane data-proposal-variant={designVariant} className="flex h-[70dvh] min-h-[20rem] flex-col overflow-hidden bg-[var(--ui-surface-muted)] p-2 md:h-full md:min-h-0" aria-busy={loading}>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-2 pb-2 text-xs text-[var(--ui-text-secondary)]">
           <span>{t("design")}</span>
           <Select ref={designSelect} aria-label={t("design")} size="compact" width="content" contentMinWidth="natural" className="min-w-48 focus-visible:!outline-none focus-visible:ring-1 focus-visible:ring-offset-1 data-[state=open]:ring-1 data-[state=open]:ring-offset-1" value={designVariant} disabled={pending || !!selected || editingLeadTerms || loading || !source} onValueChange={value => {
@@ -232,7 +243,7 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
         </div>
       </div> : null}
     </div>
-    <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] px-4 py-3 sm:px-6">
+    <footer className={cn("flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] px-4 py-3 sm:px-6", leadId && "max-sm:flex-wrap max-sm:[&>button]:min-h-11 max-sm:[&>button]:px-3")}>
       <Button variant="outline" disabled={pending} onClick={onClose}>{t("close")}</Button>
       {editingLeadTerms ? <Button className={actionFeedback.primary} type="submit" form={leadTermsFormId} disabled={pending}>{t("applyLeadTerms")}</Button> : null}
       {selected ? <a className={`${actionFeedback.primary} inline-flex min-h-11 items-center rounded-[var(--ui-radius-control)] bg-[var(--ui-action-primary)] px-4 text-sm font-medium text-[var(--ui-action-primary-text)]`} href={`${endpoint}${separator}id=${selected}&download`}>{t("download")}</a> : !readOnly && !editingLeadTerms ? <Button className={actionFeedback.primary} onClick={generate} disabled={pending || loading || !previewUrl || !valid || !!error || !source || contactsRequireSave || !contactsValid}>{t("generate")}</Button> : null}

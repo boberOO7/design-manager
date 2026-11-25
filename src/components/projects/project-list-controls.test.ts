@@ -48,7 +48,7 @@ describe("Projects filter localization", () => {
   it("content-sizes each localized filter without feature-specific widths", async () => {
     const source = await readFile(controlsPath, "utf8");
 
-    expect(source.match(/width="content"/g)).toHaveLength(1);
+    expect(source).toContain('width={showLabel ? "full" : "content"}');
     expect(source).toContain("<fieldset");
     expect(source).toContain('calendar("filters")');
     expect(source).not.toContain("min-w-32");

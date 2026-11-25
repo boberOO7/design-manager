@@ -31,7 +31,7 @@ export default async function ArchivePage() {
       ) : result.projects.length === 0 ? (
         <EmptyState title={t("empty")} description={t("emptyDescription")} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {result.projects.map((project) => {
             const canRestore = membership.studio_id === project.studio_id;
             const lifecycleStyle = getProjectLifecycleBadgeStyle(project.status);
@@ -39,16 +39,16 @@ export default async function ArchivePage() {
             return (
               <div key={project.id} className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
                     <Link href={`/projects/${project.id}`} className="font-semibold text-[var(--ui-text)] hover:underline">
                       {project.name}
                     </Link>
                     <p className="text-sm text-[var(--ui-text-muted)]">{project.client_name || t("archivedProject")}</p>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${lifecycleStyle.className}`}>{lifecycleStyle.label}</span>
+                  <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${lifecycleStyle.className}`}>{lifecycleStyle.label}</span>
                 </div>
-                {project.description ? <p className="mt-3 text-sm text-[var(--ui-text-secondary)]">{project.description}</p> : null}
-                <div className="mt-4 flex items-center justify-between gap-4 border-t border-[var(--ui-border-subtle)] pt-4">
+                {project.description ? <p className="mt-3 text-sm text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{project.description}</p> : null}
+                <div className="mt-4 flex items-center justify-between gap-4 border-t border-[var(--ui-border-subtle)] pt-4 max-sm:flex-wrap max-sm:[&_button]:min-h-11">
                   <p className="text-sm text-[var(--ui-text-muted)]">
                     {t("archivedOn", { date: project.archived_at ? formatDate(project.archived_at, locale) : t("dateUnavailable") })}
                   </p>

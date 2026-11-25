@@ -3,7 +3,7 @@
 import { getStageLabel } from "@/lib/task-stages";
 
 import Link from "next/link";
-import { ChevronDown, FolderKanban } from "lucide-react";
+import { ChevronDown, FolderKanban, SlidersHorizontal, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { LifecycleDot } from "@/components/projects/project-lifecycle-dot";
@@ -11,6 +11,8 @@ import { getActiveCorrection } from "@/lib/task-corrections";
 import { TaskReviewBadge } from "@/components/tasks/task-review-badge";
 import { TaskDetailsDrawer } from "@/components/tasks/task-details-drawer";
 import { Select, SelectItem } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
 import type { MyOfficeAssignment } from "@/data/queries/office-assignments";
 import { getMyTasksInbox, type InboxFilters, type InboxItem } from "@/lib/my-tasks-inbox";
 import { canWorkOnTaskInProject, isProjectLifecycleStatus } from "@/lib/project-lifecycle";
@@ -22,15 +24,21 @@ import { Tooltip } from "@/components/ui/tooltip";
 
 const periods: InboxFilters["period"][] = ["all", "overdue", "today", "week"];
 const states: InboxFilters["state"][] = ["active", "completed", "all"];
+const defaultFilters: InboxFilters = { period: "all", search: "", project: "all", type: "all", state: "active" };
 
 export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, stageNames, today }: { currentUserId: string; tasks: MyTask[]; assignments: MyOfficeAssignment[]; stageNames: Record<string, string>; today: string }) {
   const t = useTranslations("Tasks");
   const status = useTranslations("Status");
   const stages = useTranslations("TaskStages");
   const office = useTranslations("OfficeAssignments");
+  const common = useTranslations("Common");
   const locale = useLocale();
   const [tasks, setTasks] = useState(initialTasks);
-  const [filters, setFilters] = useState<InboxFilters>({ period: "all", search: "", project: "all", type: "all", state: "active" });
+  const [filters, setFilters] = useState<InboxFilters>(defaultFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersMounted, setFiltersMounted] = useState(false);
+  const activeFilterCount = Number(filters.project !== "all") + Number(filters.type !== "all");
+  const hasActiveFilters = filters.period !== defaultFilters.period || filters.state !== defaultFilters.state || filters.search !== defaultFilters.search || activeFilterCount > 0;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -41,6 +49,25 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
     .sort((left, right) => left[1].name.localeCompare(right[1].name));
   const selectedTask = selectedTaskId ? tasks.find((task) => task.id === selectedTaskId) ?? null : null;
   const controlClass = "ui-form-control h-9 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-sm text-[var(--ui-text)]";
+
+  function secondaryFilters(mobile = false) {
+    return <>
+      <label className={mobile ? "block min-w-0" : "contents"}>
+        <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("inboxProject")}</span>
+        <Select aria-label={t("inboxProject")} value={filters.project} onValueChange={(project) => setFilters((current) => ({ ...current, project }))} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 max-w-52 text-sm"}>
+          <SelectItem value="all">{t("inboxAllProjects")}</SelectItem>
+          {projects.map(([id, project]) => <SelectItem key={id} value={id}>{project.name}</SelectItem>)}
+          {assignments.length ? <SelectItem value="office">{t("inboxOffice")}</SelectItem> : null}
+        </Select>
+      </label>
+      <label className={mobile ? "block min-w-0" : "contents"}>
+        <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("inboxType")}</span>
+        <Select aria-label={t("inboxType")} value={filters.type} onValueChange={(value) => { if (value === "all" || value === "project" || value === "office") setFilters((current) => ({ ...current, type: value })); }} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 text-sm"}>
+          <SelectItem value="all">{t("inboxTypes.all")}</SelectItem><SelectItem value="project">{t("inboxTypes.project")}</SelectItem><SelectItem value="office">{t("inboxTypes.office")}</SelectItem>
+        </Select>
+      </label>
+    </>;
+  }
 
   function openTaskDrawer(taskId: string) {
     isTaskDrawerOpenRef.current = true;
@@ -85,22 +112,22 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
 
   return <>
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2" aria-label={t("inboxFilters")}>
-        <div className="flex flex-wrap gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1" role="group" aria-label={t("inboxPeriod")}>
-          {periods.map((period) => <button key={period} type="button" aria-pressed={filters.period === period} onClick={() => setFilters((current) => ({ ...current, period }))} className={`min-h-9 cursor-pointer rounded-[var(--ui-radius-control)] px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.period === period ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxPeriods.${period}`)}</button>)}
+      <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center" aria-label={t("inboxFilters")}>
+        <div className="flex min-w-0 gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxPeriod")}>
+          {periods.map((period) => <button key={period} type="button" aria-pressed={filters.period === period} onClick={() => setFilters((current) => ({ ...current, period }))} className={`min-h-11 min-w-11 cursor-pointer whitespace-nowrap rounded-[var(--ui-radius-control)] px-2 text-sm font-medium transition-colors duration-200 sm:min-h-9 sm:min-w-0 sm:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.period === period ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxPeriods.${period}`)}</button>)}
         </div>
-        <div className="flex flex-wrap gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1" role="group" aria-label={t("inboxState")}>
-          {states.map((state) => <button key={state} type="button" aria-pressed={filters.state === state} onClick={() => setFilters((current) => ({ ...current, state }))} className={`min-h-9 cursor-pointer rounded-[var(--ui-radius-control)] px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.state === state ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxStates.${state}`)}</button>)}
+        <div className="flex gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxState")}>
+          {states.map((state) => <button key={state} type="button" aria-pressed={filters.state === state} onClick={() => setFilters((current) => ({ ...current, state }))} className={`min-h-11 cursor-pointer rounded-[var(--ui-radius-control)] px-3 text-sm font-medium transition-colors duration-200 sm:min-h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.state === state ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxStates.${state}`)}</button>)}
         </div>
-        <input type="search" aria-label={t("inboxSearch")} placeholder={t("inboxSearch")} value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} className={`${controlClass} min-w-40 flex-1 sm:max-w-64`} />
-        <Select aria-label={t("inboxProject")} value={filters.project} onValueChange={(project) => setFilters((current) => ({ ...current, project }))} size="compact" width="content" className="h-9 max-w-52 text-sm">
-          <SelectItem value="all">{t("inboxAllProjects")}</SelectItem>
-          {projects.map(([id, project]) => <SelectItem key={id} value={id}>{project.name}</SelectItem>)}
-          {assignments.length ? <SelectItem value="office">{t("inboxOffice")}</SelectItem> : null}
-        </Select>
-        <Select aria-label={t("inboxType")} value={filters.type} onValueChange={(value) => { if (value === "all" || value === "project" || value === "office") setFilters((current) => ({ ...current, type: value })); }} size="compact" width="content" className="h-9 text-sm">
-          <SelectItem value="all">{t("inboxTypes.all")}</SelectItem><SelectItem value="project">{t("inboxTypes.project")}</SelectItem><SelectItem value="office">{t("inboxTypes.office")}</SelectItem>
-        </Select>
+        <div className="flex min-w-0 gap-2 sm:contents">
+          <input type="search" aria-label={t("inboxSearch")} placeholder={t("inboxSearch")} value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} className={`${controlClass} min-w-0 flex-1 max-sm:h-11 sm:min-w-40 sm:max-w-64`} />
+          <Button type="button" variant="outline" className="h-11 shrink-0 gap-2 px-3 sm:hidden" aria-label={t("inboxFilters")} aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => { setFiltersMounted(true); setFiltersOpen(true); }}><SlidersHorizontal className="size-4" aria-hidden="true" />{t("inboxMoreFilters")}{activeFilterCount ? <span className="ui-numeric text-xs">{activeFilterCount}</span> : null}</Button>
+        </div>
+        <div className="hidden sm:contents">{secondaryFilters()}</div>
+        {activeFilterCount > 0 ? <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--ui-text-muted)] sm:hidden" aria-live="polite">
+          {filters.project !== "all" ? <span className="min-w-0 break-words">{filters.project === "office" ? t("inboxOffice") : projects.find(([id]) => id === filters.project)?.[1].name}</span> : null}
+          {filters.type !== "all" ? <span>{t(`inboxTypes.${filters.type}`)}</span> : null}
+        </div> : null}
       </div>
       {groups.length ? <div className="divide-y divide-[var(--ui-border)] border-y border-[var(--ui-border)] bg-[var(--ui-surface)]">
         {groups.map((group) => {
@@ -129,6 +156,16 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
         })}
       </div> : <p className="py-10 text-center text-sm text-[var(--ui-text-muted)]">{t("inboxEmpty")}</p>}
     </div>
+    {filtersMounted ? <Drawer isOpen={filtersOpen} onClose={() => setFiltersOpen(false)} onExited={() => setFiltersMounted(false)} title={t("inboxFilters")} className="duration-200">
+      <header className="flex items-center justify-between gap-2 border-b border-[var(--ui-border)] p-4">
+        <h3 className="font-semibold">{t("inboxFilters")}</h3><Button type="button" variant="ghost" aria-label={common("close")} className="size-11 shrink-0 p-0" onClick={() => setFiltersOpen(false)}><X className="size-4" aria-hidden="true" /></Button>
+      </header>
+      <div className="grid min-h-0 content-start gap-4 overflow-y-auto p-4">{secondaryFilters(true)}</div>
+      <footer className="mt-auto space-y-2 border-t border-[var(--ui-border)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {hasActiveFilters ? <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setFilters(defaultFilters)}>{t("inboxResetFilters")}</Button> : null}
+        <Button type="button" className="min-h-11 w-full" onClick={() => setFiltersOpen(false)}>{common("close")}</Button>
+      </footer>
+    </Drawer> : null}
     {selectedTask ? <TaskDetailsDrawer key={selectedTask.id} projectStatus={isProjectLifecycleStatus(selectedTask.project.status) ? selectedTask.project.status : undefined} canManageTasks={false} currentUserId={currentUserId} isProjectReadOnly={!canWorkOnTaskInProject({ projectStatus: selectedTask.project.status, archivedAt: selectedTask.project.archived_at, stage: selectedTask.stage, stageKind: selectedTask.stageKind })} members={[]} isOpen={isTaskDrawerOpen} onClose={closeTaskDrawer} onExited={clearExitedTask} onTaskUpdated={updateTask} task={selectedTask} /> : null}
   </>;
 }

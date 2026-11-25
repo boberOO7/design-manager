@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { createCalendarEventFormValues, toCalendarEventMutationPayload } from "./calendar-event-form";
-import { getWeekCreationRange, getWeekPointerMinute, getWeekSelectionMinutes, isWeekSelectionDrag } from "./calendar-week-selection";
+import { canStartWeekPointerGesture, getWeekCreationRange, getWeekPointerMinute, getWeekSelectionMinutes, isWeekSelectionDrag } from "./calendar-week-selection";
+
+describe("Week pointer ownership", () => {
+  it.each(["touch", "pen"])("leaves %s input to native scrolling and tap instead of drag/resize", (pointerType) => {
+    expect(canStartWeekPointerGesture({ pointerType, button: 0, isPrimary: true })).toBe(false);
+  });
+
+  it("preserves desktop primary mouse gestures and rejects other mouse buttons or pointers", () => {
+    expect(canStartWeekPointerGesture({ pointerType: "mouse", button: 0, isPrimary: true })).toBe(true);
+    expect(canStartWeekPointerGesture({ pointerType: "mouse", button: 2, isPrimary: true })).toBe(false);
+    expect(canStartWeekPointerGesture({ pointerType: "mouse", button: 0, isPrimary: false })).toBe(false);
+  });
+});
 
 describe("Week quick creation", () => {
   it("converts column-local pixels to minutes and clamps to the day", () => {

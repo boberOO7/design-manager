@@ -152,20 +152,21 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
     return () => window.removeEventListener("review-queue-focus", onFocus);
   }, [searchParams, focusReview]);
 
-  function renderRound(round: TaskReviewQueueItem) {
+  function renderRound(round: TaskReviewQueueItem, canBatchSelect = false) {
     const state = reviewTimerForRound(timer.snapshot, round.id, round.reviewer_id, timer.serverNow);
     const shared = state.state === "active" && (state.session?.members.length ?? 0) > 1;
     const own = round.reviewer_id === currentUserId;
     const isSelected = selected.some(item => item.id === round.id);
+    const toggleSelection = () => setSelectedIds(current => toggleReviewSelection(current, round, rounds, currentUserId));
     return <div key={round.id} data-review-row={round.id} data-review-selected={isSelected} className={`${rowGrid} relative border-t border-[var(--ui-border-subtle)] transition-colors duration-200 ${isSelected || state.state === "active" && !shared ? "bg-[var(--ui-info-surface)]" : ""}`}>
       <button type="button" data-review-open aria-pressed={isSelected} aria-label={t("openTask", { name: round.task.title })} onClick={event => {
-        if (event.ctrlKey || event.metaKey) { event.preventDefault(); if (!disabled && !ownActive) setSelectedIds(current => toggleReviewSelection(current, round, rounds, currentUserId)); }
+        if (event.ctrlKey || event.metaKey) { event.preventDefault(); if (!disabled && !ownActive) toggleSelection(); }
         else openDetails(round);
       }}
         className={`absolute inset-0 cursor-pointer transition-colors duration-200 ${isSelected ? "hover:bg-[var(--ui-info-surface)]" : "hover:bg-[var(--ui-surface-subtle)]"} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none`} />
       <div className="pointer-events-none relative min-w-0">
         <Tooltip content={round.task.project.name}><p className="truncate text-xs text-[var(--ui-text-muted)]" tabIndex={0}>{round.task.project.name}</p></Tooltip>
-        <Tooltip content={round.task.title}><p className="line-clamp-2 text-sm font-medium text-[var(--ui-text)]" tabIndex={0}>{round.task.title}</p></Tooltip>
+        <Tooltip content={round.task.title}><p className="line-clamp-2 text-sm font-medium text-[var(--ui-text)] max-sm:[overflow-wrap:anywhere]" tabIndex={0}>{round.task.title}</p></Tooltip>
       </div>
       <div className="pointer-events-none relative flex min-w-0 items-center gap-2 @max-[76rem]:col-start-1 @max-[76rem]:row-start-2">
         <UserAvatar decorative size="boardCard" name={round.task.assignee?.full_name} imageUrl={round.task.assignee?.avatar_url} />
@@ -181,7 +182,10 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
         <p className={state.state === "active" ? "font-medium text-[var(--ui-info-text)]" : "text-[var(--ui-text-muted)]"}>{timerText(shared ? "inGroup" : state.state)}</p>
         {state.state !== "waiting" && !shared ? <p data-review-elapsed className="tabular-nums">{formatReviewElapsed(state.seconds)}</p> : null}
       </div>
-      <div data-review-actions className="pointer-events-none relative z-10 flex min-w-0 flex-nowrap items-center justify-end gap-0.5 @max-[76rem]:col-span-2 @max-[76rem]:row-start-4">
+      <div data-review-actions className="pointer-events-none relative z-10 flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-0.5 max-sm:[&_button]:min-h-11 sm:flex-nowrap sm:gap-0.5 @max-[76rem]:col-span-2 @max-[76rem]:row-start-4">
+        {own && canBatchSelect && !ownActive ? <label className="pointer-events-auto mr-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg focus-within:ring-2 focus-within:ring-[var(--ui-focus)] sm:hidden">
+          <input type="checkbox" aria-label={timerText("selectReview", { name: round.task.title })} checked={isSelected} disabled={disabled} onChange={toggleSelection} className="size-4 accent-[var(--ui-action-primary)]" />
+        </label> : null}
         {own && state.state === "waiting" ? <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => void timer.control({ action: "start", roundIds: [round.id] })}>{timerText("start")}</ReviewActionButton> : null}
         {own && state.state === "paused" ? <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => void timer.control({ action: "start", roundIds: [round.id] })}>{timerText("resume")}</ReviewActionButton> : null}
         {own && state.state === "active" && state.session ? <ReviewActionButton action="pause" disabled={disabled} onClick={() => { const sessionId = state.session?.id; if (sessionId) void timer.control({ action: "pause", sessionId }); }}>{timerText("pause")}</ReviewActionButton> : null}
@@ -195,16 +199,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
   }
 
   return <div className="@container">
-    {rounds.length ? <p className="mb-2 text-xs text-[var(--ui-text-muted)]">{timerText("selectionHelp")}</p> : null}
-    {selected.length ? <div data-review-selection-toolbar role="toolbar" aria-label={timerText("selectedCount", { count: selected.length })} className="fixed bottom-4 left-1/2 z-40 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 shadow-[var(--ui-shadow-popover)] transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none">
-      <span className="text-xs font-medium text-[var(--ui-text-secondary)]" role="status">{timerText("selectedCount", { count: selected.length })}</span>
-      <div className="flex items-center gap-1">
-        <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => {
-          void timer.control({ action: "start", roundIds: selected.map(round => round.id) }).then(started => { if (started) setSelectedIds([]); });
-        }}>{timerText("start")}</ReviewActionButton>
-        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setSelectedIds([])}>{timerText("clearSelection")}</Button>
-      </div>
-    </div> : null}
+    {rounds.length ? <p className="mb-2 hidden text-xs text-[var(--ui-text-muted)] sm:block">{timerText("selectionHelp")}</p> : null}
     {timer.error ? <p role="alert" className="mb-3 text-sm text-[var(--ui-danger-text)]">{timerText(timer.error === "conflict" ? "overlap" : "failed")}</p> : null}
     {error && !rework ? <p role="alert" className="mb-3 text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
     {!rounds.length ? <p className="py-10 text-center text-sm text-[var(--ui-text-muted)]">{t("reviewQueueEmpty")}</p> : <ul ref={queueRef} aria-label={t("reviewQueue")} className="border-x border-b border-[var(--ui-border)] bg-[var(--ui-surface)]">
@@ -237,7 +232,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
               <p className={session ? "font-medium text-[var(--ui-info-text)]" : "text-[var(--ui-text-muted)]"}>{timerText(groupState)}</p>
               {session && session.members.length > 1 ? <p data-review-group-elapsed className="tabular-nums">{formatReviewElapsed(reviewGroupElapsed(timer.snapshot, session, timer.serverNow))}</p> : paused ? <p className="tabular-nums">{formatReviewElapsed(eligible.reduce((sum, round) => sum + reviewTimerForRound(timer.snapshot, round.id, round.reviewer_id, timer.serverNow).seconds, 0))}</p> : null}
             </div>
-            <div data-review-group-actions className="pointer-events-none relative z-10 flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto sm:justify-end @max-[76rem]:col-span-2 @max-[76rem]:row-start-3">
+            <div data-review-group-actions className="pointer-events-none relative z-10 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 max-sm:[&_button]:min-h-11 sm:flex-nowrap sm:justify-end sm:gap-0.5 sm:overflow-x-auto @max-[76rem]:col-span-2 @max-[76rem]:row-start-3">
               {session?.user_id === currentUserId ? <ReviewActionButton action="pause" disabled={disabled} onClick={() => void timer.control({ action: "pause", sessionId: session.id })}>{timerText(session.members.length > 1 ? "pauseGroup" : "pause")}</ReviewActionButton>
                 : eligible.length >= 2 ? <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => void timer.control({ action: "start", roundIds: eligible.map(round => round.id) })}>{timerText(paused ? "resumeGroup" : "startGroup")}</ReviewActionButton> : null}
               {sharedTarget?.rounds.length ? <>
@@ -248,11 +243,20 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
             {projectLink(items[0].task.project.id)}
           </div>
           <div id={contentId} aria-hidden={!open} inert={!open} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
-            <div className="min-h-0 overflow-hidden">{items.map(renderRound)}</div>
+            <div className="min-h-0 overflow-hidden">{items.map(round => renderRound(round, eligible.length > 1))}</div>
           </div>
         </li>;
       })}
     </ul>}
+    {selected.length ? <div data-review-selection-toolbar role="toolbar" aria-label={timerText("selectedCount", { count: selected.length })} className="sticky bottom-4 z-40 mx-auto mt-4 flex w-max max-w-[calc(100%-2rem)] sm:fixed sm:left-1/2 sm:mt-0 sm:-translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 shadow-[var(--ui-shadow-popover)] transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none">
+      <span className="text-xs font-medium text-[var(--ui-text-secondary)]" role="status">{timerText("selectedCount", { count: selected.length })}</span>
+      <div className="flex items-center gap-1 max-sm:[&_button]:min-h-11">
+        <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => {
+          void timer.control({ action: "start", roundIds: selected.map(round => round.id) }).then(started => { if (started) setSelectedIds([]); });
+        }}>{timerText("start")}</ReviewActionButton>
+        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setSelectedIds([])}>{timerText("clearSelection")}</Button>
+      </div>
+    </div> : null}
     {detailRound && loadFailed ? <Drawer title={t("taskDetails")} className="w-full max-w-[40rem]" isOpen={drawerOpen} onClose={closeDetails} onExited={clearDetails}>
       <div className="flex items-center justify-between border-b border-[var(--ui-border)] p-4">
         <h2 className="font-semibold">{detailRound.task.title}</h2>
@@ -269,11 +273,12 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
       onTaskDeleted={() => { closeDetails(); router.refresh(); }}
       onProjectStatusUpdated={status => setDetails(current => current ? { ...current, project: { ...current.project, status } } : current)} /> : null}
     <Dialog isOpen={Boolean(rework)} title={rework?.sessionId ? timerText("sendBackGroup") : t("reviewSendBack")} closeLabel={timerText("cancel")} onRequestClose={() => { if (!resolving) setRework(null); }} closeDisabled={resolving} className="max-w-md">
-      <form className="space-y-4 p-4" onSubmit={event => { event.preventDefault(); if (rework) void resolve(rework, "rework"); }}>
-        <p className="text-sm font-medium">{rework?.sessionId && rework.rounds[0] ? `${rework.rounds[0].task.project.name} · ${stageNames[`${rework.rounds[0].task.project.id}:${rework.rounds[0].task.stage}`] ?? getStageLabel(rework.rounds[0].task.stage, stages)} · ${timerText("reviewCount", { count: rework.rounds.length })}` : rework?.rounds[0]?.task.title}</p>
-        <FormField label={t("reviewFixComment")}><Textarea autoFocus required maxLength={5000} rows={3} value={comment} onChange={event => setComment(event.target.value)} disabled={resolving} /></FormField>
+      <form className="flex min-h-0 flex-col max-sm:flex-1 sm:overflow-y-auto" onSubmit={event => { event.preventDefault(); if (rework) void resolve(rework, "rework"); }}>
+        <div className="min-h-0 space-y-4 overflow-y-auto p-4 max-sm:flex-1 sm:shrink-0 sm:overflow-visible"><p className="text-sm font-medium [overflow-wrap:anywhere]">{rework?.sessionId && rework.rounds[0] ? `${rework.rounds[0].task.project.name} · ${stageNames[`${rework.rounds[0].task.project.id}:${rework.rounds[0].task.stage}`] ?? getStageLabel(rework.rounds[0].task.stage, stages)} · ${timerText("reviewCount", { count: rework.rounds.length })}` : rework?.rounds[0]?.task.title}</p>
+        <FormField label={t("reviewFixComment")}><Textarea autoFocus required maxLength={5000} rows={3} value={comment} onChange={event => setComment(event.target.value)} disabled={resolving} className="max-sm:text-base" /></FormField>
         {error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
-        <div className="flex justify-end gap-2"><Button type="button" size="sm" variant="ghost" disabled={resolving} onClick={() => setRework(null)}>{timerText("cancel")}</Button><Button type="submit" size="sm" disabled={resolving || !comment.trim()}>{t("reviewConfirmRework")}</Button></div>
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--ui-border)] px-4 py-3 max-sm:[&_button]:min-h-11 sm:border-0 sm:pt-0 sm:pb-4"><Button type="button" size="sm" variant="ghost" disabled={resolving} onClick={() => setRework(null)}>{timerText("cancel")}</Button><Button type="submit" size="sm" disabled={resolving || !comment.trim()}>{t("reviewConfirmRework")}</Button></div>
       </form>
     </Dialog>
   </div>;

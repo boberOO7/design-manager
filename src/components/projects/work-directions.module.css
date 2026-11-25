@@ -213,3 +213,69 @@
 
 .resizingSurface { min-width: 0; }
 .measuredSurface { display: flow-root; min-width: 0; }
+
+.mobileScope, .mobileSummaryToggle, .mobileFacts, .mobileOverviewOption { display: none; }
+.summaryPanel, .summaryInner, .workspaceTabsScroller, .workspaceTabsScroller > div { display: contents; }
+@media (width < 640px) {
+  .collection { padding: 8px 12px 0; }
+  .focused { gap: 0; }
+  .focusIdentity { gap: 8px; }
+  .focusIdentity > .areaMetrics, .focusSchedule, .overviewLink, .breadcrumbSeparator { display: none; }
+  .focusTitle > .focusName { flex-basis: auto; }
+  .focusTitle { display: block; }
+  .directionPicker { width: 100%; min-height: 44px; justify-content: space-between; font-size: 14px; }
+  .directionIcon { width: 32px; height: 32px; }
+  .focusIdentity .directionActions button { width: 44px; height: 44px; }
+  .identityCaption { margin: 0 0 4px; }
+  .mobileScope { display: block; }
+  .mobileSummaryToggle { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; text-align: left; color: var(--ui-text-secondary); font-size: 13px; font-weight: 500; border-radius: var(--ui-radius-control); transition: color 180ms ease; }
+  .mobileSummaryToggle:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+  .summaryPanel { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 200ms ease, visibility 200ms; }
+  .summaryPanel[data-open="true"] { grid-template-rows: 1fr; visibility: visible; }
+  .summaryInner { display: flex; min-height: 0; flex-direction: column; gap: 16px; overflow: hidden; }
+  .summaryInner > :last-child { margin-bottom: 12px; }
+  .mobileFacts { display: block; }
+  .mobileOverviewOption { display: flex; }
+  .summarySchedule { margin-top: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .summarySchedule dt { color: var(--ui-text-secondary); font-size: 12px; }
+  .summarySchedule dd { margin-top: 4px; }
+  .stageMetrics { gap: 16px; }
+  .stageMetrics:has([data-board-view="true"]) { grid-template-columns: 1fr; }
+  .stages[data-board-view="true"] { display: none; }
+  .overallMetric strong { font-size: 28px; }
+  .overallMetric small { font-size: 14px; }
+  .taskCounts { margin-top: 0; gap: 6px; }
+  .collectionFooter { margin: 0 -12px; padding-inline: 12px; gap: 0 8px; }
+  .collectionActions > .taskCounts { display: none; }
+  .workspaceTabsScroller { display: block; grid-column: 1; grid-row: 2; min-width: 0; align-self: stretch; }
+  .workspaceTabsScroller > div { display: block; }
+  .workspaceTabs { width: max-content; min-width: 100%; gap: 20px; }
+  .workspaceTab { min-height: 48px; }
+  .addDirection { min-width: 44px; min-height: 44px; }
+  @media (prefers-reduced-motion: reduce) { .summaryPanel, .mobileSummaryToggle { transition: none; } }
+  :global(html[data-motion="off"]) .summaryPanel { transition: none; }
+}
+
+@media (width < 640px) {
+  .collection { padding: 8px 0 0; }
+  .collection[data-focused="true"] { background: transparent; }
+  .focused, .collection[data-focused="false"] > .resizingSurface > .measuredSurface { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+  .focusIdentity, .mobileScope { grid-column: 1; grid-row: 1; }
+  .focusIdentity { gap: 4px; }
+  .focusIdentity .directionIcon { display: none; }
+  .focusIdentity > .directionActions { align-self: center; }
+  .focusTitle .directionPicker { margin-left: 0; }
+  .directionPicker { padding-inline: 0; }
+  .mobileSummaryToggle { grid-column: 2; grid-row: 1; width: auto; justify-self: end; gap: 4px; padding-inline: 6px; font-size: 12px; }
+  .mobileSummaryToggle > svg { width: 14px; height: 14px; }
+  .summaryPanel { grid-column: 1 / -1; }
+  .summaryInner { gap: 12px; }
+  .summaryInner > :first-child:not(:empty) { margin-top: 12px; }
+  .collectionFooter { margin: 0; padding-inline: 0; border-bottom: 1px solid var(--ui-border); }
+  .workspaceTab { min-height: 44px; padding-block: 10px; }
+  .projectOverview { padding: 16px; }
+  .overviewFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .overviewFacts > div { min-width: 0; }
+  .overviewFacts dt { font-size: 12px; line-height: 18px; }
+  .overviewFacts dd { overflow-wrap: anywhere; }
+}

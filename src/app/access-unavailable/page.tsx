@@ -29,7 +29,7 @@ export default async function AccessUnavailablePage() {
         <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[var(--ui-text-muted)]">StudioFlow</p>
         <h1 id="access-unavailable-title" className="mt-2 text-2xl font-semibold text-[var(--ui-text)]">{t("title")}</h1>
         <p className="mt-2 text-sm leading-6 text-[var(--ui-text-secondary)]">{t("description")}</p>
-        {access.email ? <p className="mt-4 text-sm text-[var(--ui-text-muted)]">{t("account", { email: access.email })}</p> : null}
+        {access.email ? <p className="mt-4 text-sm text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{t("account", { email: access.email })}</p> : null}
         <div className="mt-6"><SignOutButton /></div>
       </section>
     </main>

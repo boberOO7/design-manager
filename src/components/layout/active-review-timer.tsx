@@ -18,7 +18,9 @@ export function ActiveReviewTimer() {
   const timer = useReviewTimer();
   const session = currentReviewTimerSession(timer.snapshot);
   const review = timer.snapshot?.activeReview;
-  return session && review ? <ReviewIsland key={session.members.map(member => member.round_id).sort().join(",")} timer={timer} session={session} review={review} /> : null;
+  return <div data-header-review-dock className={`relative w-full min-w-0 transition-[height] duration-200 motion-reduce:transition-none lg:contents ${session && review ? "h-14" : "h-0"}`}>
+    {session && review ? <ReviewIsland key={session.members.map(member => member.round_id).sort().join(",")} timer={timer} session={session} review={review} /> : null}
+  </div>;
 }
 
 function ReviewIsland({ timer, session, review }: {
@@ -57,6 +59,7 @@ function ReviewIsland({ timer, session, review }: {
     const identity = header.querySelector<HTMLElement>("[data-header-identity]");
     const actions = header.querySelector<HTMLElement>("[data-header-main-controls]");
     const measure = () => {
+      const mobile = window.matchMedia("(width < 1024px)").matches;
       const box = header.getBoundingClientRect();
       const center = box.left + box.width / 2;
       const left = identity?.getBoundingClientRect().right ?? box.left + 12;
@@ -67,8 +70,8 @@ function ReviewIsland({ timer, session, review }: {
       const width = docked ? Math.min(260, 2 * (center - left - 8), box.width - 24) : Math.min(260, available);
       const expandedWidth = Math.min(360, box.width - 24);
       body.style.width = `${expandedWidth}px`;
-      const next = { width: Math.max(124, width), height: docked ? Math.min(22, actionBox ? Math.floor(actionBox.top - box.top) - 1 : 22) : 36, top: docked ? 0 : (box.height - 36) / 2,
-        expandedWidth, expandedHeight: 40 + body.scrollHeight, expandedTop: available >= expandedWidth ? (box.height - 36) / 2 : box.height - 12 };
+      const next = { width: mobile ? expandedWidth : Math.max(124, width), height: mobile ? 48 : docked ? Math.min(22, actionBox ? Math.floor(actionBox.top - box.top) - 1 : 22) : 36, top: mobile ? 8 : docked ? 0 : (box.height - 36) / 2,
+        expandedWidth, expandedHeight: 40 + body.scrollHeight, expandedTop: mobile ? 8 : available >= expandedWidth ? (box.height - 36) / 2 : box.height - 12 };
       setGeometry(current => current.width === next.width && current.height === next.height && current.top === next.top
         && current.expandedWidth === next.expandedWidth && current.expandedHeight === next.expandedHeight && current.expandedTop === next.expandedTop ? current : next);
     };
@@ -134,7 +137,7 @@ function ReviewIsland({ timer, session, review }: {
       <span data-active-review-elapsed className="shrink-0 whitespace-nowrap tabular-nums">{formatReviewElapsed(seconds)}</span>
       <Tooltip content={timer.error ? t("failed") : controlLabel}><button type="button" aria-label={controlLabel} disabled={timer.pending}
         aria-hidden={expanded} inert={expanded} tabIndex={expanded ? -1 : 0}
-        onClick={control} className={`pointer-events-auto relative flex size-5 max-h-full shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] disabled:opacity-60 ${expanded ? "invisible" : ""} ${timer.error ? "text-[var(--ui-danger-text)]" : ""}`}>
+        onClick={control} className={`pointer-events-auto relative flex size-11 max-h-full shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] disabled:opacity-60 lg:size-5 ${expanded ? "invisible" : ""} ${timer.error ? "text-[var(--ui-danger-text)]" : ""}`}>
         <ControlIcon aria-hidden className="size-3" />
       </button></Tooltip>
     </div>
@@ -145,8 +148,8 @@ function ReviewIsland({ timer, session, review }: {
           : <Tooltip content={review.taskTitle}><p className="line-clamp-2" tabIndex={0}>{review.taskTitle}</p></Tooltip>}
       </div>
       <div className="pointer-events-auto relative z-10 mt-3 flex items-center justify-end gap-1">
-        <Button size="sm" variant="ghost" disabled={timer.pending} onClick={control} className="gap-1.5 px-2 text-xs text-[#e7e5e4] hover:bg-white/10 hover:text-white"><ControlIcon aria-hidden className="size-3.5" />{controlLabel}</Button>
-        <Button size="sm" variant="ghost" asChild className="gap-1.5 px-2 text-xs text-[#e7e5e4] hover:bg-white/10 hover:text-white">
+        <Button size="sm" variant="ghost" disabled={timer.pending} onClick={control} className="h-11 gap-1.5 px-2 text-xs text-[#e7e5e4] hover:bg-white/10 hover:text-white lg:h-8"><ControlIcon aria-hidden className="size-3.5" />{controlLabel}</Button>
+        <Button size="sm" variant="ghost" asChild className="h-11 gap-1.5 px-2 text-xs text-[#e7e5e4] hover:bg-white/10 hover:text-white lg:h-8">
           <Link href={href} onClick={() => { setExpanded(false); if (`${window.location.pathname}${window.location.search}` === href) window.dispatchEvent(new Event("review-queue-focus")); }}>{t(group ? "openGroup" : "openReview")}<ArrowUpRight aria-hidden className="size-3.5" /></Link>
         </Button>
       </div>

@@ -18,11 +18,12 @@ import { PageHeader } from "@/components/shared/page-header";
 import { formatDateOnly } from "@/lib/utils";
 import { financeAccountTypeSchema, financeAmountText, financeAmountUnits, formatFinanceAmount, type FinanceAccount, type FinanceActionState, type FinanceCurrency, type FinanceSettings } from "@/lib/finance";
 import type { getFinanceData } from "@/data/queries/finance";
+import mobile from "./finance-mobile.module.css";
 
 const initialState: FinanceActionState = { status: "idle" };
 const panel = "rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]";
 
-function FinanceForm({ children, label, onSaved, onPendingChange, secondary = false }: { children: ReactNode; label: string; onSaved?: () => void; onPendingChange?: (pending: boolean) => void; secondary?: boolean }) {
+function FinanceForm({ children, label, onSaved, onPendingChange, secondary = false, mobileStickyActions = false }: { children: ReactNode; label: string; onSaved?: () => void; onPendingChange?: (pending: boolean) => void; secondary?: boolean; mobileStickyActions?: boolean }) {
   const t = useTranslations("Finance");
   const [state, action, pending] = useActionState(async (previous: FinanceActionState, form: FormData) => {
     onPendingChange?.(true);
@@ -36,12 +37,14 @@ function FinanceForm({ children, label, onSaved, onPendingChange, secondary = fa
       onPendingChange?.(false);
     }
   }, initialState);
+  const button = <Button type="submit" variant={secondary ? "outline" : "default"} disabled={pending}>{pending ? t("saving") : label}</Button>;
+  const message = state.message ? <p role={state.status === "error" ? "alert" : "status"} className={`text-sm ${state.status === "error" ? "text-[var(--ui-danger-text)]" : "text-[var(--ui-text-secondary)]"}`}>{state.message}</p> : null;
   return <form action={action} onReset={(event) => event.preventDefault()} className="space-y-4">
     <fieldset disabled={pending} className="min-w-0 space-y-4">
       {children}
-      <Button type="submit" variant={secondary ? "outline" : "default"} disabled={pending}>{pending ? t("saving") : label}</Button>
+      {mobileStickyActions ? <div className={`${mobile.formActions} space-y-4`}>{button}{message}</div> : button}
     </fieldset>
-    {state.message ? <p role={state.status === "error" ? "alert" : "status"} className={`text-sm ${state.status === "error" ? "text-[var(--ui-danger-text)]" : "text-[var(--ui-text-secondary)]"}`}>{state.message}</p> : null}
+    {mobileStickyActions ? null : message}
   </form>;
 }
 
@@ -66,7 +69,7 @@ function CutoverForm({ settings, accounts, today, onSaved, onPendingChange }: { 
   const [requestId] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(settings.cutover_date);
   const context = accounts.map(account => ({ accountId: account.id, currency: account.currency, updatedAt: account.updated_at }));
-  return <FinanceForm label={t("cutover.save")} onSaved={onSaved} onPendingChange={onPendingChange}>
+  return <FinanceForm mobileStickyActions label={t("cutover.save")} onSaved={onSaved} onPendingChange={onPendingChange}>
     <input type="hidden" name="intent" value="cutover" /><input type="hidden" name="requestId" value={requestId} />
     <input type="hidden" name="previousDate" value={settings.cutover_date} /><input type="hidden" name="reportingCurrency" value={settings.base_currency} />
     <input type="hidden" name="settingsUpdatedAt" value={settings.updated_at} /><input type="hidden" name="accounts" value={JSON.stringify(context)} />
@@ -98,7 +101,7 @@ function AccountForm({ account, settings, currencies, today, onSaved, onPendingC
   const locked = Boolean(settings.finalized_at);
   const dated = locked && !account;
   const precision = currencies.find((entry) => entry.code === currency)?.minor_units ?? 2;
-  return <FinanceForm label={t("saveAccount")} onSaved={onSaved} onPendingChange={onPendingChange}>
+  return <FinanceForm mobileStickyActions label={t("saveAccount")} onSaved={onSaved} onPendingChange={onPendingChange}>
     <input type="hidden" name="intent" value={dated ? "account-dated" : "account"} />
     <input type="hidden" name="requestId" value={requestId} />
     <input type="hidden" name="accountId" value={account?.id ?? ""} />
@@ -119,7 +122,7 @@ function AccountBalanceForm({ account, balance, currency, settings, today, openi
   const [date, setDate] = useState(today);
   let difference: string | null = null;
   try { if (amount) difference = financeAmountText(financeAmountUnits(amount.replace(",", "."), currency.minor_units) - financeAmountUnits(balance, currency.minor_units), currency.minor_units); } catch { /* Keep the preview empty until the amount is valid. */ }
-  return <FinanceForm label={t(opening ? "balance.saveOpening" : "balance.saveAdjustment")} onSaved={onSaved} onPendingChange={onPendingChange}>
+  return <FinanceForm mobileStickyActions label={t(opening ? "balance.saveOpening" : "balance.saveAdjustment")} onSaved={onSaved} onPendingChange={onPendingChange}>
     <input type="hidden" name="intent" value="balance-entry" />
     <input type="hidden" name="requestId" value={requestId} />
     <input type="hidden" name="accountId" value={account.id} />

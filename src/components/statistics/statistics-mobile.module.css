@@ -1,0 +1,76 @@
+@media (width < 640px) {
+  /* These report rows retain their table semantics and all original values. */
+  .leadTiming,
+  .calendarPeople,
+  .calendarProjects,
+  .taskTime,
+  .feedbackTrend {
+    display: block;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) tbody {
+    display: block;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding: 16px 20px;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) tbody :is(th, td) {
+    position: static;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: transparent;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) tbody th {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 400;
+    color: var(--ui-text-muted);
+  }
+
+  .leadTiming td:last-child,
+  .calendarPeople td:last-child,
+  .taskTime td:first-of-type {
+    grid-column: 1 / -1;
+  }
+
+  :is(.leadTiming, .calendarPeople, .calendarProjects, .taskTime, .feedbackTrend) td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .taskTime tbody td:first-of-type::before {
+    display: none;
+  }
+
+  .calendarProjects tbody tr {
+    padding-inline: 16px;
+  }
+}

@@ -13,11 +13,13 @@ import { useProjectLifecycle } from "@/components/projects/project-lifecycle-con
 import { getProjectHealth, type ProjectProgressSummary } from "@/lib/project-progress";
 import { getProjectHealthBadgeStyle } from "@/lib/semantic-styles";
 import { PROJECT_LIST_HEALTH_LABEL_KEYS } from "@/lib/project-list-presentation";
-import { formatDateOnly } from "@/lib/utils";
+import { formatDateOnly, formatNumber } from "@/lib/utils";
 import { getCountryName } from "@/lib/countries";
 import { getProjectTypeDisplayName, isProjectPriority, isProjectTypeKey, type ProjectTypeKey } from "@/lib/validation/project";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { ReactNode } from "react";
+import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
+import { useProjectWorkspaceNavigation } from "./project-workspace-navigation";
 
 const PROJECT_TYPE_ICONS = { private: House, commercial: Building, horeca: UtensilsCrossed, medical: Cross, other: Shapes } satisfies Record<ProjectTypeKey, LucideIcon>;
 
@@ -50,7 +52,7 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
   project: ProjectContextProject;
   restoreAction: (formData: FormData) => Promise<void>;
   summary: ProjectProgressSummary;
-  directionsContent?: ReactNode;
+  directionsContent?: ReactNode | ((mobileSummary: ReactNode) => ReactNode);
   projectNavigation?: ReactNode;
   updateAction: ProjectFormAction;
 }) {
@@ -63,6 +65,7 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
   const statusMessages = useTranslations("Status");
   const locale = useLocale();
   const { status } = useProjectLifecycle();
+  const navigation = useProjectWorkspaceNavigation();
   const isPaused = status === "paused";
   const { progress } = summary;
   const health = getProjectHealth({ projectStatus: status, projectDueDate: project.due_date, progress });
@@ -75,12 +78,27 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
       : projectWorkspace("highPriorityTasks", { count: progress.highPriorityOpenTaskCount })
     : health.health === "deadline_soon" && project.due_date ? projectMessages("projectDeadline", { date: formatDateOnly(project.due_date, locale) }) : null;
 
+  const metadata = <dl className={styles.metadata}>
+    {project.project_type ? <div><dt className="sr-only">{t("projectType")}</dt><dd className="font-medium">{ProjectTypeIcon ? <ProjectTypeIcon aria-hidden="true" /> : null}{getProjectTypeDisplayName(project.project_type, project.project_type_custom, projectTypes) ?? common("notAvailable")}</dd></div> : null}
+    {project.client_name ? <div><dt className="sr-only">{form("clientName")}</dt><dd><Building2 aria-hidden="true" />{project.client_name}</dd></div> : null}
+    {location ? <div><dt className="sr-only">{form("city")}</dt><dd><MapPin aria-hidden="true" />{location}</dd></div> : null}
+    {calendarTimeSummary ? <div><dt className="sr-only">{projectWorkspace("siteVisits")}</dt><dd><MapPin aria-hidden="true" /><span>{projectWorkspace("siteVisits")}: {calendarTimeSummary}</span></dd></div> : null}
+  </dl>;
+  const pausedNotice = !isArchived && isPaused ? <div className={styles.paused}><Pause aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><div><p className="font-semibold">{projectMessages("pausedBannerTitle")}</p><p className="mt-0.5 leading-5 text-[var(--ui-text-secondary)]">{projectMessages("pausedBannerDescription")}</p></div></div> : null;
+  const mobileSummary = <div className={styles.mobileSummary}>
+    {navigation?.view !== "overview" ? <>{metadata}<dl className={styles.summaryFacts}>
+      <div><dt>{projectWorkspace("directions.objectArea")}</dt><dd>{formatNumber(project.total_area_m2, locale)} м²</dd></div>
+      <div><dt>{projectWorkspace("planDates")}</dt><dd>{project.start_date ? formatDateOnly(project.start_date, locale) : common("notAvailable")} — {project.due_date ? formatDateOnly(project.due_date, locale) : common("notAvailable")}</dd></div>
+    </dl></> : null}
+    {pausedNotice}
+  </div>;
+
   return <section aria-labelledby="project-context-heading" className={styles.sheet}>
     <div className={styles.toolbar}>
       <Link href={backHref} aria-label={t("backToProjects")} className="inline-flex min-h-10 min-w-9 items-center justify-center gap-1.5 rounded-[var(--ui-radius-control)] text-sm font-medium text-[var(--ui-text-secondary)] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><ArrowLeft className="size-4" aria-hidden="true"/><span className="hidden sm:inline">{t("backToProjects")}</span></Link>
       <ProjectContextActions archiveAction={archiveAction} canManage={canManage} isArchived={isArchived} onConfigureStages={onConfigureStages} project={project} restoreAction={restoreAction} status={status} updateAction={updateAction} />
     </div>
-    {!isArchived && isPaused ? <div className={styles.paused}><Pause aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><div><p className="font-semibold">{projectMessages("pausedBannerTitle")}</p><p className="mt-0.5 leading-5 text-[var(--ui-text-secondary)]">{projectMessages("pausedBannerDescription")}</p></div></div> : null}
+    <div className={styles.desktopNotice}>{pausedNotice}</div>
     <div className={styles.identity}>
       <div className={styles.heading}>
         <h1 id="project-context-heading" className={styles.title}>{project.name}</h1>
@@ -89,14 +107,9 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
           {!isArchived ? <Badge className={healthStyle.className} label={projectMessages(PROJECT_LIST_HEALTH_LABEL_KEYS[health.health])} title={healthReason ?? undefined} /> : null}
         </div>
       </div>
-      <div className={styles.identityFooter}><dl className={styles.metadata}>
-        {project.project_type ? <div><dt className="sr-only">{t("projectType")}</dt><dd className="font-medium">{ProjectTypeIcon ? <ProjectTypeIcon aria-hidden="true" /> : null}{getProjectTypeDisplayName(project.project_type, project.project_type_custom, projectTypes) ?? common("notAvailable")}</dd></div> : null}
-        {project.client_name ? <div><dt className="sr-only">{form("clientName")}</dt><dd><Building2 aria-hidden="true" />{project.client_name}</dd></div> : null}
-        {location ? <div><dt className="sr-only">{form("city")}</dt><dd><MapPin aria-hidden="true" />{location}</dd></div> : null}
-        {calendarTimeSummary ? <div><dt className="sr-only">{projectWorkspace("siteVisits")}</dt><dd><MapPin aria-hidden="true" /><span>{projectWorkspace("siteVisits")}: {calendarTimeSummary}</span></dd></div> : null}
-      </dl>{projectNavigation}</div>
+      <div className={styles.identityFooter}><div className={styles.desktopMetadata}>{metadata}</div>{projectNavigation ? <ScrollableTabs activeKey={navigation?.view ?? "board"} className={styles.projectLinks}>{projectNavigation}</ScrollableTabs> : null}</div>
     </div>
-    {directionsContent}
+    {typeof directionsContent === "function" ? directionsContent(mobileSummary) : directionsContent}
   </section>;
 }
 

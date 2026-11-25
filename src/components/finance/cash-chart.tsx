@@ -1,11 +1,12 @@
 "use client";
+import mobile from "./financial-planning-mobile.module.css";
 import { useEffect, useRef, useState } from "react";
 import { formatFinanceAmount, canChartFinanceAmount, type FinanceCurrency } from "@/lib/finance";
 import { useLocale, useTranslations } from "next-intl";
 import { financeCashChartPoints, type FinanceOverview } from "@/lib/finance-overview";
 
 // Number conversion is only for SVG coordinates; all money and cumulative sums come from SQL.
-export function FinanceCashChart({ data, currency, through = data.forecast.through, compact = false, forecastOnly = false, conditional = false }: { data: FinanceOverview; currency: FinanceCurrency; through?: string; compact?: boolean; forecastOnly?: boolean; conditional?: boolean }) {
+export function FinanceCashChart({ data, currency, through = data.forecast.through, compact = false, forecastOnly = false, conditional = false, planning = false }: { data: FinanceOverview; currency: FinanceCurrency; through?: string; compact?: boolean; forecastOnly?: boolean; conditional?: boolean; planning?: boolean }) {
   const t = useTranslations("Finance.overview");
   const locale = useLocale();
   const report = data.forecast;
@@ -24,7 +25,8 @@ export function FinanceCashChart({ data, currency, through = data.forecast.throu
   const values = points.flatMap(p => p.amount === null ? [] : [Number(p.amount)]);
   const min = Math.min(0, ...values), max = Math.max(1, ...values);
   const start = Date.parse(data.actualFrom), end = Date.parse(through);
-  const plotLeft = 80, plotRight = 24, plotTop = 30, plotBottom = compact ? 166 : 246;
+  const narrow = planning && width < 400;
+  const plotLeft = narrow ? 58 : 80, plotRight = narrow ? 14 : 24, plotTop = 30, plotBottom = compact ? 166 : narrow ? 190 : 246;
   const x = (date: string) => plotLeft + (Date.parse(date) - start) / Math.max(end - start, 1) * (width - plotLeft - plotRight);
   const y = (amount: string | number) => plotBottom - (Number(amount) - min) / (max - min) * (plotBottom - plotTop);
   const path = (kind: "actual" | "forecast") => points.filter(p => p.kind === kind && p.amount !== null).map((p, i) => `${i ? "H" : "M"}${x(p.date)}${i ? "V" : ","}${y(p.amount ?? "0")}`).join(" ");
@@ -41,7 +43,7 @@ export function FinanceCashChart({ data, currency, through = data.forecast.throu
         {[min, (min + max) / 2, max].map((value, i) => <g key={i}><line x1={plotLeft} x2={width - plotRight} y1={y(value)} y2={y(value)} stroke="var(--ui-border)" strokeOpacity="0.78" strokeDasharray={i === 1 ? "3 5" : undefined} /><text x={plotLeft - 12} y={y(value) + 4} textAnchor="end" fontSize="11" fontWeight="500" fill="var(--ui-text-muted)">{new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value)}</text></g>)}
         <path d={forecastArea} fill="var(--ui-success-accent)" fillOpacity="0.07" />
         <line x1={x(report.asOf)} x2={x(report.asOf)} y1={plotTop} y2={plotBottom} stroke="var(--ui-border-strong)" strokeWidth="1.5" strokeDasharray="4 5" />
-        <text x={x(report.asOf)} y="16" textAnchor={x(report.asOf) < 145 ? "start" : "middle"} fill="var(--ui-text-muted)" fontSize="11" fontWeight="600">{t("today")} · {report.asOf}</text>
+        <text x={narrow ? width - plotRight : x(report.asOf)} y="16" textAnchor={narrow ? "end" : x(report.asOf) < 145 ? "start" : "middle"} fill="var(--ui-text-muted)" fontSize="11" fontWeight="600">{t("today")} · {report.asOf}</text>
         <path d={path("actual")} fill="none" stroke="var(--ui-text-secondary)" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
         <path d={path("forecast")} fill="none" stroke="var(--ui-success-accent)" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="9 6" />
         {[data.actualFrom, through].map((date, i) => <text key={i} x={x(date)} y={plotBottom + 29} textAnchor={i === 0 ? "start" : "end"} fontSize="11" fontWeight="500" fill="var(--ui-text-muted)">{date}</text>)}
@@ -58,9 +60,9 @@ export function FinanceCashChart({ data, currency, through = data.forecast.throu
           if (points[next]) target?.[visibleIndex]?.focus();
         }}><title>{`${p.date}: ${format(p.amount)}`}</title></circle>)}
       </svg> : <p className="text-sm text-[var(--ui-text-secondary)]">{t("chartScale")}</p>}
-      {activePoint ? <div aria-hidden="true" className="pointer-events-none absolute z-10 max-w-[min(18rem,calc(100%-1rem))] rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-2 text-xs shadow-[var(--ui-shadow-popover)]" style={{ left: `${Math.min(94, Math.max(7, x(activePoint.date) / width * 100))}%`, top: `${Math.max(8, y(activePoint.amount) / (plotBottom + 44) * 100)}%`, transform: x(activePoint.date) / width > 0.7 ? "translate(-100%, -110%)" : "translate(12px, -110%)" }}><span className="block font-medium text-[var(--ui-text-secondary)]">{t(activePoint.kind)} · {activePoint.date}</span><span className="mt-0.5 block font-semibold tabular-nums text-[var(--ui-text)]">{format(activePoint.amount)}</span></div> : null}
+      {activePoint ? <div aria-hidden="true" className={`pointer-events-none absolute z-10 max-w-[min(18rem,calc(100%-1rem))] rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-2 text-xs shadow-[var(--ui-shadow-popover)] ${narrow ? "hidden" : ""}`} style={{ left: `${Math.min(94, Math.max(7, x(activePoint.date) / width * 100))}%`, top: `${Math.max(8, y(activePoint.amount) / (plotBottom + 44) * 100)}%`, transform: x(activePoint.date) / width > 0.7 ? "translate(-100%, -110%)" : "translate(12px, -110%)" }}><span className="block font-medium text-[var(--ui-text-secondary)]">{t(activePoint.kind)} · {activePoint.date}</span><span className="mt-0.5 block font-semibold tabular-nums text-[var(--ui-text)]">{format(activePoint.amount)}</span></div> : null}
     </div>
-    {chartSafe ? <p className={activePoint ? "sr-only" : "min-h-5 text-sm text-[var(--ui-text-secondary)]"} aria-live="polite">{activePoint ? `${t(activePoint.kind)} · ${activePoint.date} · ${format(activePoint.amount)}` : t("chartInteraction")}</p> : null}
-    <details className="text-sm" open={chartSafe ? undefined : true}><summary className="inline-flex min-h-11 cursor-pointer items-center rounded-[var(--ui-radius-control)] font-medium focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{t("chartData")}</summary><div className="mt-3 max-h-80 overflow-auto"><table className="w-full text-left [&_th]:p-2 [&_td]:p-2"><caption className="sr-only">{t("cashChart")}</caption><thead><tr><th scope="col">{t("date")}</th><th scope="col">{t("series")}</th><th scope="col">{report.currency}</th></tr></thead><tbody>{points.map((p, i) => <tr key={i}><th scope="row">{p.date}</th><td>{t(p.kind)}</td><td>{p.amount === null ? t("unavailable") : format(p.amount)}</td></tr>)}</tbody></table></div></details>
+    {chartSafe ? <p className={activePoint && !narrow ? "sr-only" : "min-h-5 break-words text-sm text-[var(--ui-text-secondary)]"} aria-live="polite">{activePoint ? `${t(activePoint.kind)} · ${activePoint.date} · ${format(activePoint.amount)}` : t("chartInteraction")}</p> : null}
+    <details className="text-sm" open={chartSafe ? undefined : true}><summary className="inline-flex min-h-11 cursor-pointer items-center rounded-[var(--ui-radius-control)] font-medium focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">{t("chartData")}</summary><div className={`mt-3 max-h-80 overflow-auto ${planning ? mobile.rows : ""}`}><table className="w-full text-left [&_th]:p-2 [&_td]:p-2"><caption className="sr-only">{t("cashChart")}</caption><thead><tr><th scope="col">{t("date")}</th><th scope="col">{t("series")}</th><th scope="col">{report.currency}</th></tr></thead><tbody>{points.map((p, i) => <tr key={i}><th scope="row">{p.date}</th><td data-label={t("series")}>{t(p.kind)}</td><td data-label={report.currency}>{p.amount === null ? t("unavailable") : format(p.amount)}</td></tr>)}</tbody></table></div></details>
   </div>;
 }

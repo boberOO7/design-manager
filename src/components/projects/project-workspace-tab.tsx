@@ -6,11 +6,12 @@ import styles from "./work-directions.module.css";
 import { projectWorkspaceHref, type ProjectWorkspaceView } from "@/lib/project-workspace-navigation";
 import { ProjectNavigationProgress } from "./project-navigation-progress";
 import { useLayoutEffect, useRef } from "react";
+import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 
 function ProjectWorkspaceTab({ projectId, view, backHref, label }: { projectId: string; view: ProjectWorkspaceView; backHref: string; label: string }) {
   const navigation = useProjectWorkspaceNavigation();
   const active = navigation?.view === view;
-  return <ProjectWorkspaceLink href={projectWorkspaceHref(projectId, view, navigation?.directionId ?? null, backHref)} aria-current={active ? "page" : undefined} className={styles.workspaceTab}>{label}<ProjectNavigationProgress/></ProjectWorkspaceLink>;
+  return <ProjectWorkspaceLink preserveQuery href={projectWorkspaceHref(projectId, view, navigation?.tabDirectionId ?? navigation?.directionId ?? null, backHref)} aria-current={active ? "page" : undefined} className={styles.workspaceTab}>{label}<ProjectNavigationProgress/></ProjectWorkspaceLink>;
 }
 
 export function ProjectWorkspaceTabs({ projectId, backHref = "", canViewFinance, selected }: { projectId: string; backHref?: string; canViewFinance: boolean; selected: string | null }) {
@@ -45,12 +46,12 @@ export function ProjectWorkspaceTabs({ projectId, backHref = "", canViewFinance,
     root.querySelectorAll("a").forEach(link => observer.observe(link));
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [navigation?.view, selected, canViewFinance, t]);
-  const views: Array<{ id: ProjectWorkspaceView; label: string }> = selected
+  const views: Array<{ id: ProjectWorkspaceView; label: string }> = (navigation?.tabDirectionId ?? selected)
     ? [{ id: "board", label: t("board") }, { id: "details", label: t("details") }]
     : [{ id: "overview", label: t("directions.projectOverview") }];
   if (canViewFinance) views.push({ id: "finance", label: t("finance") });
-  return <nav ref={tabs} aria-label={t("navigation")} className={styles.workspaceTabs}>
+  return <ScrollableTabs activeKey={navigation?.view ?? "board"} className={styles.workspaceTabsScroller}><nav ref={tabs} aria-label={t("navigation")} className={styles.workspaceTabs}>
     {views.map(item => <ProjectWorkspaceTab key={item.id} projectId={projectId} view={item.id} backHref={backHref} label={item.label}/>)}
     <span ref={indicator} aria-hidden="true" className={styles.workspaceIndicator} data-workspace-indicator/>
-  </nav>;
+  </nav></ScrollableTabs>;
 }

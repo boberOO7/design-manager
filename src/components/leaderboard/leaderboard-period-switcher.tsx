@@ -45,7 +45,7 @@ export function LeaderboardPeriodSwitcher({ period, initialRange, locale }: { pe
   const rangeLabel = getKyivPeriodLabel(activeRange, locale);
 
   return <div className="flex max-w-full flex-wrap items-center gap-1">
-    <SegmentedControl ariaLabel={t("periodSelector")} className="w-full sm:w-auto [&_button]:flex-1 [&_button]:px-2 sm:[&_button]:px-3" items={[
+    <SegmentedControl ariaLabel={t("periodSelector")} className="w-full sm:w-auto [&_button]:flex-1 [&_button]:px-2 sm:[&_button]:px-3" itemClassName="min-h-11 min-w-11 sm:min-h-9 sm:min-w-0" items={[
       { value: "month", label: t("month") },
       { value: "quarter", label: t("quarter") },
       { value: "year", label: t("year") },
@@ -53,13 +53,13 @@ export function LeaderboardPeriodSwitcher({ period, initialRange, locale }: { pe
     ]} value={selectedMode} onValueChange={changeMode} />
     {selectedMode === "custom" ? <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <Button type="button" variant="outline" aria-label={t("chooseMonthRange")} aria-expanded={open} aria-haspopup="dialog" className="max-w-full gap-2 px-3 font-medium text-[var(--ui-text)]">
+        <Button type="button" variant="outline" aria-label={t("chooseMonthRange")} aria-expanded={open} aria-haspopup="dialog" className="max-w-full gap-2 px-3 font-medium max-sm:min-h-11 text-[var(--ui-text)]">
           <CalendarRange className="size-4 shrink-0 text-[var(--ui-text-secondary)]" aria-hidden="true" />
           <span className="truncate capitalize">{rangeLabel}</span>
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content aria-label={t("chooseMonthRange")} align="end" sideOffset={6} collisionPadding={8} className="z-[80] w-[min(23rem,calc(100vw-1rem))] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)] motion-safe:data-[state=open]:animate-[checklist-picker-in_180ms_ease-out] motion-safe:data-[state=closed]:animate-[people-picker-out_160ms_ease-in]">
+        <Popover.Content aria-label={t("chooseMonthRange")} align="end" sideOffset={6} collisionPadding={8} className="z-[80] max-sm:max-h-[var(--radix-popover-content-available-height)] max-sm:overflow-y-auto w-[min(23rem,calc(100vw-1rem))] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)] motion-safe:data-[state=open]:animate-[checklist-picker-in_180ms_ease-out] motion-safe:data-[state=closed]:animate-[people-picker-out_160ms_ease-in]">
           <LeaderboardMonthTimeline value={activeRange} locale={locale} onCommit={(range) => replaceQuery("custom", range)} />
         </Popover.Content>
       </Popover.Portal>

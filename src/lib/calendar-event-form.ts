@@ -1,7 +1,7 @@
 import { addCalendarDays, instantToDateOnly, instantToWallInput, parseDateOnly, zonedWallTimeToIso } from "./calendar";
 import { updateLinkedStartDate, updateLinkedStartTime } from "./calendar-form-range";
 import { getWorkMakeupMinutes } from "./time-off-compensation";
-import type { CalendarEventType, CalendarItem, CalendarProject, MeetingMode } from "../types/calendar";
+import type { CalendarCoreData, CalendarEventType, CalendarItem, CalendarProject, MeetingMode } from "../types/calendar";
 import type { RecurrenceRule } from "./calendar-recurrence";
 
 export type CalendarEventFormValues = {
@@ -26,6 +26,10 @@ export type CalendarEventFormValues = {
 };
 
 export type CalendarEventFormRange = Pick<CalendarEventFormValues, "startDate" | "endDate" | "startTime" | "endTime">;
+
+export function canEditCalendarEvent(item: Extract<CalendarItem, { source: "calendar_event" }>, access: Pick<CalendarCoreData, "currentUserId" | "isAdmin">): boolean {
+  return access.isAdmin || (item.organizer.id === access.currentUserId && item.eventType !== "interview");
+}
 
 export function groupCalendarEventProjects(projects: readonly CalendarProject[]): { current: CalendarProject[]; completed: CalendarProject[] } {
   return {

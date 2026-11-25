@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { ProjectNavigationProgress } from "@/components/projects/project-navigation-progress";
 import { Activity, MessageSquare, Users } from "lucide-react";
 import headerStyles from "@/components/projects/project-context-band.module.css";
+import workspaceStyles from "@/components/projects/work-directions.module.css";
 import { ProjectFeedback } from "@/components/feedback/project-feedback";
 import { getProjectFeedback } from "@/data/queries/feedback";
 import { Suspense, type ComponentProps, type ReactNode } from "react";
@@ -134,9 +135,9 @@ async function ProjectDetails({ actualStartDateAction, calendarTimeSummary, canM
     { label: t("siteVisits"), value: calendarTimeSummary },
     { label: form("priority"), value: priorities(project.priority) },
   ];
-  return <section className="rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 shadow-[var(--ui-shadow-panel)]">
+  return <section className={`${workspaceStyles.projectOverview} rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 shadow-[var(--ui-shadow-panel)]`}>
     <h2 className="text-base font-semibold text-[var(--ui-text)]">{t("directions.projectOverview")}</h2>
-    <dl className="mt-4 grid gap-5 text-sm md:grid-cols-2">
+    <dl className={`${workspaceStyles.overviewFacts} mt-4 grid gap-5 text-sm md:grid-cols-2`}>
       {items.map((item) => <div key={item.label}><dt className="text-[var(--ui-text-muted)]">{item.label}</dt><dd className="mt-1 font-medium text-[var(--ui-text)]">{item.value ?? t("notAvailable")}</dd></div>)}
       {project.archived_at ? <div><dt className="text-[var(--ui-text-muted)]">{t("archiveDate")}</dt><dd className="mt-1 font-medium text-[var(--ui-text)]">{formatDate(project.archived_at, locale)}</dd></div> : null}
     </dl>

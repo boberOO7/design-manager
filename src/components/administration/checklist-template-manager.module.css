@@ -1,0 +1,6 @@
+@media (max-width: 1279px) {
+  .pane { animation: enter 180ms ease-out; }
+  @keyframes enter { from { transform: translateY(2px); } to { transform: translateY(0); } }
+}
+@media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
+:global(:root[data-motion="off"]) .pane { animation: none; }

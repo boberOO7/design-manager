@@ -161,7 +161,7 @@ export async function removeStudioMember(_previousState: StudioMemberActionState
   const { error } = await supabase.rpc("remove_studio_member", {
     p_user_id: parsed.data.userId,
     p_allow_unassigned: parsed.data.allowUnassigned,
-    p_reassignments: parsed.data.reassignments,
+    p_reassignments: parsed.data.reassignments.map(({ taskId, assigneeId }) => ({ task_id: taskId, assignee_id: assigneeId })),
   });
   if (error) {
     console.error("Unable to remove studio member", error);

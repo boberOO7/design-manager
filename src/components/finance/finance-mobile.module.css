@@ -1,0 +1,127 @@
+.formActions > [role="alert"]:not(:first-child) {
+  margin-block-start: 1rem;
+}
+
+@media (width < 640px) {
+  :global([role="dialog"]):has(.formActions) {
+    max-height: 100%;
+  }
+
+  :global([role="dialog"]) > :has(.formActions) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-bottom: 7.5rem;
+  }
+
+  :global([role="dialog"]) .formActions {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding-block: 0.5rem;
+    background: var(--ui-surface);
+    box-shadow: 0 -1px var(--ui-border);
+  }
+
+  .formActions button {
+    min-height: 2.75rem;
+  }
+
+  .payrollSetupActions,
+  .payrollPaymentActions {
+    flex-wrap: nowrap;
+  }
+
+  .payrollSetupActions button[type="submit"],
+  .payrollPaymentActions button {
+    height: auto;
+    min-width: 0;
+    padding-block: 0.25rem;
+    white-space: normal;
+  }
+
+  .payrollPaymentActions button {
+    padding-inline: 0.75rem;
+  }
+
+  .payrollSetupRow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .payrollSetupRow > :nth-child(2),
+  .payrollSetupRow > :nth-child(7) {
+    grid-column: span 3;
+  }
+
+  .payrollSetupRow > :nth-child(3),
+  .payrollSetupRow > :nth-child(4) {
+    grid-column: span 2;
+  }
+
+  .payrollSetupRow > :nth-child(5),
+  .payrollSetupRow > :nth-child(8) {
+    grid-column: 1 / -1;
+  }
+
+  .payrollSetupRow > :nth-child(7) {
+    align-self: end;
+  }
+
+  .cashTooltip {
+    inset-inline: 0;
+    width: auto;
+    transform: none;
+  }
+
+  .cashValues {
+    overflow-x: hidden;
+  }
+
+  .cashValues table,
+  .cashValues tbody {
+    display: block;
+  }
+
+  .cashValues thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cashValues tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+    padding: 0.625rem 0;
+  }
+
+  .cashValues tbody th,
+  .cashValues tbody td {
+    padding: 0;
+  }
+
+  .cashValues tbody th {
+    grid-column: 1 / -1;
+    margin-bottom: 0.125rem;
+    font-weight: 600;
+  }
+
+  .cashValues td {
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .cashValues td:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width >= 640px) {
+  .cashTooltip {
+    left: var(--cash-tooltip-left);
+    transform: translateX(var(--cash-tooltip-offset));
+  }
+}

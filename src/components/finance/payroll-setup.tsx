@@ -14,6 +14,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { FinanceCurrencySelect } from "./currency-select";
 import { payrollCompensationSummary, payrollPayoutDate, shiftFinanceMonth } from "@/lib/finance-schedules";
 import { formatDateOnly } from "@/lib/utils";
+import mobile from "./finance-mobile.module.css";
 
 type Data = FinanceSchedulesData & NonNullable<Awaited<ReturnType<typeof getFinanceData>>> & { today: string };
 export function initialPayrollMembers(data: Pick<Data, "members" | "schedules">) {
@@ -33,7 +34,7 @@ function SetupRow({ member, data, result }: { member: Data["members"][number]; d
   const label = (value: string) => <span className="lg:sr-only">{value}</span>;
   return <fieldset disabled={result?.saved} className="border-b border-[var(--ui-border)] py-3 last:border-b-0" aria-label={member.profile.full_name}>
     <input type="hidden" name={name("requestId")} value={requestId} />
-    <div className="grid gap-3 lg:grid-cols-[2.75rem_minmax(9rem,1fr)_minmax(9rem,1fr)_7rem_minmax(12rem,1fr)_5rem_10rem_10rem] lg:items-end">
+    <div className={`${mobile.payrollSetupRow} grid gap-3 lg:grid-cols-[2.75rem_minmax(9rem,1fr)_minmax(9rem,1fr)_7rem_minmax(12rem,1fr)_5rem_10rem_10rem] lg:items-end`}>
       <label className="flex min-h-11 cursor-pointer items-center justify-center lg:mb-0"><input type="checkbox" className="size-4 accent-[var(--ui-action-primary)]" name={name("selected")} checked={selected} aria-label={t("schedules.selectRule", { name: member.profile.full_name })} onChange={(event) => setSelected(event.target.checked)} /></label>
       <div className="flex min-h-11 items-center text-sm font-medium text-[var(--ui-text)]">{member.profile.full_name}</div>
       <FormField label={label(t("schedules.agreedAmount"))}><Input name={name("amount")} value={amount} inputMode="decimal" required={selected} onChange={(event) => { setAmount(event.target.value); setSelected(Boolean(event.target.value)); }} /></FormField>
@@ -79,8 +80,10 @@ export function PayrollSetup({ data, onPending, onClose }: { data: Data; onPendi
     <p className="text-sm text-[var(--ui-text-secondary)]">{t("schedules.setupHelp")}</p>
     <fieldset disabled={pending} className="space-y-4">
       <div className="overflow-x-auto"><div className="lg:min-w-[72rem]"><div className="hidden grid-cols-[2.75rem_minmax(9rem,1fr)_minmax(9rem,1fr)_7rem_minmax(12rem,1fr)_5rem_10rem_10rem] gap-3 border-b border-[var(--ui-border)] px-0 pb-2 text-xs font-medium text-[var(--ui-text-muted)] lg:grid"><span /><span>{t("schedules.employee")}</span><span>{t("schedules.agreedAmount")}</span><span>{t("planning.currency")}</span><span>{t("schedules.basis")}</span><span>{t("schedules.payoutDay")}</span><span>{t("schedules.paymentMonth")}</span><span>{t("schedules.effectivePayout")}</span></div>{members.map((member) => <SetupRow key={member.user_id} member={member} data={data} result={result.rows.find((row) => row.employeeId === member.user_id)} />)}</div></div>
-      {result.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{result.error}</p> : null}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>{t("movements.close")}</Button><Button type="submit" disabled={pending || members.every((member) => result.rows.some((row) => row.employeeId === member.user_id && row.saved))}>{t(pending ? "movements.saving" : "schedules.setupSave")}</Button></div>
+      <div className={`${mobile.formActions} space-y-4`}>
+        {result.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{result.error}</p> : null}
+        <div className={`${mobile.payrollSetupActions} flex flex-wrap items-center justify-end gap-2`}><Button type="button" variant="outline" onClick={onClose}>{t("movements.close")}</Button><Button type="submit" disabled={pending || members.every((member) => result.rows.some((row) => row.employeeId === member.user_id && row.saved))}>{t(pending ? "movements.saving" : "schedules.setupSave")}</Button></div>
+      </div>
     </fieldset>
   </form>;
 }

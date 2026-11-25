@@ -350,6 +350,15 @@
     }
   },
   "Contractors": {
+    "mobile": {
+      "filters": "Фільтри та сортування",
+      "filtersShort": "Фільтри",
+      "sortBy": "Сортувати за",
+      "showResults": "Показати: {count}",
+      "details": "Деталі підрядника",
+      "detailsNamed": "Деталі підрядника: {name}",
+      "noContacts": "Контакти не вказані"
+    },
     "metadata": "Підрядники",
     "title": "Підрядники",
     "description": "Спільний довідник контактів студії.",
@@ -1028,6 +1037,8 @@
     "reviewQueuePending": "{count, plural, one {# задача очікує на перевірку} few {# задачі очікують на перевірку} many {# задач очікують на перевірку} other {# задачі очікують на перевірку}}",
     "reviewQueueEmpty": "Немає задач, що очікують перевірки.",
     "taskViews": "Подання задач",
+    "mobileAllStatuses": "Усі",
+    "mobileTaskActions": "Дії задачі «{name}»",
     "areaUnit": "м²",
     "schedule": "Графік",
     "scheduleDuration": "{count, plural, one {# робочий день} few {# робочі дні} other {# робочих днів}}",
@@ -1154,6 +1165,8 @@
     "myTasks": "Мої завдання",
     "myTasksDescription": "Ваші проєктні задачі та офісні доручення в одному списку.",
     "inboxFilters": "Фільтри завдань",
+    "inboxMoreFilters": "Фільтри",
+    "inboxResetFilters": "Скинути фільтри",
     "inboxPeriod": "Період",
     "inboxState": "Стан завдань",
     "inboxStates": {
@@ -1233,6 +1246,10 @@
   },
   "ProjectWorkspace": {
     "directions": {
+      "directionSummary": "Зведення напряму",
+      "projectSummary": "Зведення проєкту",
+      "summaryShort": "Зведення",
+      "allDirections": "Усі напрями",
       "title": "Напрями робіт",
       "defaultName": "Основний напрям",
       "choose": "Обрати напрям робіт",
@@ -1452,6 +1469,13 @@
     "progress": "{completed, plural, =0 {Немає виконаних пунктів чекліста} one {Виконано # з {total} пункту чекліста} few {Виконано # з {total} пунктів чекліста} many {Виконано # з {total} пунктів чекліста} other {Виконано # з {total} пункту чекліста}}"
   },
   "Templates": {
+    "mobile": {
+      "backToList": "До списку шаблонів",
+      "unsaved": "Незбережені зміни",
+      "reorderHelp": "Змінюйте порядок кнопками ↑ і ↓. Enter у назві додає етап.",
+      "moveUp": "Перемістити «{title}» вище",
+      "moveDown": "Перемістити «{title}» нижче"
+    },
     "checklistTemplate": "Шаблон чекліста",
     "optionalStages": "Необов’язкові зважені етапи. Чернетку можна відредагувати перед створенням.",
     "noChecklistTemplate": "Без шаблону чекліста",
@@ -1500,6 +1524,11 @@
   },
   "ProjectTemplates": {
     "stageName": "Назва етапу",
+    "moveTask": "Перемістити задачу",
+    "moveTaskNamed": "Перемістити задачу: {name}",
+    "moveTaskUp": "Перемістити вище",
+    "moveTaskDown": "Перемістити нижче",
+    "moveTaskToStage": "Перемістити до етапу «{stage}»",
     "duplicateTemplate": "Дублювати шаблон",
     "copyName": "{name} (копія)",
     "stageScheduleStartDate": "Дата початку графіка етапу",
@@ -1540,6 +1569,12 @@
     "month": "Місяць",
     "week": "Тиждень",
     "agenda": "Порядок денний",
+    "agendaShort": "Розклад",
+    "previousDay": "Попередній день",
+    "nextDay": "Наступний день",
+    "activeFilters": "Активні фільтри: {count}",
+    "dayEmpty": "На цей день подій немає.",
+    "monthEmpty": "Цього місяця подій немає.",
     "filters": "Фільтри",
     "show": "Показувати",
     "resetFilters": "Скинути фільтри",
@@ -1666,7 +1701,7 @@
     "privateDetails": "{name} відсутній(-я). Приватні деталі запиту не поширюються.",
     "editEvent": "Редагувати подію",
     "cancelEvent": "Скасувати подію",
-    "cancelEventHoldHint": "Утримуйте кнопку для скасування. На клавіатурі — утримуйте Enter або пробіл.",
+    "cancelEventHoldHint": "Утримуйте кнопку близько секунди, потім відпустіть для скасування. На клавіатурі — утримуйте й відпустіть Enter або пробіл.",
     "cancelEventHelpLabel": "Як скасувати подію",
     "cancelEventScope": "Що скасувати",
     "cancelOnlyOccurrence": "Лише цю подію",
@@ -2070,6 +2105,10 @@
       "snapHint": "Об’єкти прив’язуються до сітки, стін і один до одного. Утримуйте Alt, щоб вимкнути прив’язку.",
       "discardConfirm": "Відхилити незбережені зміни плану?",
       "placeHint": "Клацніть на плані поверху, щоб розмістити вибраний елемент.",
+      "touchPlaceHint": "Торкніться плану, щоб розмістити вибраний об’єкт.",
+      "touchSelectHint": "Торкніться об’єкта на плані, щоб вибрати його.",
+      "move": "Перемістити",
+      "touchMoveHint": "Перетягніть або торкніться нового місця.",
       "placeCenter": "Розмістити в центрі",
       "onFloor": "На цьому поверсі",
       "unplaced": "Не розміщено",
@@ -3248,6 +3287,15 @@
       "close": "Закрити"
     },
     "profitability": {
+      "costBasisDetails": "Як віднесено витрати",
+      "compareProjects": "Порівняння проєктів",
+      "comparisonScope": "Період порівняння",
+      "recognizedResult": "Визнаний результат за джерелами",
+      "pendingResult": "Попередньо нарахований результат",
+      "combinedResult": "Разом відомий результат за джерелами",
+      "viewReportDetails": "Деталі звіту",
+      "revenueNeedsReview": "Дохід потребує перевірки",
+      "backToComparison": "До порівняння проєктів",
       "incompleteCosts": "Собівартість неповна",
       "projectUnavailable": "Проєкт недоступний",
       "cashHistoryCleared": "У цій версії частки за проєктами відсутні; надходження не віднесене до проєктів.",
@@ -3577,6 +3625,10 @@
       }
     },
     "management": {
+      "amountMethodology": "Визнані суми й нарахування",
+      "methodologyDetails": "Методика й розрахунки",
+      "amountBasis": "Які суми порівнювати",
+      "monthlyMetric": "Показник за місяцями",
       "sourceIncomplete": "Попередній результат: повноту джерел ще не підтверджено. Невідомі суми не вважаються нульовими.",
       "sourceConfirmed": "Повноту джерел і зовнішніх витрат підтверджено.",
       "sourceCalculationsTitle": "Фінансовий результат за наявними джерелами",
@@ -4285,7 +4337,13 @@
       }
     },
     "forecast": {
+      "allMonths": "Усі місяці",
+      "budgetDraft": "Незбережені зміни",
+      "invalidBudgetMonths": "Перевірте суми за місяці: {months}.",
+      "chooseSnapshot": "Оберіть знімок",
+      "fillYearOptions": "Заповнення на весь рік",
       "scenarios": {
+        "addAssumption": "Додати припущення",
         "chooseCurrency": "Оберіть валюту",
         "cashIncomplete": "Початковий залишок коштів визначено не повністю. Перевірте рахунки.",
         "monthlyDetail": "Помісячні дані · {count}",
@@ -5820,6 +5878,12 @@
     "reviewSessionsCompleted": "Завершені сесії перевірки"
   },
   "Statistics": {
+    "attendanceMobileTimeUnit": "Год:хв · 1 день = {workday}",
+    "compareMetric": "Показник для порівняння",
+    "employeeDetailsHint": "Натисніть на працівника, щоб переглянути всі показники.",
+    "employeeProfile": "Профіль: {name}",
+    "activityEmployee": "Працівник · активність за місяць",
+    "taskTimeSort": "Змінити порядок за загальним часом",
     "unallocatedMakeup": "{count} на межі періоду",
     "futureRecurringMakeup": "Години майбутніх повторень недоступні",
     "boundaryMakeup": "{count} записів відпрацювання на весь день перетинають межу періоду. Їхні години не розподілено: облік не визначає часток за днями. Показано неповний підсумок годин.",
@@ -6213,10 +6277,12 @@
     "collapseTimer": "Згорнути таймер перевірки",
     "sharedPause": "Пауза зупинить спільний таймер для всієї групи.",
     "selectionHelp": "Ctrl/Cmd+клік — вибрати перевірки одного проєкту й етапу.",
+    "selectReview": "Вибрати задачу «{name}» для перевірки",
     "selectedCount": "Вибрано: {count}",
     "clearSelection": "Очистити вибір"
   },
   "Feedback": {
+    "filterDetails": "Як працюють фільтри",
     "title": "Зворотний зв’язок",
     "projectDescription": "Запросіть клієнта оцінити співпрацю — на будь-якому етапі проєкту.",
     "studioAnalytics": "Аналітика студії",
@@ -6399,6 +6465,7 @@
       "choiceShort": "Вибір",
       "questionSettings": "Параметри запитання",
       "dragQuestion": "Перемістити запитання: {name}",
+      "orderQuestion": "Змінити порядок запитання: {name}",
       "compactHint": "Стандартні шкали незмінні. Перетягуйте за маркер для зміни порядку. Порожні стандартні запитання використовують початкове формулювання.",
       "reorderHint": "Перетягніть маркер для зміни порядку. З клавіатури: пробіл — підняти, стрілки — перемістити, пробіл — розмістити, Escape — скасувати.",
       "saveChanges": "Зберегти зміни",

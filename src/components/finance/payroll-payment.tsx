@@ -17,6 +17,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/form-field";
 import { Select, SelectItem } from "@/components/ui/select";
 import { FinanceActionForm } from "./finance-action-form";
+import mobile from "./finance-mobile.module.css";
 
 type CashAccounts = Pick<NonNullable<Awaited<ReturnType<typeof getFinanceData>>>, "accounts"> & { currencies: ReadonlyArray<NonNullable<Awaited<ReturnType<typeof getFinanceData>>>["currencies"][number]> };
 
@@ -68,7 +69,8 @@ export function PayrollPaymentForm({ accounts, currencies, today, itemId, initia
   ) : null;
   const creditOnly = Boolean(preview && enteredAmount !== "" && Number(enteredAmount) === 0 && Number(preview.advanceUsed) > 0 && preview.cashDue !== null && Number(preview.cashDue) === 0);
   const ready = Boolean(!error && preview && Number(preview.remaining) > 0 && validPrecision && (creditOnly || preview.rate && preview.cashDue !== null && Number(enteredAmount) <= Number(preview.cashDue) && (Number(enteredAmount) === 0 ? Number(preview.advanceUsed) > 0 : accountId)));
-  return <FinanceActionForm action={recordFinancePayrollPayment} label={t(enteredAmount !== "" && Number(enteredAmount) === 0 ? "applyAdvance" : "pay")} disabled={!ready} secondaryAction={onReviewCalculation ? <Button type="button" variant="ghost" className="gap-2" aria-label={financeT("payrollEarning.open")} onClick={onReviewCalculation}><Calculator aria-hidden="true" className="size-4" />{financeT("payrollEarning.calculation")}</Button> : undefined}
+  return <FinanceActionForm mobileStickyActions action={recordFinancePayrollPayment} label={t(enteredAmount !== "" && Number(enteredAmount) === 0 ? "applyAdvance" : "pay")} disabled={!ready} secondaryAction={onReviewCalculation ? <Button type="button" variant="ghost" className="gap-2" aria-label={financeT("payrollEarning.open")} onClick={onReviewCalculation}><Calculator aria-hidden="true" className="size-4" />{financeT("payrollEarning.calculation")}</Button> : undefined}
+    actionsClassName={`${mobile.payrollPaymentActions} flex flex-wrap items-center gap-2`}
     onResult={result => { if (result.status === "error") setReload(value => value + 1); }} onPending={onPending} onSaved={onSaved}>
     <input type="hidden" name="paymentCurrency" value={paymentCurrency} /><input type="hidden" name="itemId" value={itemId} /><input type="hidden" name="digest" value={preview?.digest ?? ""} />
     {needsConfirmation && period ? <input type="hidden" name="earningDigest" value={period.current.digest} /> : null}

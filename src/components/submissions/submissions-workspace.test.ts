@@ -121,7 +121,7 @@ describe("submissions workspace contract", () => {
   it("uses the canonical detail drawer width and keeps badges in the title row", () => {
     const drawer = source.slice(source.indexOf("function SubmissionDetailDrawer"), source.indexOf("function Meta"));
     expect(drawer).toContain('className="w-full max-w-[34rem]"');
-    expect(drawer).toContain('className="mt-1 flex flex-wrap items-center gap-2"');
+    expect(drawer).toMatch(/className="mt-1 flex flex-wrap items-center gap-2[^"]*"><h2/);
     expect(drawer).toContain("getPriorityBadgeStyle(item.priority)");
     expect(drawer).toContain('item.type === "request" && item.requestCategory');
     expect(drawer).toContain('!border-0", getPriorityBadgeStyle(item.priority).className');

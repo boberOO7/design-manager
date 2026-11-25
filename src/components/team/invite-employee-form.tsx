@@ -10,7 +10,7 @@ import {
   type EmployeeInvitationField,
 } from "@/lib/validation/employee-invitation";
 import { ChevronDown, UserPlus } from "lucide-react";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { getCanonicalRoleTranslationKey } from "@/lib/professional-roles";
 
@@ -27,7 +27,14 @@ export function InviteEmployeeForm() {
 
   useEffect(() => {
     if (state.success) formRef.current?.reset();
-  }, [state.success]);
+  }, [state]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isPending) return;
+    const values = new FormData(event.currentTarget);
+    startTransition(() => formAction(values));
+  }
 
   const fieldError = (field: EmployeeInvitationField) => state.fieldErrors?.[field];
   const errorAttributes = (field: EmployeeInvitationField) => ({
@@ -68,9 +75,9 @@ export function InviteEmployeeForm() {
         <form
           id={panelId}
           ref={formRef}
-          action={formAction}
+          onSubmit={submit}
           autoComplete="off"
-          className="mt-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-4 sm:p-5"
+          className="mt-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-4 max-sm:[&_input]:text-base sm:p-5"
           noValidate
         >
           <fieldset disabled={isPending}>

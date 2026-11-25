@@ -2,7 +2,7 @@
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Check, ChevronDown, Plus } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { inputClassName } from "@/components/ui/form-field";
 import { cn } from "@/lib/utils";
 
@@ -13,13 +13,12 @@ export function filterCreatableSuggestions(options: readonly string[], query: st
     .slice(0, 12);
 }
 
-export function CreatableCombobox({ createLabel, emptyLabel, maxLength = 160, name, options, loadOptions, showLabel, value, onBlur, onValueChange }: {
+export function CreatableCombobox({ createLabel, emptyLabel, maxLength = 160, name, options, showLabel, value, onBlur, onValueChange }: {
   createLabel: (value: string) => string;
   emptyLabel: string;
   maxLength?: number;
   name?: string;
   options: readonly string[];
-  loadOptions?: (query: string, signal: AbortSignal) => Promise<string[]>;
   showLabel: string;
   value: string;
   onBlur?: (value: string) => void;
@@ -30,22 +29,7 @@ export function CreatableCombobox({ createLabel, emptyLabel, maxLength = 160, na
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const query = value.trim();
-  const [remote, setRemote] = useState<{ query: string; loader: typeof loadOptions; values: string[] } | null>(null);
-  useEffect(() => {
-    if (!open || !loadOptions) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void loadOptions(query, controller.signal).then((values) => {
-        if (!controller.signal.aborted) setRemote({ query, loader: loadOptions, values });
-      }).catch(() => {
-        if (!controller.signal.aborted) setRemote({ query, loader: loadOptions, values: [] });
-      });
-    }, 250);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [open, query, loadOptions]);
-  const suggestions = loadOptions
-    ? remote?.query === query && remote.loader === loadOptions ? remote.values : filterCreatableSuggestions(options, query)
-    : filterCreatableSuggestions(options, query);
+  const suggestions = filterCreatableSuggestions(options, query);
   const canCreate = Boolean(query && !suggestions.some((option) => option.toLocaleLowerCase() === query.toLocaleLowerCase()));
   const optionCount = suggestions.length + (canCreate ? 1 : 0);
   const selectedIndex = Math.min(activeIndex, optionCount - 1);

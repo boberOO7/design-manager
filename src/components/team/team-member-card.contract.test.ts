@@ -13,11 +13,11 @@ describe("Team member card presentation", () => {
     expect(source).toContain("!hasFailedImage");
   });
 
-  it("pins the role and status footer below naturally sized profile metadata", async () => {
+  it("preserves the centered desktop portrait layout and footer", async () => {
     const source = await readFile(cardPath, "utf8");
-    expect(source).toContain("flex min-w-0 w-full flex-1 flex-col pt-4");
-    expect(source).toContain("mt-auto flex flex-wrap items-center justify-center");
-    expect(source).toContain("relative flex h-full w-full max-w-[18.75rem] flex-col");
+    expect(source).toContain("flex min-w-0 w-full flex-1 flex-col sm:pt-4");
+    expect(source).toContain("sm:mt-auto sm:justify-center");
+    expect(source).toContain("sm:max-w-[18.75rem] sm:flex-col sm:items-center");
   });
 
   it("renders location and birthday metadata only when profile values exist", async () => {

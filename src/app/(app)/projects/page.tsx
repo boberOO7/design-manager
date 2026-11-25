@@ -42,17 +42,10 @@ export default async function ProjectsPage() {
   if (!profile) return <div className="space-y-6"><PageHeader title={t("title")} description={t("loginDescription")} /><EmptyState title={t("loginRequired")} /></div>;
   return <ProjectsNavigationBoundary snapshot={{ scope, prefetched, renderId: randomUUID() }} fallback={<ProjectsBlueprint />}><div className="space-y-6">
     <PageHeader title={t("title")} description={t("description")} />
-    <ProjectListToolbar action={membership?.system_role === "admin" ? (
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button asChild variant="ghost" className="min-h-11 gap-2 px-4 duration-200 motion-reduce:transition-none">
-          <Link href="/projects/templates">
-            <LayoutTemplate className="size-4 shrink-0" aria-hidden="true" />
-            {t("projectTemplates")}
-          </Link>
-        </Button>
-        <Suspense fallback={<Button disabled className="min-h-11 gap-2 px-4 duration-200 motion-reduce:transition-none" aria-busy="true"><Plus className="size-4" aria-hidden="true" />{t("newProject")}</Button>}>{creation}</Suspense>
-      </div>
-    ) : undefined} />
+    <ProjectListToolbar
+      secondaryAction={membership?.system_role === "admin" ? <Button asChild variant="ghost" className="min-h-11 gap-2 px-4 duration-200 motion-reduce:transition-none"><Link href="/projects/templates"><LayoutTemplate className="size-4 shrink-0" aria-hidden="true" />{t("projectTemplates")}</Link></Button> : undefined}
+      action={membership?.system_role === "admin" ? <Suspense fallback={<Button disabled className="min-h-11 gap-2 px-4 duration-200 motion-reduce:transition-none" aria-busy="true"><Plus className="size-4" aria-hidden="true" />{t("newProject")}</Button>}>{creation}</Suspense> : undefined}
+    />
     <Suspense fallback={<ProjectListBlueprint />}><ProjectsStream pending={projects} /></Suspense>
   </div></ProjectsNavigationBoundary>;
 }

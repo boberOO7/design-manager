@@ -859,106 +859,52 @@ test("concurrent inventory allocations cannot collide", async () => {
   } finally { localSql(`delete from public.studios where id=${sqlId(fixtureStudio)};`); }
 });
 
-for (const locale of ["en", "uk"] as const) {
-  test(`${locale}: local catalog search and manual fallback survive provider/search unavailability`, async ({ page }) => {
-    const t = (locale === "en" ? en : uk).Equipment;
-    const source = `ui_catalog_${randomUUID().replaceAll("-", "").slice(0,16)}`;
-    // Synthetic references are confined to this test's source and removed in finally.
-    localSql(`with catalog_model as (
-        insert into public.equipment_catalog_models(catalog_type,manufacturer,model,is_current,on_market,popularity,provider_product_count,source_updated_at)
-        values ('monitor','Catalog UI Dell','U2723UI',true,false,0,1,'2026-09-10') returning id
-      ) insert into public.equipment_catalog_provider_products(source,source_product_id,catalog_model_id,is_current,on_market,popularity,source_updated_at,source_seen_at)
-        select '${source}','1',id,true,false,0,'2026-09-10','2026-09-12' from catalog_model;
-      insert into public.equipment_catalog_manufacturers(catalog_type,name,popularity,product_count) values ('monitor','Catalog UI Dell',999999999999,1) on conflict do nothing;`);
-    const queries: URL[] = [];
-    const external: string[] = [];
-    page.on("request", request => {
-      if (request.url().includes("/api/equipment/catalog?")) queries.push(new URL(request.url()));
-      if (request.url().includes("icecat")) external.push(request.url());
-    });
-    try {
-      await login(page, locale);
-      await page.goto("/office/equipment?create=equipment");
-      let dialog = page.getByRole("dialog");
-      await choose(page, dialog, t.form.type, t.types.monitor);
-      await dialog.locator('[name="displayName"]').fill(`Catalog selection ${locale}`);
-      let identity = await open(dialog, t.form.identification);
-      const manufacturer = identity.locator('input[name="manufacturer"]');
-      await manufacturer.click();
-      await expect(page.getByRole("option", { name: "Catalog UI Dell", exact: true })).toBeVisible();
-      expect(await page.getByRole("listbox").getByRole("option").count()).toBeLessThanOrEqual(10);
-      await manufacturer.fill("Catalog UI");
-      await expect(page.getByRole("option", { name: "Catalog UI Dell", exact: true })).toBeVisible();
-      await page.getByRole("option", { name: "Catalog UI Dell", exact: true }).click();
-      const model = identity.locator('input[name="model"]');
-      await model.fill("U");
-      await page.waitForTimeout(350);
-      expect(queries.filter(url => url.searchParams.get("field") === "model")).toHaveLength(0);
-      await model.fill("U27");
-      await expect(page.getByRole("option", { name: "U2723UI", exact: true })).toBeVisible();
-      expect(queries.at(-1)?.searchParams.get("manufacturer")).toBe("Catalog UI Dell");
-      await page.getByRole("option", { name: "U2723UI", exact: true }).click();
-      await dialog.locator('button[type="submit"]').click();
-      await expect(page).toHaveURL(/item=/);
-      expect(localSql(`select model from public.equipment where studio_id=${sqlId(studioId)} and display_name='Catalog selection ${locale}'`)).toBe("U2723UI");
-
-      await page.route("**/api/equipment/catalog?**", route => route.fulfill({ status: 503, json: { error: "Unavailable" } }));
-      await page.goto("/office/equipment?create=equipment");
-      dialog = page.getByRole("dialog");
-      await choose(page, dialog, t.form.type, t.types.printer);
-      await dialog.locator('[name="displayName"]').fill(`Manual catalog fallback ${locale}`);
-      identity = await open(dialog, t.form.identification);
-      await identity.locator('input[name="manufacturer"]').click();
-      await expect(page.getByRole("option", { name: "HP", exact: true })).toBeVisible();
-      const unavailable = page.waitForResponse(response => response.url().includes("/api/equipment/catalog?") && response.status() === 503);
-      await identity.locator('input[name="manufacturer"]').fill("Workshop 1985");
-      await unavailable;
-      await page.getByRole("option", { name: t.autocomplete.useValue.replace("{value}", "Workshop 1985"), exact: true }).click();
-      await identity.locator('input[name="model"]').fill("Custom press Mk IV");
-      await page.getByRole("option", { name: t.autocomplete.useValue.replace("{value}", "Custom press Mk IV"), exact: true }).click();
-      await dialog.locator('button[type="submit"]').click();
-      await expect(page).toHaveURL(/item=/);
-      expect(localSql(`select manufacturer || ':' || model from public.equipment where studio_id=${sqlId(studioId)} and display_name='Manual catalog fallback ${locale}'`)).toBe("Workshop 1985:Custom press Mk IV");
-      dialog = page.getByRole("dialog", { name: `Manual catalog fallback ${locale}`, exact: true });
-      identity = await open(dialog, t.form.identification);
-      await identity.locator('input[name="model"]').fill("Restored press Mk V");
-      await identity.locator('input[name="model"]').press("Tab");
-      await expect.poll(() => localSql(`select model from public.equipment where studio_id=${sqlId(studioId)} and display_name='Manual catalog fallback ${locale}'`)).toBe("Restored press Mk V");
-      expect(external).toEqual([]);
-    } finally {
-      localSql(`delete from public.equipment_catalog_provider_products where source='${source}'; delete from public.equipment_catalog_models where manufacturer='Catalog UI Dell' and model='U2723UI'; delete from public.equipment_catalog_manufacturers where name='Catalog UI Dell';`);
-    }
-  });
-}
-
-test("catalog combobox cancels stale context and preserves server fuzzy results", async ({ page }) => {
+test("equipment suggestions stay within the studio and both identity fields accept custom text", async ({ page }) => {
   const t = en.Equipment;
-  await login(page);
-  await page.route("**/api/equipment/catalog?**", async route => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get("field") === "manufacturer") return route.fulfill({ json: { suggestions: [] } });
-    if (url.searchParams.get("query") === "old") {
-      await new Promise(resolve => setTimeout(resolve, 800));
-      return route.fulfill({ json: { suggestions: ["Stale result"] } }).catch(() => {});
-    }
-    return route.fulfill({ json: { suggestions: ["Fuzzy server result"] } });
-  });
-  await page.goto("/office/equipment?create=equipment");
-  const dialog = page.getByRole("dialog");
-  await choose(page, dialog, t.form.type, t.types.monitor);
-  const identity = await open(dialog, t.form.identification);
-  const input = identity.locator('input[name="model"]');
-  const oldRequest = page.waitForRequest(request => new URL(request.url()).searchParams.get("query") === "old");
-  await input.fill("old");
-  await oldRequest;
-  await input.fill("fzy");
-  await expect(page.getByRole("option", { name: "Fuzzy server result", exact: true })).toBeVisible();
-  await page.waitForTimeout(900);
-  await expect(page.getByRole("option", { name: "Stale result", exact: true })).toHaveCount(0);
-  await input.press("ArrowDown");
-  await input.press("ArrowUp");
-  await input.press("Enter");
-  await expect(input).toHaveValue("Fuzzy server result");
+  const otherStudioId = randomUUID();
+  localSql(`insert into public.studios(id, name) values (${sqlId(otherStudioId)}, 'Other equipment studio');
+    insert into public.equipment(studio_id, equipment_type, manufacturer, model) values
+      (${sqlId(studioId)}, 'monitor', 'Studio Display Co', 'Studio Panel'),
+      (${sqlId(otherStudioId)}, 'monitor', 'Studio Display Co', 'Other Studio Panel'),
+      (${sqlId(otherStudioId)}, 'monitor', 'Other Studio Maker', 'Other Studio Model'),
+      (${sqlId(studioId)}, 'printer', 'Studio Print Co', 'Studio Printer');`);
+
+  try {
+    await login(page);
+    await page.goto("/office/equipment?create=equipment");
+    let dialog = page.getByRole("dialog");
+    await choose(page, dialog, t.form.type, t.types.monitor);
+    await dialog.locator('[name="displayName"]').fill("Custom equipment identity");
+    let identity = await open(dialog, t.form.identification);
+    await identity.locator('input[name="manufacturer"]').click();
+    await expect(page.getByRole("option", { name: "Studio Display Co", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Other Studio Maker", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Studio Print Co", exact: true })).toHaveCount(0);
+    await page.getByRole("option", { name: "Studio Display Co", exact: true }).click();
+
+    const model = identity.locator('input[name="model"]');
+    await model.click();
+    await expect(page.getByRole("option", { name: "Studio Panel", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Other Studio Panel", exact: true })).toHaveCount(0);
+    await model.fill("Custom Panel Mk IV");
+    await dialog.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/item=/);
+
+    const readIdentity = () => localSql(`select manufacturer || ':' || model from public.equipment
+      where studio_id=${sqlId(studioId)} and display_name='Custom equipment identity'`);
+    expect(readIdentity()).toBe("Studio Display Co:Custom Panel Mk IV");
+
+    dialog = page.getByRole("dialog", { name: "Custom equipment identity", exact: true });
+    identity = await open(dialog, t.form.identification);
+    await identity.locator('input[name="manufacturer"]').fill("Custom Display Maker");
+    await identity.locator('input[name="manufacturer"]').press("Tab");
+    await expect.poll(readIdentity).toBe("Custom Display Maker:Custom Panel Mk IV");
+    await identity.locator('input[name="model"]').fill("Custom Panel Mk V");
+    await identity.locator('input[name="model"]').press("Tab");
+    await expect.poll(readIdentity).toBe("Custom Display Maker:Custom Panel Mk V");
+  } finally {
+    localSql(`delete from public.studios where id = ${sqlId(otherStudioId)};`);
+  }
 });
 
 test("service history is item-scoped, reused, locally retryable and reconciles after writes", async ({ page }, testInfo) => {

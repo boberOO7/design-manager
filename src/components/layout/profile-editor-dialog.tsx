@@ -93,7 +93,7 @@ export function ProfileEditorDialog({ birthDate, city, cityGeoNamesId, countryCo
       <p className="text-lg font-semibold text-[var(--ui-text)]">{t("profileEditor")}</p>
       <Button aria-label={t("close")} className="size-11 shrink-0 px-0" disabled={isProfilePending} onClick={closeDialog} type="button" variant="ghost"><X className="size-5" aria-hidden="true" /></Button>
     </header>
-    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 max-sm:[&_input:not([type=checkbox])]:text-base">
       <section aria-labelledby="profile-details-heading">
         <h3 id="profile-details-heading" className="text-sm font-semibold text-[var(--ui-text)]">{t("profileDetails")}</h3>
         <fieldset disabled={isProfilePending} className="mt-3 space-y-3">
@@ -126,8 +126,10 @@ export function ProfileEditorDialog({ birthDate, city, cityGeoNamesId, countryCo
         <GoogleCalendarIntegration active={isOpen} oauthResult={googleCalendarResult} />
       </section>
       <section aria-labelledby="profile-app-heading" className="border-t border-[var(--ui-border-subtle)] pt-4"><h3 id="profile-app-heading" className="mb-2 text-sm font-semibold text-[var(--ui-text)]">StudioFlow</h3><PwaSettings /></section>
-      {profileError ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{profileError}</p> : null}
     </div>
-    <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] bg-[var(--ui-surface)] px-5 py-3"><Button disabled={isProfilePending} onClick={closeDialog} type="button" variant="ghost">{t("cancel")}</Button><Button aria-busy={isSavingProfile} disabled={isProfilePending || !isProfileDirty} onClick={() => void saveProfile()} type="button">{isSavingProfile ? <><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("saving")}</> : t("save")}</Button></footer>
+    <footer className="shrink-0 space-y-2 border-t border-[var(--ui-border)] bg-[var(--ui-surface)] px-5 py-3">
+      {profileError ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{profileError}</p> : null}
+      <div className="flex justify-end gap-2 max-sm:[&>button]:min-h-11"><Button disabled={isProfilePending} onClick={closeDialog} type="button" variant="ghost">{t("cancel")}</Button><Button aria-busy={isSavingProfile} disabled={isProfilePending || !isProfileDirty} onClick={() => void saveProfile()} type="button">{isSavingProfile ? <><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{t("saving")}</> : t("save")}</Button></div>
+    </footer>
   </Drawer>;
 }

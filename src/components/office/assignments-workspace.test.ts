@@ -38,8 +38,8 @@ describe("office assignments workspace contract", () => {
     const drawer = source.slice(source.indexOf("function AssignmentDetailDrawer"), source.indexOf("function AssignmentAdminControls"));
     const cancel = source.slice(source.indexOf("function AssignmentCancelAction"));
     expect(drawer).toContain('className="w-full max-w-[34rem]"');
-    expect(drawer).toContain('className="mt-1 flex flex-wrap items-center gap-2"');
-    expect(drawer).toContain('sm:grid-cols-2');
+    expect(drawer).toMatch(/className="mt-1 flex flex-wrap items-center gap-2[^"]*"><h2/);
+    expect(drawer).toContain('<dl className="grid grid-cols-2');
     expect(drawer.match(/<X className="size-5"/g)).toHaveLength(1);
     expect(cancel).not.toContain("<X");
     expect(source).toContain('border-t border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-5 sm:p-6');

@@ -274,7 +274,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] box-border w-[var(--radix-popover-trigger-width)] min-w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] overflow-hidden rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]"
+          className="z-[70] box-border flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] min-w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             if (searchPlaceholder) requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
@@ -284,7 +284,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
             if (document.activeElement === document.body) triggerRef.current?.focus({ preventScroll: true });
           }}
         >
-          {searchPlaceholder ? <div className="relative border-b border-[var(--ui-border-subtle)] p-2">
+          {searchPlaceholder ? <div className="relative shrink-0 border-b border-[var(--ui-border-subtle)] p-2">
             <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-text-muted)]" />
             <input ref={searchRef} role="combobox" aria-activedescendant={highlightedValue !== undefined ? contextValue.getItemId(highlightedValue) : undefined} aria-autocomplete="list" aria-controls={listboxId} aria-expanded="true" aria-label={searchPlaceholder} autoComplete="off" className="ui-form-control h-9 w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] pl-9 pr-3 text-sm text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)]" placeholder={searchPlaceholder} value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setHighlightedValue(undefined); }} onKeyDown={handleSearchKeyDown} />
           </div> : null}
@@ -292,7 +292,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
             id={listboxId}
             role="listbox"
             aria-required={required || undefined}
-            className="max-h-[min(20rem,var(--radix-popover-content-available-height))] overflow-y-auto overscroll-auto p-1"
+            className="min-h-0 max-h-80 overflow-y-auto overscroll-contain p-1"
           >
             {children}
             {searchPlaceholder && !visibleItems.length ? <p role="status" className="px-3 py-4 text-sm text-[var(--ui-text-muted)]">{searchEmptyMessage}</p> : null}

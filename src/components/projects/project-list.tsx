@@ -32,10 +32,10 @@ function useProjectListFilters() {
   ));
 }
 
-export function ProjectListToolbar({ action }: { action?: ReactNode }) {
+export function ProjectListToolbar({ action, secondaryAction }: { action?: ReactNode; secondaryAction?: ReactNode }) {
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => setReady(true), []);
-  return <ProjectListControls action={action} disabled={!ready} filters={useProjectListFilters()} />;
+  return <ProjectListControls action={action} secondaryAction={secondaryAction} disabled={!ready} filters={useProjectListFilters()} />;
 }
 
 export function ProjectListResults({ loadError = false, projects }: { loadError?: boolean; projects: readonly ProjectItem[] }) {
@@ -53,7 +53,7 @@ export function ProjectList({ filters, projects }: { filters: ReturnType<typeof 
   const t = useTranslations("Projects");
   return <div className="@container">
     <div className="@min-[70rem]:overflow-hidden @min-[70rem]:rounded-[var(--ui-radius-panel)] @min-[70rem]:border @min-[70rem]:border-[var(--ui-border)] @min-[70rem]:bg-[var(--ui-surface)]">
-      <div role="group" aria-label={t("sortProjects")} className={`mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 px-1 text-left text-xs font-medium text-[var(--ui-text-muted)] @min-[70rem]:mb-0 @min-[70rem]:grid ${projectListDesktopGridClassName} @min-[70rem]:gap-x-4 @min-[80rem]:gap-x-7 @min-[70rem]:border-b @min-[70rem]:border-[var(--ui-border)] @min-[70rem]:bg-[var(--ui-surface-muted)] @min-[70rem]:px-4 @min-[70rem]:py-1`}>
+      <div role="group" aria-label={t("sortProjects")} className={`mb-3 hidden flex-wrap items-center gap-x-2 gap-y-1 px-1 text-left text-xs font-medium text-[var(--ui-text-muted)] sm:flex sm:gap-x-5 @min-[70rem]:mb-0 @min-[70rem]:grid ${projectListDesktopGridClassName} @min-[70rem]:gap-x-4 @min-[80rem]:gap-x-7 @min-[70rem]:border-b @min-[70rem]:border-[var(--ui-border)] @min-[70rem]:bg-[var(--ui-surface-muted)] @min-[70rem]:px-4 @min-[70rem]:py-1`}>
         <SortableProjectHeader filters={filters} label={t("project")} sort="name" />
         <span className="hidden @min-[70rem]:block">{t("participants")}</span>
         <SortableProjectHeader filters={filters} label={t("progress")} sort="progress" />
@@ -69,7 +69,7 @@ export function ProjectList({ filters, projects }: { filters: ReturnType<typeof 
 function SortableProjectHeader({ className = "", filters, label, sort }: { className?: string; filters: ReturnType<typeof getProjectListFilters>; label: string; sort: Exclude<ReturnType<typeof getProjectListFilters>["sort"], "operational"> }) {
   const active = filters.sort === sort;
   const next = getNextProjectListSort(filters, sort);
-  return <SortableListHeader active={active} className={className} direction={filters.direction} label={label} nextDirection={next.direction} onClick={() => updateProjectListFilters(next)} />;
+  return <SortableListHeader active={active} className={`max-sm:min-h-11 max-sm:min-w-11 ${className}`} direction={filters.direction} label={label} nextDirection={next.direction} onClick={() => updateProjectListFilters(next)} />;
 }
 
 function ProjectDesktopRow({ filters, project }: { filters: ReturnType<typeof getProjectListFilters>; project: ProjectItem }) { const paused = project.status === "paused"; return <li data-instaload-arrival={project.id}><Link prefetch={false} href={getProjectHref(project.id, filters)} className={`grid min-h-24 ${projectListDesktopGridClassName} items-center gap-x-4 @min-[80rem]:gap-x-7 px-4 py-3 text-left transition-colors hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus)]`}><ProjectIdentity project={project} /><ProjectParticipants participants={project.participants} /><div className="min-w-0"><ProjectProgress project={project} compact muted={paused} /></div><div className={`min-w-0 ${deadlineContentClassName}`}><ProjectDeadlines project={project} compact muted={paused} /></div><ProjectSignals centered project={project} /></Link></li>; }

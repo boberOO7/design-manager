@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Panel } from "@/components/ui/panel";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Info } from "lucide-react";
@@ -19,9 +19,16 @@ export function MetricPanel({ children, count = 6 }: { children: ReactNode; coun
 export function MetricCell({ metric }: { metric: DashboardMetric }) {
   const t = useTranslations("Dashboard");
   const locale = useLocale();
+  const value = typeof metric.value === "number" ? formatNumber(metric.value, locale) : metric.value;
+  const groupSeparator = new Intl.NumberFormat(locale).formatToParts(1000).find(part => part.type === "group")?.value;
   return <div className="dashboard-metric-cell" data-dashboard-arrival={metric.labelKey}>
     <p className="text-xs font-medium leading-4 text-[var(--ui-text-muted)]">{t(metric.labelKey)}</p>
-    <p data-dashboard-value className={cn("ui-numeric mt-auto break-words pt-2 text-xl font-semibold tracking-tight", metricToneClasses[metric.tone])}>{typeof metric.value === "number" ? formatNumber(metric.value, locale) : metric.value}</p>
+    <p data-dashboard-value className={cn("ui-numeric mt-auto pt-2 text-xl font-semibold tracking-tight", metricToneClasses[metric.tone])}>
+      {/* Wrap at localized group separators while keeping short units and currency codes intact. */}
+      {value.split(/(\s+)/).map((part, index) => index % 2 ? " " : <span key={index} className="inline-block max-w-full [overflow-wrap:anywhere]">
+        {(groupSeparator ? part.split(groupSeparator) : [part]).map((group, groupIndex) => <Fragment key={groupIndex}>{groupIndex > 0 ? <>{groupSeparator}<wbr /></> : null}{group}</Fragment>)}
+      </span>)}
+    </p>
   </div>;
 }
 

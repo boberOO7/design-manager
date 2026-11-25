@@ -350,6 +350,15 @@
     }
   },
   "Contractors": {
+    "mobile": {
+      "filters": "Filters and sorting",
+      "filtersShort": "Filters",
+      "sortBy": "Sort by",
+      "showResults": "Show results: {count}",
+      "details": "Contractor details",
+      "detailsNamed": "Contractor details: {name}",
+      "noContacts": "No contact details"
+    },
     "metadata": "Contractors",
     "title": "Contractors",
     "description": "The shared studio contact directory.",
@@ -1028,6 +1037,8 @@
     "reviewQueuePending": "{count, plural, one {# task is waiting for review} other {# tasks are waiting for review}}",
     "reviewQueueEmpty": "No tasks waiting for review.",
     "taskViews": "Task views",
+    "mobileAllStatuses": "All",
+    "mobileTaskActions": "Actions for {name}",
     "areaUnit": "m²",
     "schedule": "Schedule",
     "scheduleDuration": "{count, plural, one {# working day} other {# working days}}",
@@ -1154,6 +1165,8 @@
     "myTasks": "My Tasks",
     "myTasksDescription": "Your project tasks and Office assignments in one list.",
     "inboxFilters": "Task filters",
+    "inboxMoreFilters": "Filters",
+    "inboxResetFilters": "Reset filters",
     "inboxPeriod": "Period",
     "inboxState": "Task state",
     "inboxStates": {
@@ -1233,6 +1246,10 @@
   },
   "ProjectWorkspace": {
     "directions": {
+      "directionSummary": "Direction summary",
+      "projectSummary": "Project summary",
+      "summaryShort": "Summary",
+      "allDirections": "All directions",
       "title": "Work directions",
       "defaultName": "Main work",
       "choose": "Choose work direction",
@@ -1452,6 +1469,13 @@
     "progress": "{completed, plural, =0 {No checklist items complete} one {# of {total} checklist item complete} other {# of {total} checklist items complete}}"
   },
   "Templates": {
+    "mobile": {
+      "backToList": "Back to templates",
+      "unsaved": "Unsaved changes",
+      "reorderHelp": "Use the up and down buttons to reorder. Enter in a title adds a stage.",
+      "moveUp": "Move “{title}” up",
+      "moveDown": "Move “{title}” down"
+    },
     "checklistTemplate": "Checklist template",
     "optionalStages": "Optional weighted stages. You can edit the draft before creating.",
     "noChecklistTemplate": "No checklist template",
@@ -1500,6 +1524,11 @@
   },
   "ProjectTemplates": {
     "stageName": "Stage name",
+    "moveTask": "Move task",
+    "moveTaskNamed": "Move task: {name}",
+    "moveTaskUp": "Move up",
+    "moveTaskDown": "Move down",
+    "moveTaskToStage": "Move to {stage}",
     "duplicateTemplate": "Duplicate template",
     "copyName": "{name} (copy)",
     "stageScheduleStartDate": "Stage schedule start date",
@@ -1540,6 +1569,12 @@
     "month": "Month",
     "week": "Week",
     "agenda": "Agenda",
+    "agendaShort": "Agenda",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "activeFilters": "Filters: {count} active",
+    "dayEmpty": "No events on this day.",
+    "monthEmpty": "No events this month.",
     "filters": "Filters",
     "show": "Show",
     "resetFilters": "Reset filters",
@@ -1666,7 +1701,7 @@
     "privateDetails": "{name} is out of office. Private request details are not shared.",
     "editEvent": "Edit event",
     "cancelEvent": "Cancel event",
-    "cancelEventHoldHint": "Hold the button to cancel. On a keyboard, hold Enter or Space.",
+    "cancelEventHoldHint": "Hold the button for about a second, then release to cancel. With a keyboard, hold and release Enter or Space.",
     "cancelEventHelpLabel": "How to cancel an event",
     "cancelEventScope": "What to cancel",
     "cancelOnlyOccurrence": "Only this event",
@@ -2070,6 +2105,10 @@
       "snapHint": "Objects snap to the grid, walls, and each other. Hold Alt to bypass.",
       "discardConfirm": "Discard unsaved layout changes?",
       "placeHint": "Click the floor plan to place the selected item.",
+      "touchPlaceHint": "Tap the plan to place the selected item.",
+      "touchSelectHint": "Tap an item on the plan to select it.",
+      "move": "Move",
+      "touchMoveHint": "Drag the item or tap its new position.",
       "placeCenter": "Place in center",
       "onFloor": "On this floor",
       "unplaced": "Unplaced",
@@ -3248,6 +3287,15 @@
       "close": "Close"
     },
     "profitability": {
+      "costBasisDetails": "How costs are attributed",
+      "compareProjects": "Compare projects",
+      "comparisonScope": "Comparison period",
+      "recognizedResult": "Recognized source result",
+      "pendingResult": "Provisionally accrued result",
+      "combinedResult": "Combined known source result",
+      "viewReportDetails": "Report details",
+      "revenueNeedsReview": "Revenue needs review",
+      "backToComparison": "Back to project comparison",
       "incompleteCosts": "Cost coverage incomplete",
       "projectUnavailable": "Project unavailable",
       "cashHistoryCleared": "No project shares in this revision; the receipt remains unattributed to projects.",
@@ -3577,6 +3625,10 @@
       }
     },
     "management": {
+      "amountMethodology": "Recognized amounts and accruals",
+      "methodologyDetails": "Methodology and calculations",
+      "amountBasis": "Amounts to compare",
+      "monthlyMetric": "Monthly comparison metric",
       "sourceIncomplete": "Preliminary result: source completeness is not yet confirmed. Unknown amounts are not treated as zero.",
       "sourceConfirmed": "Source and external expense completeness has been confirmed.",
       "sourceCalculationsTitle": "Financial result from available sources",
@@ -4285,7 +4337,13 @@
       }
     },
     "forecast": {
+      "allMonths": "All months",
+      "budgetDraft": "Unsaved changes",
+      "invalidBudgetMonths": "Check the amounts for: {months}.",
+      "chooseSnapshot": "Choose a snapshot",
+      "fillYearOptions": "Fill all months",
       "scenarios": {
+        "addAssumption": "Add an assumption",
         "chooseCurrency": "Choose a currency",
         "cashIncomplete": "Opening cash is incomplete. Check the accounts.",
         "monthlyDetail": "Monthly detail · {count}",
@@ -5820,6 +5878,12 @@
     "reviewSessionsCompleted": "Review sessions completed"
   },
   "Statistics": {
+    "attendanceMobileTimeUnit": "h:mm · 1 day = {workday}",
+    "compareMetric": "Metric to compare",
+    "employeeDetailsHint": "Tap an employee to see all metrics.",
+    "employeeProfile": "Profile: {name}",
+    "activityEmployee": "Employee · monthly activity",
+    "taskTimeSort": "Change order by total time",
     "unallocatedMakeup": "{count} across period boundary",
     "futureRecurringMakeup": "Future recurring hours unavailable",
     "boundaryMakeup": "{count} all-day make-up records cross the period boundary. Their hours are not allocated: the accounting model has no per-day split. Shown hours are a subtotal.",
@@ -6213,10 +6277,12 @@
     "collapseTimer": "Collapse review timer",
     "sharedPause": "Pausing stops the shared timer for the whole group.",
     "selectionHelp": "Ctrl/Cmd+Click to select reviews from one project and stage.",
+    "selectReview": "Select {name} for review",
     "selectedCount": "{count} selected",
     "clearSelection": "Clear selection"
   },
   "Feedback": {
+    "filterDetails": "How filters work",
     "title": "Feedback",
     "projectDescription": "Invite your client to share their experience at any point in the project.",
     "studioAnalytics": "Studio analytics",
@@ -6399,6 +6465,7 @@
       "choiceShort": "Choice",
       "questionSettings": "Question settings",
       "dragQuestion": "Reorder question: {name}",
+      "orderQuestion": "Move question: {name}",
       "compactHint": "Standard scales stay fixed. Drag handles to reorder. Empty standard questions use their original wording.",
       "reorderHint": "Drag a handle to reorder. With the keyboard: Space to pick up, arrow keys to move, Space to drop, Escape to cancel.",
       "saveChanges": "Save changes",

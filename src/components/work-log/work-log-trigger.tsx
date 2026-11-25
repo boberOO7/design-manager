@@ -65,10 +65,10 @@ export function WorkLogTrigger() {
   }
   const missingCount = data?.missingDates.length ?? 0;
   return <>
-    <Button type="button" variant="ghost" size="compact" aria-label={t("entry")} aria-describedby={missingCount ? "work-log-missing-count" : undefined}
+    <Button type="button" variant="ghost" size="compact" className="relative size-11 shrink-0 px-0 lg:h-9 lg:w-auto lg:px-3" aria-label={t("entry")} aria-describedby={missingCount ? "work-log-missing-count" : undefined}
       onClick={() => launch(missingCount ? data?.missingDates[missingCount - 1] : undefined)}>
-      <Clock3 aria-hidden="true" className="size-4" /><span className="hidden sm:inline">{t("entry")}</span>
-      {missingCount ? <span id="work-log-missing-count" data-work-log-missing-count className="rounded bg-[var(--ui-surface-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ui-text-muted)]">{t("missingCount", { count: missingCount })}</span> : null}
+      <Clock3 aria-hidden="true" className="size-4" /><span className="hidden lg:inline">{t("entry")}</span>
+      {missingCount ? <span id="work-log-missing-count" data-work-log-missing-count className="absolute -right-1 -top-1 min-w-4 rounded bg-[var(--ui-surface-muted)] px-1 text-center text-[10px] font-medium text-[var(--ui-text-muted)] lg:static lg:px-1.5 lg:py-0.5"><span aria-hidden="true" className="lg:hidden">{missingCount}</span><span className="sr-only lg:not-sr-only">{t("missingCount", { count: missingCount })}</span></span> : null}
     </Button>
     {reminder && !open ? <WorkLogReminderToast key={`${reminder.kind}:${reminder.date}`} reminder={reminder} onDismiss={() => setReminder(null)}
       onOpen={() => launch(reminder.date)} /> : null}

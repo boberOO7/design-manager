@@ -14,7 +14,7 @@ import * as Popover from "@radix-ui/react-popover";
 import styles from "./project-task-board.module.css";
 import { directionWorkspaceHeaderClass, directionWorkspaceHeadingClass } from "@/components/projects/direction-workspace-layout";
 import { ArrowLeft, CalendarClock, Clock3, Columns3, Equal, Layers, ListTodo, MessageCircle, MoreHorizontal, Pause, Play, Ruler, Scale, Check, ChevronDown, Ellipsis, FolderInput, GripVertical, Info, LoaderCircle, Plus, ShieldCheck, Signal, UserPlus, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AddTaskDialog, type AddTaskDialogHandle } from "@/components/tasks/add-task-dialog";
 import { ProjectTemplateStageDialog } from "@/components/tasks/project-template-stage-dialog";
@@ -60,10 +60,20 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Select, SelectItem } from "@/components/ui/select";
 import { TASK_MILESTONE_STATUSES, isTaskMilestoneStatus, type TaskDeadlineInput } from "@/lib/task-deadlines";
 import { getBulkMoveBatch, toggleTaskBoardSelection, type TaskBoardSelection } from "@/lib/task-board-selection";
+import { getTaskBoardMoveColumns } from "@/lib/task-board-movement";
 import type { ProjectTemplate } from "@/lib/project-templates";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const COLUMN_DROP_ID_PREFIX = "task-column:";
+type MobileStatusFilter = BoardColumnId | "all";
+const mobileBoardQuery = "(width < 640px)";
+function subscribeMobileBoard(onChange: () => void) {
+  const media = window.matchMedia(mobileBoardQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+const getMobileBoardSnapshot = () => window.matchMedia(mobileBoardQuery).matches;
+const getServerMobileBoardSnapshot = () => false;
 const interactiveSelector = [
   "button",
   "a",
@@ -363,6 +373,7 @@ function BulkTaskContextMenu({
 
 function TaskCardContent({
   compact = false,
+  mobile = false,
   isOverlay = false,
   isPending = false,
   isSelected = false,
@@ -370,6 +381,7 @@ function TaskCardContent({
   task: originalTask,
 }: {
   compact?: boolean;
+  mobile?: boolean;
   isOverlay?: boolean;
   isPending?: boolean;
   isSelected?: boolean;
@@ -388,20 +400,20 @@ function TaskCardContent({
   const progress = correction ? null : getBoardTaskProgressSummary(task);
   const hasTaskParticipants = task.assignee !== null || task.collaborators.length > 0;
   const visibleCollaboratorCount = task.assignee ? 3 : 4;
-  const priorityIndicator = <Tooltip content={priority(task.priority)}><span role="img" aria-label={`${t("priority")}: ${priority(task.priority)}`} tabIndex={isOverlay ? undefined : 0} className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><TaskPriorityIcon priority={task.priority} /></span></Tooltip>;
+  const priorityIndicator = <Tooltip content={priority(task.priority)}><span role="img" aria-label={`${t("priority")}: ${priority(task.priority)}`} tabIndex={isOverlay || mobile ? undefined : 0} className={cn("inline-flex shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", mobile ? "gap-1" : "size-5")}><TaskPriorityIcon priority={task.priority} />{mobile ? <span aria-hidden="true">{priority(task.priority)}</span> : null}</span></Tooltip>;
 
   return (
     <div className={cn(styles.taskCard, "relative rounded-xl border border-[var(--ui-border)] transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none", compact ? "p-2" : "p-3", isOverlay && "scale-[1.02] shadow-xl", isSelected ? "border-[var(--ui-focus)]" : "hover:border-[var(--ui-border-strong)]")}>
       {isSelected ? <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 inline-flex size-5 items-center justify-center rounded-full bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)] shadow-sm"><Check className="size-3" /></span> : null}
-      <div className="flex min-w-0 items-start gap-1.5">
+      <div className={cn("flex min-w-0 items-start gap-1.5", mobile && "pr-8")}>
         {showGrip ? <GripVertical className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" /> : null}
-        <Tooltip content={compact ? undefined : task.title}><h4 className={cn("min-w-0 flex-1 text-sm font-medium leading-5 text-[var(--ui-text)] [overflow-wrap:anywhere]", !compact && "line-clamp-2")} tabIndex={compact ? undefined : 0}>{task.title}</h4></Tooltip>
+        <Tooltip content={compact ? undefined : task.title}><h4 className={cn("min-w-0 flex-1 text-sm font-medium leading-5 text-[var(--ui-text)] [overflow-wrap:anywhere]", !compact && "line-clamp-2")} tabIndex={compact || mobile ? undefined : 0}>{task.title}</h4></Tooltip>
       </div>
       <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] text-xs leading-4", compact ? "mt-1.5 items-center gap-1.5" : "mt-2 items-center gap-2")}>
         <div className="flex min-w-0 items-center gap-1.5 text-[var(--ui-text-muted)]">
           {hasTaskParticipants ? <span className="flex shrink-0 -space-x-1.5" aria-label={[task.assignee, ...task.collaborators].filter(Boolean).map((person) => person!.full_name).join(", ")}>
-            {task.assignee ? <Tooltip content={task.assignee.full_name}><span tabIndex={0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={task.assignee.avatar_url} name={task.assignee.full_name} size="boardCard" decorative /></span></Tooltip> : null}
-            {task.collaborators.slice(0, visibleCollaboratorCount).map((collaborator) => <Tooltip content={collaborator.full_name} key={collaborator.id}><span tabIndex={0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={collaborator.avatar_url} name={collaborator.full_name} size="boardCard" decorative /></span></Tooltip>)}
+            {task.assignee ? <Tooltip content={task.assignee.full_name}><span tabIndex={mobile ? undefined : 0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={task.assignee.avatar_url} name={task.assignee.full_name} size="boardCard" decorative /></span></Tooltip> : null}
+            {task.collaborators.slice(0, visibleCollaboratorCount).map((collaborator) => <Tooltip content={collaborator.full_name} key={collaborator.id}><span tabIndex={mobile ? undefined : 0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={collaborator.avatar_url} name={collaborator.full_name} size="boardCard" decorative /></span></Tooltip>)}
             {task.collaborators.length > visibleCollaboratorCount ? <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--ui-surface-strong)] text-[9px] font-semibold text-[var(--ui-text-secondary)] ring-2 ring-[var(--board-card-surface)]">+{task.collaborators.length - visibleCollaboratorCount}</span> : null}
           </span> : <UserAvatar decorative size="boardCard" />}
           <span className="truncate">{task.assignee?.full_name ?? t("unassigned")}</span>
@@ -509,6 +521,80 @@ function ReadOnlyTaskCard({ compact, isSelected, task, onContextMenu, onOpen, on
       <TaskCardContent compact={compact} task={task} isSelected={isSelected} />
     </button>
   );
+}
+
+function MobileTaskCard({ task, columns, isPending, onMove, onOpen, onReturnFocus }: {
+  task: ProjectTask;
+  columns: ReturnType<typeof getTaskBoardMoveColumns>;
+  isPending: boolean;
+  onMove: (taskId: string, columnId: BoardColumnId) => void;
+  onOpen: (taskId: string) => void;
+  onReturnFocus: () => void;
+}) {
+  const t = useTranslations("Tasks");
+  const status = useTranslations("Status");
+  const [open, setOpen] = useState(false);
+  const movingRef = useRef(false);
+  const openingDrawerRef = useRef(false);
+
+  return <div className={styles.mobileTaskRow}>
+    <button type="button" id={getTaskCardId(task.id)} data-task-card aria-label={t("openTask", { name: task.title })} aria-busy={isPending} disabled={isPending} onClick={() => onOpen(task.id)} className={styles.mobileTaskCard}>
+      <TaskCardContent mobile task={task} isPending={isPending} />
+    </button>
+    <Popover.Root open={open} onOpenChange={nextOpen => { setOpen(nextOpen); if (nextOpen) { movingRef.current = false; openingDrawerRef.current = false; } }}>
+      <Popover.Trigger asChild><button type="button" disabled={isPending} aria-label={t("mobileTaskActions", { name: task.title })} className={styles.mobileTaskActions} onClick={event => event.stopPropagation()}><Ellipsis className="size-4" aria-hidden="true" /></button></Popover.Trigger>
+      <Popover.Portal><Popover.Content align="end" sideOffset={4} collisionPadding={12} className={cn(styles.stageMenu, styles.mobileMoveMenu)} aria-label={t("taskActions")} onCloseAutoFocus={event => {
+        if (movingRef.current || openingDrawerRef.current) event.preventDefault();
+        if (movingRef.current) onReturnFocus();
+      }}>
+        <div className={styles.stageMenuActions}>
+          {columns.length ? <p>{t("updateStatus")}</p> : null}
+          {columns.map(column => <button key={column.id} type="button" disabled={isPending} onClick={event => {
+            event.stopPropagation(); movingRef.current = true; setOpen(false); onReturnFocus(); onMove(task.id, column.id);
+          }}>{status(column.status === "in_progress" ? "inProgress" : column.status)}</button>)}
+          <button type="button" onClick={() => { openingDrawerRef.current = true; setOpen(false); onOpen(task.id); }}><Info aria-hidden="true" />{t("taskDetails")}</button>
+        </div>
+      </Popover.Content></Popover.Portal>
+    </Popover.Root>
+  </div>;
+}
+
+function MobileStageTasks({ columns, groups, getMoveColumns, onMove, onFilterChange, onOpen, pendingTaskIds, selectedFilter, stage, stageLabel }: {
+  columns: typeof BOARD_COLUMNS[number][];
+  groups: ReturnType<typeof groupTasksByBoardColumn>;
+  getMoveColumns: (task: ProjectTask) => ReturnType<typeof getTaskBoardMoveColumns>;
+  onMove: (taskId: string, columnId: BoardColumnId) => void;
+  onFilterChange: (filter: MobileStatusFilter) => void;
+  onOpen: (taskId: string) => void;
+  pendingTaskIds: Set<string>;
+  selectedFilter: MobileStatusFilter;
+  stage: TaskStage;
+  stageLabel: string;
+}) {
+  const t = useTranslations("Tasks");
+  const status = useTranslations("Status");
+  const filterRef = useRef<HTMLButtonElement>(null);
+  const filter = selectedFilter === "all" || columns.some(column => column.id === selectedFilter) ? selectedFilter : "all";
+  const taskCount = columns.reduce((count, column) => count + groups[column.id].length, 0);
+  const visibleColumns = columns.filter(column => filter === "all" ? groups[column.id].length > 0 : column.id === filter);
+  const statusLabel = (value: WritableTaskStatus) => status(value === "in_progress" ? "inProgress" : value);
+
+  return <div className={styles.mobileStageTasks}>
+    <Select ref={filterRef} aria-label={`${stageLabel} · ${t("taskStatus")}`} value={filter} endAdornment={<span className="ui-numeric"><span className="sr-only">{filter === "all" ? t("mobileAllStatuses") : statusLabel(columns.find(column => column.id === filter)?.status ?? "todo")}: </span>{filter === "all" ? taskCount : groups[filter].length}</span>} onValueChange={value => { if (value === "all" || isBoardColumnId(value)) onFilterChange(value); }} className={styles.mobileStatusFilter}>
+      <SelectItem value="all" endAdornment={<span className="ui-numeric">{taskCount}</span>}>{t("mobileAllStatuses")}</SelectItem>
+      {columns.map(column => <SelectItem key={column.id} value={column.id} endAdornment={<span className="ui-numeric">{groups[column.id].length}</span>}>{statusLabel(column.status)}</SelectItem>)}
+    </Select>
+    <div key={filter} className={styles.mobileTaskGroups}>
+      {visibleColumns.length === 0 ? <p className={styles.mobileEmpty}>{t("noTasks")}</p> : visibleColumns.map(column => <section key={column.id} aria-labelledby={`mobile-${stage}-${column.id}`}>
+        <h3 id={`mobile-${stage}-${column.id}`} className={filter === "all" ? cn(styles.mobileGroupHeading, getTaskStatusColumnStyle(column.status).headerClassName) : "sr-only"}>
+          <span>{statusLabel(column.status)}</span><span className="ui-numeric">{groups[column.id].length}</span>
+        </h3>
+        <div className={styles.mobileTaskList}>
+          {groups[column.id].length === 0 ? <p className={styles.mobileEmpty}>{t("noTasks")}</p> : groups[column.id].map(task => <MobileTaskCard key={task.id} task={task} columns={getMoveColumns(task)} isPending={pendingTaskIds.has(task.id)} onMove={onMove} onOpen={onOpen} onReturnFocus={() => filterRef.current?.focus({ preventScroll: true })} />)}
+        </div>
+      </section>)}
+    </div>
+  </div>;
 }
 
 function BulkColumnDragHandle({ columnId, disabled, label, stage, status, taskIds }: { columnId: BoardColumnId; disabled: boolean; label: string; stage: TaskStage; status: WritableTaskStatus; taskIds: string[] }) {
@@ -626,8 +712,8 @@ function BoardColumn({
   );
 }
 
-// Normalize travel time across stage sizes; opening ramps up, closing responds immediately.
-function StageContent({ children, expanded, keepMounted, stage }: { children: ReactNode; expanded: boolean; keepMounted: boolean; stage: TaskStage }) {
+// Preserve desktop travel speed; keep mobile list expansion short.
+function StageContent({ children, expanded, keepMounted, mobile, stage }: { children: ReactNode; expanded: boolean; keepMounted: boolean; mobile: boolean; stage: TaskStage }) {
   const nodeRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const initializedRef = useRef(false);
@@ -644,9 +730,8 @@ function StageContent({ children, expanded, keepMounted, stage }: { children: Re
     node.style.height = `${from}px`;
     node.getBoundingClientRect();
     node.style.removeProperty("transition");
-    // Average 3 px/ms in either direction, including a partial-toggle reversal.
-    // Tall stages intentionally take longer instead of racing through more pixels.
-    node.style.transitionDuration = initializedRef.current ? `${Math.abs(to - from) / 3}ms` : "0ms";
+    // Desktop averages 3 px/ms, including partial-toggle reversals.
+    node.style.transitionDuration = initializedRef.current ? `${mobile ? 180 : Math.abs(to - from) / 3}ms` : "0ms";
     node.style.height = `${to}px`;
     initializedRef.current = true;
     if (expanded) queueMicrotask(() => { if (!cancelled) setRetained(true); });
@@ -657,7 +742,7 @@ function StageContent({ children, expanded, keepMounted, stage }: { children: Re
       if (!expanded && !keepMounted) setRetained(false);
     });
     return () => { cancelled = true; };
-  }, [expanded, keepMounted]);
+  }, [expanded, keepMounted, mobile]);
   return <div ref={nodeRef} id={`project-stage-${stage}`} aria-hidden={!expanded} inert={!expanded && !keepMounted} style={{ height: initialHeight }} className={cn("overflow-hidden transition-[height] motion-reduce:transition-none", expanded ? "ease-in-out" : "ease-[cubic-bezier(0.23,1,0.32,1)]")}>
     <div ref={contentRef} className="overflow-hidden">{expanded || retained ? children : null}</div>
   </div>;
@@ -730,6 +815,8 @@ export function ProjectTaskBoard({
   const minimalistBoardLabel = locale === "uk" ? "Мінімалістичний вигляд" : "Minimalist appearance";
   const compactTaskCards = locale === "uk" ? "Компактні картки" : "Compact task cards";
   const [localTasks, setLocalTasks] = useState(tasks);
+  const isMobileBoard = useSyncExternalStore(subscribeMobileBoard, getMobileBoardSnapshot, getServerMobileBoardSnapshot);
+  const [mobileStatusFilters, setMobileStatusFilters] = useState<Partial<Record<TaskStage, MobileStatusFilter>>>({});
   useEffect(() => { onTasksChange?.(localTasks); }, [localTasks, onTasksChange]);
   const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(() => new Set());
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
@@ -850,6 +937,7 @@ export function ProjectTaskBoard({
       if (cancelled) return;
       openedInitialTaskIdRef.current = initialTaskId;
       setExpandedStages((current) => current[task.stage] ? current : { ...current, [task.stage]: true });
+      setMobileStatusFilters((current) => ({ ...current, [task.stage]: "all" }));
       setTaskSelection({ stage: null, taskIds: [] });
       setTaskContextMenu(null);
       isTaskDrawerOpenRef.current = true;
@@ -899,7 +987,7 @@ export function ProjectTaskBoard({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || taskSelection.taskIds.length === 0) return;
+      if (event.defaultPrevented || event.key !== "Escape" || taskSelection.taskIds.length === 0) return;
       setTaskSelection({ stage: null, taskIds: [] });
       setTaskContextMenu(null);
       setAnnouncement(locale === "uk" ? "Вибір знято." : "Selection cleared.");
@@ -1383,7 +1471,23 @@ export function ProjectTaskBoard({
     const task = localTasksRef.current.find((item) => item.id === String(draggedTaskId));
     if (!task || pendingTaskIdsRef.current.has(task.id)) return;
     if (task.stage !== target.stage) return;
-    const targetStatus = getTaskBoardDropStatus(task, target.columnId);
+    moveTaskOnBoard(task, target.columnId);
+  }
+
+  function getMobileMoveColumns(task: ProjectTask) {
+    return getTaskBoardMoveColumns({ task, currentUserId, isAdmin: canManageTasks,
+      isProjectReadOnly: isProjectReadOnly || (projectStatus === "completed" && isWorkingStage(task.stage)),
+      correctionsReadOnly: isProjectReadOnly || projectStatus === "archived", enabledStatuses: localStageColumns[task.stage] });
+  }
+
+  function moveMobileTask(taskId: string, columnId: BoardColumnId) {
+    const task = localTasksRef.current.find(item => item.id === taskId);
+    if (!task || pendingTaskIdsRef.current.has(taskId) || !getMobileMoveColumns(task).some(column => column.id === columnId)) return;
+    moveTaskOnBoard(task, columnId);
+  }
+
+  function moveTaskOnBoard(task: ProjectTask, columnId: BoardColumnId) {
+    const targetStatus = getTaskBoardDropStatus(task, columnId);
     if (!targetStatus) return;
     const correction = getActiveCorrection(task);
     if (correction) {
@@ -1435,17 +1539,17 @@ export function ProjectTaskBoard({
   }
 
   return (
-    <section aria-labelledby="project-board-heading" data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={minimalistBoard ? styles.minimalBoard : undefined}>
-      <div className={cn("mb-4", visibleStages ? directionWorkspaceHeaderClass : "flex flex-wrap items-center justify-between gap-4")}>
+    <section aria-labelledby="project-board-heading" data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={cn(styles.board, minimalistBoard && styles.minimalBoard)}>
+      <div className={cn("mb-4", styles.boardHeader, visibleStages ? directionWorkspaceHeaderClass : "flex flex-wrap items-center justify-between gap-4")}>
         <div>
           <h2 id="project-board-heading" className={visibleStages ? directionWorkspaceHeadingClass : "font-semibold text-[var(--ui-text)]"}>{visibleStages ? t("directionBoard") : t("board")}</h2>
-          {!visibleStages ? <p className="text-sm text-[var(--ui-text-muted)]">{t("boardInstructions")}</p> : null}
+          {!visibleStages ? <p className={cn("text-sm text-[var(--ui-text-muted)]", styles.boardInstructions)}>{t("boardInstructions")}</p> : null}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className={cn("flex flex-wrap items-center justify-end gap-2", styles.boardHeaderActions)}>
           {process.env.NODE_ENV === "development" ? <div role="group" aria-label={locale === "uk" ? "Порівняння прогресу етапів" : "Compare stage progress"} className={styles.variantSwitch}>
             {(["hairline", "wash"] as const).map((variant) => <button key={variant} type="button" aria-pressed={stageHeaderVariant === variant} onClick={() => setStageHeaderVariant(variant)} className={styles.variantOption}>{variant === "hairline" ? "Hairline" : "Wash"}</button>)}
           </div> : null}
-          {canCreate && defaultTaskCreationStage ? <AddTaskDialog ref={addTaskDialogRef} allowedStages={taskCreationStages} productivityRoles={Object.fromEntries(stages.map(stage => [stage.stage, stage.productivityRole]))} stageNames={Object.fromEntries(stages.map((stage) => [stage.stage, stageName(stage.stage)]))} defaultStage={defaultTaskCreationStage} members={members} projectId={projectId} templates={templates} /> : null}
+          {canCreate && defaultTaskCreationStage ? <div className={styles.globalTaskCreate}><AddTaskDialog ref={addTaskDialogRef} allowedStages={taskCreationStages} productivityRoles={Object.fromEntries(stages.map(stage => [stage.stage, stage.productivityRole]))} stageNames={Object.fromEntries(stages.map((stage) => [stage.stage, stageName(stage.stage)]))} defaultStage={defaultTaskCreationStage} members={members} projectId={projectId} templates={templates} /></div> : null}
           <Popover.Root>
             <Popover.Trigger asChild>
               <button type="button" className="inline-flex size-9 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" aria-label={boardActions}>
@@ -1454,10 +1558,10 @@ export function ProjectTaskBoard({
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content align="end" sideOffset={6} className="z-50 min-w-52 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1 shadow-[var(--ui-shadow-popover)]">
-                <button type="button" role="menuitemcheckbox" aria-checked={compactCards} onClick={() => setCompactCards((current) => !current)} className="flex min-h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
+                {!isMobileBoard ? <button type="button" role="menuitemcheckbox" aria-checked={compactCards} onClick={() => setCompactCards((current) => !current)} className="flex min-h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
                   <Check className={cn("size-4 shrink-0", compactCards ? "text-[var(--ui-text)]" : "invisible")} aria-hidden="true" />
                   {compactTaskCards}
-                </button>
+                </button> : null}
                 <button type="button" role="menuitemcheckbox" aria-checked={minimalistBoard} onClick={() => setMinimalistBoard((current) => !current)} className="flex min-h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
                   <Check className={cn("size-4 shrink-0", minimalistBoard ? "text-[var(--ui-text)]" : "invisible")} aria-hidden="true" />
                   {minimalistBoardLabel}
@@ -1496,7 +1600,7 @@ export function ProjectTaskBoard({
                     <span aria-hidden="true" className={styles.stageProgressFill} style={{ width: `${progress.progressPercent}%` }} />
                     {progress.progressPercent > 0 && progress.progressPercent < 100 ? <span aria-hidden="true" className={styles.stageRailMarker} style={{ left: `${progress.progressPercent}%` }} /> : null}
                   </div> : <div className={styles.stageWash} role="progressbar" aria-label={`${stageName(stage)} ${progress.progressPercent}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.progressPercent} style={{ width: `${progress.progressPercent}%` }} /> : null}
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className={cn("flex min-w-0 flex-1 items-center gap-3", styles.stageHeading)}>
                     <button
                       type="button"
                       aria-controls={`project-stage-${stage}`}
@@ -1505,12 +1609,13 @@ export function ProjectTaskBoard({
                       className="min-w-0 shrink py-3 text-left font-semibold text-[var(--ui-text)] outline-none transition-colors hover:text-[var(--ui-text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-inset"
                     >
                       {stageName(stage)}
+                      <ChevronDown className={cn(styles.stageToggleIcon, isExpanded && "rotate-180")} aria-hidden="true" />
                     </button>
                     {showProgress && progress ? <span className="ui-numeric shrink-0 text-xs font-semibold text-[var(--ui-text-secondary)]">{progress.progressPercent}%</span> : null}
-                    {pause ? <Tooltip content={`${t("schedulePausedStage")}${pauseReason ? ` · ${pauseReason}` : ""} · ${formatDateOnly(pause.startedOn, locale)}`}><span className="min-w-0 max-w-64 truncate rounded-full bg-[var(--ui-info-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-info-text)]" tabIndex={0}>{t("schedulePausedStage")}{pauseReason ? ` · ${pauseReason}` : ""}</span></Tooltip> : null}
+                    {pause ? <Tooltip content={`${t("schedulePausedStage")}${pauseReason ? ` · ${pauseReason}` : ""} · ${formatDateOnly(pause.startedOn, locale)}`}><span className={cn("min-w-0 max-w-64 truncate rounded-full bg-[var(--ui-info-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-info-text)]", styles.stagePauseBadge)} tabIndex={0}>{t("schedulePausedStage")}{pauseReason ? ` · ${pauseReason}` : ""}</span></Tooltip> : null}
                   </div>
                   <span onClick={(event) => event.stopPropagation()} className="ui-numeric rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">{taskCount}</span>
-                  <div className="flex shrink-0 items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                  <div className={cn("flex shrink-0 items-center gap-2", styles.stageHeaderActions)} onClick={(event) => event.stopPropagation()}>
                   {canManageTasks && !isStageReadOnly ? <StageAssigneePopover currentUserId={currentUserId} members={members} onAssign={assignStageTasks} stage={stage} tasks={localTasks.filter((task) => task.stage === stage)} /> : null}
                   {canCreateInStage ? <Tooltip content={t("addTask")}><button type="button" onClick={() => addTaskDialogRef.current?.open(stage)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" aria-label={t("addTask")}>
                     <Plus className="size-4" aria-hidden="true" />
@@ -1546,14 +1651,15 @@ export function ProjectTaskBoard({
                     aria-controls={`project-stage-${stage}`}
                     aria-expanded={isExpanded}
                     onClick={(event) => { event.stopPropagation(); toggleStage(stage); }}
-                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"
+                    className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", styles.stageChevron)}
                     aria-label={stageName(stage)}
                   >
                     <ChevronDown className={cn("size-4 transition-transform duration-200", isExpanded && "rotate-180")} aria-hidden="true" />
                   </button>
                   </div>
                 </div>
-                <StageContent stage={stage} expanded={isExpanded} keepMounted={activeTaskId !== null || activeBulkDrag !== null}>
+                <StageContent stage={stage} expanded={isExpanded} keepMounted={activeTaskId !== null || activeBulkDrag !== null} mobile={isMobileBoard}>
+                  {isMobileBoard ? <MobileStageTasks columns={enabledColumns} groups={groupsByStage[stage]} getMoveColumns={getMobileMoveColumns} onMove={moveMobileTask} onFilterChange={filter => setMobileStatusFilters(current => ({ ...current, [stage]: filter }))} onOpen={openTaskDrawer} pendingTaskIds={pendingTaskIds} selectedFilter={mobileStatusFilters[stage] ?? "all"} stage={stage} stageLabel={stageName(stage)} /> : (
                     <div data-task-board-scroll className={cn("overflow-x-auto border-t p-3", stageHeaderVariant === "hairline" ? "border-t-transparent" : "border-t-[var(--ui-border-subtle)]")} onClick={(event) => { if (!suppressSelectionClearRef.current && event.target instanceof Element && !event.target.closest("[data-task-card]")) clearTaskSelection(); }}>
                       <div className="grid min-w-0 gap-4" style={{ gridTemplateColumns: `repeat(${enabledColumns.length}, minmax(12rem, 1fr))` }}>
                       {enabledColumns.map((column) => (
@@ -1581,6 +1687,7 @@ export function ProjectTaskBoard({
                       ))}
                       </div>
                     </div>
+                  )}
                 </StageContent>
               </section>
             );

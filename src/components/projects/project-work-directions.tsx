@@ -5,7 +5,7 @@ import { directionEquivalentArea, areaComponentsSchema } from "@/lib/work-direct
 import { ProjectWorkspaceTabs } from "./project-workspace-tab";
 import { ProjectWorkspaceMotion } from "./project-workspace-motion";
 import { ProjectWorkspaceLink as Link, useProjectWorkspaceNavigation } from "./project-workspace-navigation";
-import { useId, useState, useSyncExternalStore, useTransition } from "react";
+import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as Popover from "@radix-ui/react-popover";
@@ -26,9 +26,10 @@ import { getStageLabel } from "@/lib/task-stages";
 import { useProjectLifecycle } from "./project-lifecycle-context";
 import { ProjectNavigationProgress } from "./project-navigation-progress";
 
-export function ProjectWorkDirections({ projectId, configuration, tasks, selected, view = "board", backHref, canManage, canViewFinance = canManage, templates, presets = [], onNavigatingChange }: {
+export function ProjectWorkDirections({ projectId, configuration, tasks, selected, view = "board", backHref, canManage, canViewFinance = canManage, templates, presets = [], onNavigatingChange, mobileSummary }: {
   projectId: string; configuration: ProjectStageConfiguration; tasks: readonly ProjectTaskForProgress[]; selected: string | null;
   view?: ProjectWorkspaceView; backHref?: string; onNavigatingChange?: (pending: boolean) => void; canManage: boolean; canViewFinance?: boolean; templates: ProjectTemplate[]; presets?: DirectionPreset[];
+  mobileSummary?: ReactNode;
 }) {
   const t = useTranslations("ProjectWorkspace.directions"), statusLabels = useTranslations("Status"), locale = useLocale(), router = useRouter();
   const navigation = useProjectWorkspaceNavigation();
@@ -37,6 +38,8 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
   const [editor, setEditor] = useState<ProjectWorkDirection | "new" | null>(null);
   const [expanded, setExpanded] = useState(false), [error, setError] = useState<string | null>(null), [pending, startTransition] = useTransition();
   const disclosureId = useId();
+  const summaryId = useId();
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const directions = configuration.directions ?? [];
   const wide = useSyncExternalStore(subscribeWidth, isWide, () => false);
@@ -101,15 +104,14 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
       <div><dt>{t("equivalent")}</dt><dd>{format(directionEquivalentArea(direction))} <small>{t("unitShort")}</small></dd></div>
     </dl>;
   }
-  function directionPicker(direction: ProjectWorkDirection) {
-    const name = directionName(direction, t);
-    if (directions.length === 1) return <h2 className={styles.focusName}>{name}</h2>;
+  function directionPicker(direction?: ProjectWorkDirection) {
+    const name = direction ? directionName(direction, t) : t(wide ? "projectOverview" : "allDirections");
     return <Popover.Root open={switcherOpen} onOpenChange={setSwitcherOpen}>
       <h2 className={styles.focusName}><Popover.Trigger asChild><button type="button" className={styles.directionPicker} aria-label={`${t("choose")}: ${name}`}><span>{name}</span><ChevronDown aria-hidden="true" className="size-4 shrink-0"/></button></Popover.Trigger></h2>
       <Popover.Portal><Popover.Content align="start" sideOffset={8} collisionPadding={16} aria-label={t("choose")} className={styles.directionMenu}>
-        <nav aria-label={t("choose")}>{directions.map(option => {
+        <nav aria-label={t("choose")}><Link href={projectWorkspaceHref(projectId, view === "finance" ? "finance" : "overview", null, backHref)} preserveQuery className={`${styles.directionOption} ${styles.mobileOverviewOption}`} aria-current={!selected ? "page" : undefined} onClick={() => setSwitcherOpen(false)}>{t("projectOverview")}{!selected ? <Check aria-hidden="true" className="ml-auto size-4"/> : null}</Link>{directions.map(option => {
           const optionName = directionName(option, t), { status } = directionData(option);
-          return <Link key={option.id} data-direction-option={option.id} href={href(option.id)} prefetch={false} scroll={false} aria-current={selected === option.id ? "page" : undefined} className={styles.directionOption} onClick={() => setSwitcherOpen(false)}>
+          return <Link key={option.id} data-direction-option={option.id} href={href(option.id)} preserveQuery prefetch={false} scroll={false} aria-current={selected === option.id ? "page" : undefined} className={styles.directionOption} onClick={() => setSwitcherOpen(false)}>
             <WorkDirectionIcon kind={option.kind} className="size-4 shrink-0"/><span className="grid min-w-0 gap-0.5"><span className="break-words font-medium">{optionName}</span><span className={styles.status} data-status={status}>{statusLabels(status)}</span></span><span className="ml-auto flex shrink-0 items-center gap-1"><ProjectNavigationProgress/>{selected === option.id ? <Check aria-hidden="true" className="size-4"/> : null}</span>
           </Link>;
         })}</nav>
@@ -121,7 +123,7 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
     const name = directionName(direction, t);
     const heading = <div className={styles.focusHeading}><span className={styles.directionIcon}><WorkDirectionIcon kind={direction.kind} className="size-5"/></span><div className="grid min-w-0 gap-0.5"><span className={styles.focusName}>{name}</span><span className={styles.status} data-status={status}>{statusLabels(status)}</span></div><ProjectNavigationProgress/></div>;
     if (directions.length === 1) return <div key={direction.id} className={styles.singleOverview} data-direction-id={direction.id}>
-      <Link href={href(direction.id)} prefetch={false} scroll={false} className={styles.singleEntry}>
+      <Link href={href(direction.id)} preserveQuery prefetch={false} scroll={false} className={styles.singleEntry}>
         {heading}
         {measurements(direction)}
         {direction.due_date ? <div className={styles.singleMeasurements}><span>{t("dueDate")}</span><time dateTime={direction.due_date}>{formatDateOnly(direction.due_date, locale)}</time></div> : null}
@@ -130,7 +132,7 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
       </Link><div className={styles.directionActions}>{actions(direction)}</div>
     </div>;
     return <div key={direction.id} className={styles.item} data-direction-id={direction.id}>
-      <Link href={href(direction.id)} prefetch={false} scroll={false} className={styles.entry}>
+      <Link href={href(direction.id)} preserveQuery prefetch={false} scroll={false} className={styles.entry}>
         <div className={styles.entrySummary}>{heading}{measurements(direction)}</div>
         <div className={styles.entryFooter}>{direction.due_date ? <span className="inline-flex items-center gap-1.5"><CalendarDays aria-hidden="true" className="size-3.5"/><time dateTime={direction.due_date}>{formatDateOnly(direction.due_date, locale)}</time></span> : configuration.showProgress ? <span>{projects("progress")}</span> : null}{configuration.showProgress ? <strong>{summary.progress.progressPercent}<small>%</small></strong> : null}</div>
         {configuration.showProgress ? track(name, summary.progress.progressPercent) : null}
@@ -138,6 +140,14 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
     </div>;
   }
   const active = directions.find(direction => direction.id === selected);
+  function summaryPanel(children: ReactNode) {
+    return <>
+      <button id={`${summaryId}-toggle`} type="button" className={styles.mobileSummaryToggle} aria-label={t(active ? "directionSummary" : "projectSummary")} aria-expanded={summaryOpen} aria-controls={summaryId} onClick={() => setSummaryOpen(value => !value)}>{t("summaryShort")}<ChevronDown aria-hidden="true" className={`size-4 transition-transform duration-200 motion-reduce:transition-none ${summaryOpen ? "rotate-180" : ""}`}/></button>
+      <div id={summaryId} role="region" aria-labelledby={`${summaryId}-toggle`} className={styles.summaryPanel} data-open={summaryOpen} inert={!wide && !summaryOpen}>
+        <div className={styles.summaryInner}>{mobileSummary}{children}<div className={styles.mobileFacts}>{taskCounts(active ? directionData(active).summary : calculateProjectSummary(tasks, undefined, configuration.progressMethods, configuration.stages), projectStatus === "paused" || Boolean(active && directionData(active).status === "paused"))}</div></div>
+      </div>
+    </>;
+  }
   function focused(direction: ProjectWorkDirection) {
     const { stages, summary, status } = directionData(direction);
     const name = directionName(direction, t);
@@ -148,9 +158,9 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
           <span className={styles.directionIcon}><WorkDirectionIcon kind={direction.kind} className="size-5"/></span>
           <div className="min-w-0 flex-1">
             <div className={styles.focusTitle}>
-              <Link href={projectWorkspaceHref(projectId, "overview", null, backHref)} className={styles.overviewLink}>{t("projectOverview")}<ProjectNavigationProgress/></Link>
+              <Link href={projectWorkspaceHref(projectId, "overview", null, backHref)} preserveQuery className={styles.overviewLink}>{t("projectOverview")}<ProjectNavigationProgress/></Link>
               <ChevronRight aria-hidden="true" className={styles.breadcrumbSeparator}/>
-              {directionPicker(direction)}
+              {directions.length === 1 && wide ? <h2 className={styles.focusName}>{name}</h2> : directionPicker(direction)}
             </div>
             <div className={styles.identityCaption}><span className={styles.status} data-status={status}>{statusLabels(status)}</span>
               {direction.start_date || direction.due_date ? <span className={styles.focusSchedule}><CalendarDays aria-hidden="true" className="size-3.5 shrink-0"/><span className="sr-only">{t("schedule")}: </span><span>{direction.start_date ? <time dateTime={direction.start_date}>{formatDateOnly(direction.start_date, locale)}</time> : null}{direction.start_date && direction.due_date ? " — " : null}{direction.due_date ? <time dateTime={direction.due_date}>{formatDateOnly(direction.due_date, locale)}</time> : null}</span></span> : null}
@@ -160,19 +170,25 @@ export function ProjectWorkDirections({ projectId, configuration, tasks, selecte
         {measurements(direction)}
         <div className={styles.directionActions}>{actions(direction)}</div>
       </div>
+      {summaryPanel(<>
+      {view !== "details" ? <div className={styles.mobileFacts}>{measurements(direction)}{direction.start_date || direction.due_date ? <dl className={styles.summarySchedule}><div><dt>{t("schedule")}</dt><dd>{direction.start_date ? formatDateOnly(direction.start_date, locale) : "—"} — {direction.due_date ? formatDateOnly(direction.due_date, locale) : "—"}</dd></div></dl> : null}</div> : null}
       <div className={styles.focusWork}>
         {configuration.showProgress ? <div className={styles.stageMetrics}>
           <div className={styles.overallMetric}><span>{projects("progress")}</span><strong>{summary.progress.progressPercent}<small>%</small></strong>{track(name, summary.progress.progressPercent)}</div>
-          {visibleStages.length ? <div className={styles.stages}>{visibleStages.map(stage => { const percent = summary.stageProgress[stage.stage]?.progressPercent ?? 0; const label = getStageLabel(stage.stage, stageLabels, stage.displayName); return <div key={stage.stage} className={styles.stageMetric}><span title={label}>{label}</span><strong>{percent}<small>%</small></strong>{track(label, percent)}</div>; })}</div> : null}
+          {visibleStages.length ? <div className={styles.stages} data-board-view={view === "board"}>{visibleStages.map(stage => { const percent = summary.stageProgress[stage.stage]?.progressPercent ?? 0; const label = getStageLabel(stage.stage, stageLabels, stage.displayName); return <div key={stage.stage} className={styles.stageMetric}><span title={label}>{label}</span><strong>{percent}<small>%</small></strong>{track(label, percent)}</div>; })}</div> : null}
         </div> : null}
       </div>
+      </>)}
     </div>;
   }
   return <section className={styles.collection} aria-label={t("title")} data-work-directions data-focused={Boolean(active)} data-single={directions.length === 1}>
     <ProjectWorkspaceMotion motionKey={active?.id ?? "overview"}>
     {!active ? <>
+      <div className={styles.mobileScope}>{directionPicker()}</div>
+      {summaryPanel(<>
       <div className={styles.list}>{compact.map(row)}</div>
       {remaining.length ? <><AnimatedFormContent id={disclosureId} labelledBy={`${disclosureId}-toggle`} isOpen={expanded}><div className={`${styles.list} pt-1.5`}>{remaining.map(row)}</div></AnimatedFormContent><button id={`${disclosureId}-toggle`} type="button" aria-expanded={expanded} aria-controls={disclosureId} onClick={() => setExpanded(value => !value)} className="mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-[var(--ui-radius-control)] px-1 text-xs font-medium text-[var(--ui-text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{t(expanded ? "showLess" : "showMore", { count: remaining.length })}<ChevronDown aria-hidden="true" className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`}/></button></> : null}
+      </>)}
     </> : null}
     {active ? focused(active) : null}
     </ProjectWorkspaceMotion>

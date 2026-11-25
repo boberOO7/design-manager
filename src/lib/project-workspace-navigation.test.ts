@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectWorkspaceHref, projectWorkspaceSurfaceKey, resolveProjectWorkspace } from "./project-workspace-navigation";
+import { preserveProjectWorkspaceQuery, projectWorkspaceHref, projectWorkspaceSurfaceKey, resolveProjectWorkspace } from "./project-workspace-navigation";
 
 const fixture = { directions: [{ id: "interior" }, { id: "facade" }], stages: [{ stage: "drawings", directionId: "facade" }], tasks: [{ id: "task", stage: "drawings" }] };
 describe("project workspace context", () => {
@@ -59,4 +59,22 @@ it("keeps legacy expense links canonical without merging other income streams or
   const range = { profitFrom: "2026-10-01", profitTo: "2026-10-31" };
   expect(projectWorkspaceSurfaceKey(selection, range)).toBe(projectWorkspaceSurfaceKey(selection, { ...range, financeTab: "result" }));
   expect(projectWorkspaceSurfaceKey(selection, { ...range, financeTab: "payments" })).not.toBe(projectWorkspaceSurfaceKey(selection, range));
+});
+
+it("retains workspace filters and the return direction through shared project tabs", () => {
+  const current = "view=finance&workDirection=facade&financeTab=result&profitFrom=2026-10-01&profitTo=2026-10-31&priority=high&filter=paid&task=old";
+  const team = preserveProjectWorkspaceQuery(projectWorkspaceHref("house", "team", null), current);
+  const teamQuery = new URLSearchParams(team.split("?")[1]);
+  expect(teamQuery.get("workDirection")).toBe("facade");
+  expect(teamQuery.get("filter")).toBe("paid");
+  expect(teamQuery.get("profitFrom")).toBe("2026-10-01");
+  expect(teamQuery.get("priority")).toBe("high");
+  expect(teamQuery.has("task")).toBe(false);
+  expect(resolveProjectWorkspace({ ...fixture, view: "team", workDirection: teamQuery.get("workDirection") ?? undefined })).toEqual({ view: "team", directionId: null });
+  const overview = preserveProjectWorkspaceQuery(projectWorkspaceHref("house", "overview", null), teamQuery.toString());
+  expect(new URLSearchParams(overview.split("?")[1]).get("workDirection")).toBe("all");
+  const direction = preserveProjectWorkspaceQuery(projectWorkspaceHref("house", "details", "interior"), current);
+  expect(new URLSearchParams(direction.split("?")[1]).get("workDirection")).toBe("interior");
+  const implicitDirection = preserveProjectWorkspaceQuery(projectWorkspaceHref("house", "team", null), "", "interior");
+  expect(new URLSearchParams(implicitDirection.split("?")[1]).get("workDirection")).toBe("interior");
 });

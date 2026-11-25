@@ -155,14 +155,14 @@ export function LeaderboardMonthTimeline({ value, locale, onCommit }: { value: L
         }} /> : null)}
       </div>
     </div>
-    <div className="overflow-x-auto overscroll-x-contain">
-    <div className="grid min-w-[21rem] grid-cols-12 gap-0.5" role="group" aria-label={`${t(activeEndpoint === "from" ? "rangeStart" : "rangeEnd")} · ${fullLabel(bounds.first)} – ${fullLabel(bounds.last)}`}>
+    <div className="sm:overflow-x-auto sm:overscroll-x-contain">
+    <div className="grid grid-cols-6 gap-0.5 sm:min-w-[21rem] sm:grid-cols-12" role="group" aria-label={`${t(activeEndpoint === "from" ? "rangeStart" : "rangeEnd")} · ${fullLabel(bounds.first)} – ${fullLabel(bounds.last)}`}>
       {Array.from({ length: 12 }, (_, month) => {
         const index = bounds.first + month;
         const selected = index >= from && index <= through;
         const boundary = index === from || index === through;
         const unavailable = activeEndpoint === "from" ? index > through : index < from;
-        return <button key={month} type="button" aria-label={fullLabel(index)} aria-pressed={selected} disabled={unavailable} onClick={() => commit(preview(activeEndpoint, index))} className={cn(controlClass, "min-h-10 min-w-0 px-0.5 text-[10px] font-medium capitalize disabled:cursor-not-allowed disabled:opacity-40", boundary ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : selected ? "bg-[var(--ui-focus-soft)] text-[var(--ui-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-muted)]")}>
+        return <button key={month} type="button" aria-label={fullLabel(index)} aria-pressed={selected} disabled={unavailable} onClick={() => commit(preview(activeEndpoint, index))} className={cn(controlClass, "min-h-11 min-w-0 px-0.5 text-xs sm:min-h-10 sm:text-[10px] font-medium capitalize disabled:cursor-not-allowed disabled:opacity-40", boundary ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : selected ? "bg-[var(--ui-focus-soft)] text-[var(--ui-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-muted)]")}>
           <span className="block">{monthLabel(index)}</span>{month === 0 || index % 12 === 0 ? <span className="block text-[9px] tabular-nums">{Math.floor(index / 12)}</span> : null}
         </button>;
       })}

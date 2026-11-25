@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useStatisticsPeopleScope } from "./statistics-people-scope";
 import { AnimatedDisclosure, AnimatedFormContent } from "@/components/ui/animated-form-content";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ScrollableTabs } from "@/components/ui/scrollable-tabs";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -33,7 +34,7 @@ function WorkTimeRow({ name, href, avatar, inactive, totalMinutes, maximum, chil
       className={`grid min-h-12 w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-3 gap-y-2 px-5 py-2 text-left transition-colors duration-200 hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none ${layout === "grid" ? "@xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_1rem] @xl:gap-x-4" : ""}`}>
       <span className="flex min-w-0 items-center gap-2.5">
         {avatar ? <UserAvatar name={name} size="boardCard" decorative /> : null}
-        <span className="min-w-0"><span className="block truncate text-sm font-medium text-[var(--ui-text)]" title={name}>{name}</span>
+        <span className="min-w-0"><span className="block max-sm:break-words sm:truncate text-sm font-medium text-[var(--ui-text)]" title={name}>{name}</span>
           {inactive ? <span className="mt-0.5 block text-[10px] text-[var(--ui-text-muted)]">{t("inactiveEmployee")}</span> : null}
         </span>
       </span>
@@ -68,8 +69,8 @@ export function WorkTimeReports({ report, monthlyChart }: { report: ReturnType<t
   const count = (value: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
   return <>
     <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] px-5 py-3">
-      <SegmentedControl ariaLabel={t("workTitle")} value={view} onValueChange={setView} className="max-w-full"
-        items={[{ value: "employees", label: t("workByEmployees") }, { value: "projects", label: t("workByProjects") }, { value: "tasks", label: t("workByTasks") }]} />
+      <ScrollableTabs activeKey={view} className="max-sm:w-full" contentClassName="overflow-x-auto"><SegmentedControl ariaLabel={t("workTitle")} value={view} onValueChange={setView} className="max-w-full max-sm:min-w-max" itemClassName="max-sm:min-h-11 max-sm:whitespace-nowrap max-sm:px-2.5 max-sm:text-xs"
+        items={[{ value: "employees", label: t("workByEmployees") }, { value: "projects", label: t("workByProjects") }, { value: "tasks", label: t("workByTasks") }]} /></ScrollableTabs>
       {view !== "tasks" ? <div role="group" aria-label={t("workLayout")} className="inline-flex shrink-0 gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1">
         {([{ value: "list", label: t("workLayoutList"), icon: List }, { value: "grid", label: t("workLayoutGrid"), icon: LayoutGrid }] as const).map(({ value, label, icon: Icon }) => <Tooltip key={value} content={label}>
           <Button type="button" variant="ghost" size="compact" aria-label={label} aria-pressed={layout === value} onClick={() => setLayout(value)}

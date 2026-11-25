@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo, type ComponentProps, type ReactNode } from "react";
-import { projectWorkspaceSurfaceKey, resolveProjectWorkspace, type ProjectWorkspaceView } from "@/lib/project-workspace-navigation";
+import { preserveProjectWorkspaceQuery, projectWorkspaceSurfaceKey, resolveProjectWorkspace, type ProjectWorkspaceView } from "@/lib/project-workspace-navigation";
 
 type NavigationInput = Parameters<typeof resolveProjectWorkspace>[0];
 type NavigationState = ReturnType<typeof resolveProjectWorkspace> & {
   projectId: string;
   taskId?: string;
+  tabDirectionId: string | null;
+  search: string;
   navigate: (href: string) => boolean;
   surfaces: Readonly<Record<string, ReactNode>>;
   activeSurface: string;
@@ -92,7 +94,8 @@ export function ProjectWorkspaceNavigation({ projectId, snapshot, input, childre
     window.history.pushState(null, "", target.href);
     return true;
   }
-  return <NavigationContext.Provider value={{ ...selection, projectId, taskId, navigate, surfaces: cache.surfaces, activeSurface, invalidateRelated, invalidate, refresh }}><div data-project-detail-shell="ready" data-workspace-direction={selection.directionId ?? "all"} className="space-y-3">{children}</div></NavigationContext.Provider>;
+  const tabDirectionId = selection.directionId ?? (selection.view !== "overview" ? input.directions.find(direction => direction.id === search.get("workDirection"))?.id ?? null : null);
+  return <NavigationContext.Provider value={{ ...selection, projectId, taskId, tabDirectionId, search: search.toString(), navigate, surfaces: cache.surfaces, activeSurface, invalidateRelated, invalidate, refresh }}><div data-project-detail-shell="ready" data-workspace-direction={selection.directionId ?? "all"} className="space-y-3">{children}</div></NavigationContext.Provider>;
 }
 
 export function useProjectWorkspaceNavigation() {
@@ -107,12 +110,13 @@ export function useProjectWorkspaceRouter() {
   return useMemo(() => ({ ...router, refresh }), [router, refresh]);
 }
 
-export function ProjectWorkspaceLink({ onClick, workspaceView, ...props }: ComponentProps<typeof Link> & { workspaceView?: ProjectWorkspaceView }) {
+export function ProjectWorkspaceLink({ onClick, workspaceView, preserveQuery, ...props }: ComponentProps<typeof Link> & { workspaceView?: ProjectWorkspaceView; preserveQuery?: boolean }) {
   const navigation = useProjectWorkspaceNavigation();
   const path = typeof props.href === "string" ? props.href.split(/[?#]/)[0] : props.href.pathname;
   const hash = typeof props.href === "string" ? props.href.includes("#") : Boolean(props.href.hash);
   const local = navigation && path === `/projects/${navigation.projectId}` && !hash;
-  return <Link {...props} aria-current={workspaceView ? navigation?.view === workspaceView ? "page" : undefined : props["aria-current"]} prefetch={false} scroll={props.scroll ?? (local ? false : undefined)} onClick={event => {
+  const href = local && (preserveQuery || workspaceView) && typeof props.href === "string" ? preserveProjectWorkspaceQuery(props.href, navigation.search, navigation.tabDirectionId) : props.href;
+  return <Link {...props} href={href} aria-current={workspaceView ? navigation?.view === workspaceView ? "page" : undefined : props["aria-current"]} prefetch={false} scroll={props.scroll ?? (local ? false : undefined)} onClick={event => {
     onClick?.(event);
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (props.target && props.target !== "_self")) return;
     if (navigation?.navigate(event.currentTarget.href)) {

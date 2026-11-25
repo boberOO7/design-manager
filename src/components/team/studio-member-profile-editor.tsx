@@ -20,7 +20,7 @@ import type { SystemRole } from "@/types";
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
 export type StudioMemberProfileEditorProps = {
   birthDate: string | null;
@@ -44,7 +44,6 @@ export function StudioMemberProfileEditor({ birthDate, city: initialCity, cityGe
   const locale = useLocale();
   const account = useTranslations("Account");
   const router = useRouter();
-  const formRef = useRef<HTMLFormElement>(null);
   const hasRefreshedAfterSave = useRef(false);
   const [state, formAction, pending] = useActionState<StudioMemberProfileActionState, FormData>(updateStudioMemberProfile, {});
   const [countryCode, setCountryCode] = useState(initialCountryCode ?? "");
@@ -71,10 +70,17 @@ export function StudioMemberProfileEditor({ birthDate, city: initialCity, cityGe
 
   const closeDrawer = () => { if (!pending) onRequestClose(); };
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const values = new FormData(event.currentTarget);
+    startTransition(() => formAction(values));
+  }
+
   return <Drawer className="w-full max-w-full duration-200 motion-reduce:duration-[1ms] sm:w-[28rem]" description={t("editTeamMemberDescription")} isOpen={isOpen} onClose={closeDrawer} onExited={onExited} returnFocusRef={returnFocusRef} title={t("editTeamMember")}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ui-border)] px-5 py-3"><p className="text-lg font-semibold text-[var(--ui-text)]">{t("editTeamMember")}</p><Button aria-label={account("close")} className="size-11 shrink-0 px-0" disabled={pending} onClick={closeDrawer} type="button" variant="ghost"><X aria-hidden="true" className="size-5" /></Button></header>
-    <form ref={formRef} action={formAction} className="flex min-h-0 flex-1 flex-col" noValidate>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5"><input name="userId" type="hidden" value={userId} />
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 max-sm:[&_input]:text-base"><input name="userId" type="hidden" value={userId} />
         <fieldset disabled={pending}>
           <legend className="mb-4 text-sm font-semibold text-[var(--ui-text)]">{account("profileDetails")}</legend>
           <div className="grid gap-4">
@@ -90,7 +96,7 @@ export function StudioMemberProfileEditor({ birthDate, city: initialCity, cityGe
         </fieldset>
         {state.formError ? <p role="alert" className="mt-4 rounded-xl border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-4 py-3 text-sm text-[var(--ui-danger-text)]">{t("profileUpdateFailed")}</p> : null}
       </div>
-      <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] px-5 py-3"><Button disabled={pending} onClick={closeDrawer} type="button" variant="ghost">{t("cancel")}</Button><Button disabled={pending} type="submit">{pending ? t("saving") : t("save")}</Button></footer>
+      <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] px-5 py-3 max-sm:[&>button]:min-h-11"><Button disabled={pending} onClick={closeDrawer} type="button" variant="ghost">{t("cancel")}</Button><Button disabled={pending} type="submit">{pending ? t("saving") : t("save")}</Button></footer>
     </form>
   </Drawer>;
 }

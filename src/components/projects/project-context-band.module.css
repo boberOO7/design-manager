@@ -99,3 +99,41 @@
 }
 @media (prefers-reduced-motion: reduce) { .projectAction { transition: none; } }
 :global(html[data-motion="off"]) .projectAction { transition: none; }
+
+.mobileSummary { display: none; }
+.desktopNotice:empty { display: none; }
+@media (width < 640px) {
+  .toolbar { padding: 4px 12px 0; }
+  .toolbar > a, .actions > button { min-width: 44px; min-height: 44px; }
+  .identity { padding: 0 12px 8px; }
+  .heading { align-items: flex-start; gap: 6px; }
+  .title { width: 100%; font-size: 20px; line-height: 1.25; }
+  .statuses { gap: 8px; }
+  .desktopMetadata, .desktopNotice { display: none; }
+  .identityFooter { margin-top: 8px; }
+  .projectLinks { width: 100%; }
+  .projectActions, .projectActions:has(> :nth-child(3)) { display: flex; width: max-content; min-width: 100%; margin: 0; gap: 6px; }
+  .projectAction { flex-direction: row; flex: 1 0 auto; min-height: 44px; padding: 8px 10px; gap: 6px; font-size: 12px; white-space: nowrap; }
+  .mobileSummary { display: grid; gap: 12px; }
+  .mobileSummary:empty { display: none; }
+  .mobileSummary .metadata { display: grid; gap: 8px; margin: 0; }
+  .summaryFacts { display: grid; gap: 12px; font-size: 13px; }
+  .summaryFacts dt { color: var(--ui-text-secondary); font-size: 12px; }
+  .summaryFacts dd { margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .mobileSummary .paused { margin: 0; }
+}
+
+@media (width < 640px) {
+  .sheet { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .toolbar { min-height: 44px; padding: 0; }
+  .identity { padding: 0 0 4px; }
+  .title { letter-spacing: -0.03em; }
+  .identityFooter { margin-top: 4px; }
+  .sheet .projectActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; min-width: 0; gap: 4px; }
+  .sheet .projectActions:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sheet .projectAction { min-width: 0; padding: 6px 4px; border: 0; background: transparent; gap: 4px; font-weight: 500; line-height: 16px; white-space: normal; }
+  .projectAction > svg { width: 14px; height: 14px; }
+  .sheet .projectAction[aria-current="page"] { background: var(--ui-surface-strong); color: var(--ui-text); }
+  .sheet .projectAction[aria-current="page"] > svg { color: inherit; }
+  .mobileDirectionsBlueprint { border-top: 1px solid var(--ui-border); }
+}

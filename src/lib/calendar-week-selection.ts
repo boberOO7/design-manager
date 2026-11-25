@@ -4,6 +4,10 @@ import { createCalendarEventFormValues, updateEventStartTime, type CalendarEvent
 const SLOT_MINUTES = 15;
 const DAY_MINUTES = 24 * 60;
 
+export function canStartWeekPointerGesture(event: Pick<PointerEvent, "pointerType" | "button" | "isPrimary">): boolean {
+  return event.pointerType === "mouse" && event.button === 0 && event.isPrimary;
+}
+
 export function getWeekPointerMinute(offsetY: number): number {
   return Math.max(0, Math.min(DAY_MINUTES, offsetY / WEEK_PIXELS_PER_MINUTE));
 }

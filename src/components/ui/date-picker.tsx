@@ -58,6 +58,7 @@ export const datePickerClassName = "ui-form-control flex h-11 w-full items-cente
 
 export type DatePickerProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "defaultValue" | "onChange" | "value"> & {
   defaultValue?: string;
+  displayLabel?: string;
   invalid?: boolean;
   locale?: string;
   max?: string;
@@ -70,7 +71,7 @@ export type DatePickerProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>
   value?: string;
 };
 
-export function DatePicker({ "aria-invalid": ariaInvalid, className, defaultValue = "", disabled, invalid = false, locale = "en", max, min, monthOnly = false, name, onValueChange, placeholder, required, value, ...buttonProps }: DatePickerProps) {
+export function DatePicker({ "aria-invalid": ariaInvalid, className, defaultValue = "", disabled, displayLabel, invalid = false, locale = "en", max, min, monthOnly = false, name, onValueChange, placeholder, required, value, ...buttonProps }: DatePickerProps) {
   const [internalValue, setInternalValue] = React.useState(defaultValue);
   const [open, setOpen] = React.useState(false);
   const [requiredInvalid, setRequiredInvalid] = React.useState(false);
@@ -143,12 +144,12 @@ export function DatePicker({ "aria-invalid": ariaInvalid, className, defaultValu
   }}>
     <Popover.Trigger asChild>
       <button ref={(node) => { triggerRef.current = node; setTriggerNode(node); }} type="button" role="combobox" disabled={disabled} data-invalid={invalid || requiredInvalid || undefined} aria-controls={popoverId} aria-expanded={open} aria-haspopup="dialog" aria-invalid={ariaInvalid || invalid || requiredInvalid || undefined} aria-label={buttonProps["aria-label"] ?? copy.chooseDate} aria-required={required || undefined} className={cn(datePickerClassName, (invalid || requiredInvalid) && "border-[var(--ui-danger-border)]", className)} {...buttonProps}>
-        <span className={cn("truncate", selectedDate ? "font-medium" : "text-[var(--ui-text-muted)]")}>{selectedDate ? monthOnly ? monthYearLabel(selectedDate, locale) : dateFormatter.format(selectedDate) : placeholder ?? ""}</span>
+        <span className={cn("truncate", selectedDate ? "font-medium" : "text-[var(--ui-text-muted)]")}>{selectedDate ? displayLabel ?? (monthOnly ? monthYearLabel(selectedDate, locale) : dateFormatter.format(selectedDate)) : placeholder ?? ""}</span>
         <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-secondary)]" strokeWidth={1.8} />
       </button>
     </Popover.Trigger>
     <Popover.Portal container={portalContainer}>
-      <Popover.Content id={popoverId} align="start" sideOffset={6} collisionPadding={8} className="z-[80] w-[min(20rem,calc(100vw-1rem))] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]" onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Popover.Content id={popoverId} align="start" sideOffset={6} collisionPadding={8} className="z-[80] max-h-[var(--radix-popover-content-available-height)] w-[min(20rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]" onOpenAutoFocus={(event) => event.preventDefault()}>
         <div className="mb-3 flex items-center justify-between gap-1">
           <button type="button" aria-label={`${copy.previous} ${currentRangeLabel}`} className="flex size-9 items-center justify-center rounded-[var(--ui-radius-control)] text-[var(--ui-text-secondary)] transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" onClick={() => changeViewRange(-1)}><ChevronLeft aria-hidden="true" className="size-4" strokeWidth={1.8} /></button>
           {calendarView === "day" ? <button type="button" aria-label={copy.chooseMonth} aria-live="polite" className="min-h-9 rounded-[var(--ui-radius-control)] px-2 text-sm font-semibold capitalize transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" onClick={() => setCalendarView("month")}>{monthYear}</button> : calendarView === "month" ? <button type="button" aria-label={copy.chooseYear} aria-live="polite" className="min-h-9 rounded-[var(--ui-radius-control)] px-2 text-sm font-semibold transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" onClick={() => setCalendarView("year")}>{currentYear}</button> : <p aria-live="polite" className="min-h-9 px-2 pt-2 text-sm font-semibold">{rangeLabel}</p>}

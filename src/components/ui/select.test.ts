@@ -67,7 +67,7 @@ describe("shared Select contract", () => {
     expect(source).not.toContain("<PopoverPrimitive.Anchor asChild>");
     expect(source).toContain("<PopoverPrimitive.Portal container={portalContainer}>");
     expect(source).toContain("closest(\"dialog, [role='dialog']\")");
-    expect(source).toContain("overflow-y-auto overscroll-auto");
+    expect(source).toContain("overflow-y-auto overscroll-contain");
     expect(source).not.toContain("RemoveScroll");
     expect(source).not.toContain("overflow: hidden");
   });

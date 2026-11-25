@@ -1,0 +1,28 @@
+.dialogHeader > div:first-child {
+  overflow-wrap: anywhere;
+}
+
+@media (width < 40rem) {
+  .dialogHeader {
+    gap: 0.25rem;
+    padding-block: 0.5rem;
+  }
+
+  .dialogHeader > div:first-child {
+    max-height: min(10rem, calc(var(--overlay-height, 100dvh) * 0.29));
+    overflow-y: auto;
+  }
+
+  .dialogHeader:has(> div:last-child > :nth-child(2)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dialogHeader > div:last-child {
+    justify-content: end;
+  }
+
+  .dialogHeader > div:last-child > button[aria-label] {
+    flex-shrink: 0;
+  }
+}

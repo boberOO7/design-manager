@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metadata") };
 }
 
-export default async function CrmLeadsPage({ searchParams }: { searchParams: Promise<{ attention?: string | string[]; lead?: string | string[] }> }) {
+export default async function CrmLeadsPage({ searchParams }: { searchParams: Promise<{ lead?: string | string[] }> }) {
   const pendingAdmins = getCrmAdmins();
   const pending = Promise.all([getCrmLeads(pendingAdmins), pendingAdmins]);
   const projectOptions = Promise.all([getActiveStudioAssignees(), getStudioProjectTemplates(), getStudioDirectionPresets()]).then(([members, templates, presets]) => ({ members, templates, presets }));
@@ -22,5 +22,5 @@ export default async function CrmLeadsPage({ searchParams }: { searchParams: Pro
   void projectOptions.catch(() => {});
   const [[result, admins], params, t] = await Promise.all([pending, searchParams, getTranslations("Crm")]);
   const initialLeadId = typeof params.lead === "string" ? params.lead : undefined;
-  return result.error ? <CrmShell><EmptyState title={t("errors.loadTitle")} description={t("errors.loadDescription")} /></CrmShell> : <LeadsWorkspace leads={result.leads} admins={admins} currentUserId={result.currentUserId} defaultStartDate={getKyivDateOnly()} initialAttentionOnly={params.attention === "1"} initialLeadId={initialLeadId} projectOptions={projectOptions} />;
+  return result.error ? <CrmShell><EmptyState title={t("errors.loadTitle")} description={t("errors.loadDescription")} /></CrmShell> : <LeadsWorkspace leads={result.leads} admins={admins} currentUserId={result.currentUserId} defaultStartDate={getKyivDateOnly()} initialLeadId={initialLeadId} projectOptions={projectOptions} />;
 }

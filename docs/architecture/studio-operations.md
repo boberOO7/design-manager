@@ -265,9 +265,9 @@ submission/office-assignment migrations and RLS tests.
 - Legacy CPU/GPU/RAM/storage and whole-PC manufacturer/model remain verbatim;
   no migration guesses structured values. PC editing shows each saved text value
   only until the matching structured component has been saved, while summaries
-  retain legacy fallback. A local reference catalog synchronized from Open Icecat provides optional
-  creatable manufacturer/model suggestions independently of studio inventory;
-  arbitrary values remain valid. Retired items remain inventory records.
+  retain legacy fallback. Manufacturer and model are free text. Equipment
+  identification can suggest values from the active studio's inventory for the
+  same equipment type. Retired items remain inventory records.
 - Create/edit uses one open identification/configuration accordion section, with
   measured height and opacity transitions and reduced-motion support. Equipment
   details and structured computer configuration autosave atomically: discrete
@@ -332,8 +332,7 @@ submission/office-assignment migrations and RLS tests.
 Canonical paths: `src/app/(app)/office/equipment/`,
 `src/components/office/equipment-workspace.tsx`,
 `src/data/queries/equipment.ts`, the equipment migrations, and focused
-Equipment application/RLS tests. See [Equipment reference catalog](equipment-catalog.md)
-for local search boundaries, category mapping, historical retention and sync operations.
+Equipment application/RLS tests.
 
 ## Payroll lifecycle
 

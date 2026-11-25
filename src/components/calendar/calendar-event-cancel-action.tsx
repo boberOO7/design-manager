@@ -18,6 +18,7 @@ export function CalendarEventCancelAction({ disabled, occurrence, onConfirm }: {
   const hintId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const input = useRef<"pointer" | "keyboard" | null>(null);
+  const ready = useRef(false);
   const [holding, setHolding] = useState(false);
   const [scope, setScope] = useState<"this" | "series">("this");
 
@@ -25,18 +26,25 @@ export function CalendarEventCancelAction({ disabled, occurrence, onConfirm }: {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
     input.current = null;
+    ready.current = false;
     setHolding(false);
+  }
+
+  function finish(source: "pointer" | "keyboard") {
+    const confirmed = input.current === source && ready.current;
+    stop();
+    if (confirmed) onConfirm(occurrence ? scope : "series");
   }
 
   function start(source: "pointer" | "keyboard") {
     if (disabled || input.current) return;
     input.current = source;
+    ready.current = false;
     setHolding(true);
     timer.current = setTimeout(() => {
       timer.current = null;
-      input.current = null;
-      setHolding(false);
-      onConfirm(occurrence ? scope : "series");
+      // Wait for release so closing the drawer cannot pass the touch to the calendar.
+      ready.current = true;
     }, HOLD_MS);
   }
 
@@ -45,6 +53,7 @@ export function CalendarEventCancelAction({ disabled, occurrence, onConfirm }: {
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = null;
       input.current = null;
+      ready.current = false;
       setHolding(false);
     }
     function keyDown(event: KeyboardEvent) { if (event.key === "Escape") interrupt(); }
@@ -57,6 +66,7 @@ export function CalendarEventCancelAction({ disabled, occurrence, onConfirm }: {
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = null;
       input.current = null;
+      ready.current = false;
       window.removeEventListener("blur", interrupt);
       window.removeEventListener("keydown", keyDown);
       document.removeEventListener("visibilitychange", visibility);
@@ -68,9 +78,10 @@ export function CalendarEventCancelAction({ disabled, occurrence, onConfirm }: {
     <Button type="button" variant="outline" disabled={disabled} aria-describedby={hintId} className="calendar-cancel-hold relative isolate overflow-hidden touch-pan-y select-none" data-holding={holding || undefined}
       onPointerDown={(event) => { if (event.button !== 0 || !event.isPrimary) return; event.currentTarget.setPointerCapture(event.pointerId); start("pointer"); }}
       onPointerMove={(event) => { if (input.current !== "pointer") return; const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) stop(); }}
-      onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop} onBlur={stop}
+      onPointerUp={(event) => { if (!event.isPrimary) return; event.preventDefault(); finish("pointer"); }} onPointerCancel={stop} onLostPointerCapture={stop} onBlur={stop}
+      onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onKeyDown={(event) => { if (event.key !== " " && event.key !== "Enter") return; event.preventDefault(); if (!event.repeat) start("keyboard"); }}
-      onKeyUp={(event) => { if (event.key !== " " && event.key !== "Enter") return; event.preventDefault(); if (input.current === "keyboard") stop(); }}>
+      onKeyUp={(event) => { if (event.key !== " " && event.key !== "Enter") return; event.preventDefault(); finish("keyboard"); }}>
       <span aria-hidden="true" className="calendar-cancel-fill pointer-events-none absolute inset-0 -z-10 origin-left bg-[var(--ui-danger-surface)]" style={{ transform: `scaleX(${holding ? 1 : 0})`, transition: holding ? `transform ${HOLD_MS}ms linear` : "none" }} />
       {t("cancelEvent")}
     </Button>

@@ -140,7 +140,7 @@ export function TaskReviewSection({ task, canManageTasks, currentUserId, isEditi
         </div>
       </div> : null}
       {!isReadOnly && (canManageTasks || active.reviewer_id === currentUserId) ? <>
-        <div className="flex flex-nowrap gap-0.5 overflow-x-auto">
+        <div className="flex flex-wrap gap-x-1 gap-y-0.5 max-sm:[&_button]:min-h-11 sm:flex-nowrap sm:gap-0.5 sm:overflow-x-auto">
           {active.reviewer_id === currentUserId && timerState ? timerState.state === "active" && timerState.session ? <ReviewActionButton action="pause" disabled={timerDisabled} title={timerState.session.members.length > 1 ? timerText("sharedPause") : undefined}
             onClick={() => { const sessionId = timerState.session?.id; if (sessionId) void timer.control({ action: "pause", sessionId }); }}>{timerText("pause")}</ReviewActionButton>
             : <ReviewActionButton action="start" disabled={timerDisabled || !timer.snapshot || Boolean(ownActiveTimer)} onClick={() => void timer.control({ action: "start", roundIds: [active.id] })}>{timerText(timerState.state === "waiting" ? "start" : "resume")}</ReviewActionButton> : null}
@@ -151,7 +151,7 @@ export function TaskReviewSection({ task, canManageTasks, currentUserId, isEditi
         </div>
         <div id="task-review-rework" className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${showRework ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`} inert={!showRework}>
           <div className="min-h-0 overflow-hidden"><form onSubmit={(event) => { event.preventDefault(); if (comment.trim()) void mutate({ action: "rework", round_id: active.id, reviewer_id: active.reviewer_id, comment }); }} className="space-y-2">
-            <FormField label={t("reviewFixComment")}><Textarea value={comment} onChange={(event) => setComment(event.target.value)} required maxLength={5000} rows={2} disabled={disabled} className="min-h-20 resize-y" /></FormField>
+            <FormField label={t("reviewFixComment")}><Textarea value={comment} onChange={(event) => setComment(event.target.value)} required maxLength={5000} rows={2} disabled={disabled} className="min-h-20 resize-y max-sm:text-base" /></FormField>
             <Button type="submit" size="sm" variant="outline" disabled={disabled || !comment.trim()}>{t("reviewConfirmRework")}</Button>
           </form></div>
         </div>

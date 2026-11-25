@@ -45,3 +45,18 @@ export function projectWorkspaceHref(projectId: string, view: ProjectWorkspaceVi
   params.set("workDirection", projectViews.has(view) ? "all" : directionId ?? "all");
   return `/projects/${projectId}?${params}`;
 }
+
+// Shared project views keep their project-wide scope while retaining the
+// direction to return to, together with portfolio and workspace filters.
+export function preserveProjectWorkspaceQuery(href: string, currentSearch: string, directionId?: string | null) {
+  const [path, query] = href.split("?");
+  const current = new URLSearchParams(currentSearch);
+  const target = new URLSearchParams(query);
+  const view = target.get("view");
+  if (view === "team" || view === "activity" || view === "feedback") {
+    target.set("workDirection", current.get("workDirection") ?? directionId ?? target.get("workDirection") ?? "all");
+  }
+  current.delete("task");
+  target.forEach((value, key) => current.set(key, value));
+  return `${path}?${current}`;
+}

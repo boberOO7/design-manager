@@ -69,6 +69,14 @@ describe("Drawer focus trap", () => {
     expect(getDrawerTabFocusTarget({ activeElement: first, focusable: [first, last], shiftKey: true, panel })).toBe(last);
   });
 
+  it("starts Tab navigation inside the panel when initial focus is on the panel", () => {
+    const first = focusable();
+    const last = focusable();
+    const panel = focusable();
+    expect(getDrawerTabFocusTarget({ activeElement: panel, focusable: [first, last], shiftKey: false, panel })).toBe(first);
+    expect(getDrawerTabFocusTarget({ activeElement: panel, focusable: [first, last], shiftKey: true, panel })).toBe(last);
+  });
+
   it("keeps normal Tab navigation intact and keeps an empty drawer focusable", () => {
     const first = focusable();
     const middle = focusable();

@@ -34,7 +34,7 @@ function TripForm({ options, detail, projectId, today, onSaved, onPending }: { o
   const trip = detail?.trip;
   const [start, setStart] = useState(trip?.starts_on ?? today), [end, setEnd] = useState(trip?.ends_on ?? today);
   const [project, setProject] = useState(trip?.project_id ?? projectId ?? "none");
-  return <FinanceActionForm className="space-y-4 p-4 sm:p-6" action={saveFinanceTrip} onSaved={s => onSaved(s.id)} onPending={onPending} label={f("planning.save")}>
+  return <FinanceActionForm mobileStickyActions className="space-y-4 p-4 sm:p-6" action={saveFinanceTrip} onSaved={s => onSaved(s.id)} onPending={onPending} label={f("planning.save")}>
     <input type="hidden" name="intent" value="trip"/><input type="hidden" name="id" value={trip?.id ?? ""}/><input type="hidden" name="version" value={trip?.version ?? 0}/>
     <input type="hidden" name="status" value={deriveTripStatus(start,end,today)}/>
     <FormField label={t("name")}><Input name="title" defaultValue={trip?.title ?? ""} maxLength={160} required data-dialog-initial-focus/></FormField>

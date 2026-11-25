@@ -151,7 +151,7 @@ function TimeColumn({ label, onSelect, scrollRef, selectedValue, values }: { lab
 
   return <section className="min-w-0">
     <h3 className="px-2 pb-1 text-xs font-medium text-[var(--ui-text-muted)]">{label}</h3>
-    <div ref={scrollRef} role="listbox" aria-label={label} className="scrollbar-none max-h-60 overflow-y-auto overscroll-contain">
+    <div ref={scrollRef} role="listbox" aria-label={label} className="scrollbar-none max-h-[min(15rem,calc(var(--radix-popover-content-available-height)-3rem))] overflow-y-auto overscroll-contain">
       {values.map((option) => {
         const isSelected = option === selectedValue;
         return <button key={option} type="button" role="option" aria-selected={isSelected} data-selected={isSelected || undefined} style={{ height: TIME_PICKER_ROW_HEIGHT }} className={cn("flex w-full items-center justify-center rounded-[calc(var(--ui-radius-control)-2px)] text-sm ui-numeric transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", isSelected ? "bg-[var(--ui-action-primary)] font-semibold text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)]")} onClick={() => onSelect(option)}>{option}</button>;
