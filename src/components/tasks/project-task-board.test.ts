@@ -31,9 +31,12 @@ describe("completed-project task creation", () => {
 describe("task board multi-selection", () => {
   it("keeps modifier selection, selected semantics, context actions, and grouped dragging on the shared board paths", async () => {
     const source = await readFile(boardPath, "utf8");
+    const selectionButton = await readFile(new URL("./task-selection-button.tsx", import.meta.url), "utf8");
 
-    expect(source).toContain("event.ctrlKey || event.metaKey");
-    expect(source).toContain("if (event.ctrlKey || event.metaKey) return true;");
+    expect(selectionButton).toContain("event.ctrlKey || event.metaKey || event.shiftKey");
+    expect(source).toContain("if (isTaskSelectionGesture(event)) return true;");
+    expect(source).toContain("onSelect={range => onSelect(task, range)}");
+    expect(selectionButton).toContain("onSelect(event.shiftKey);");
     expect(source).toContain("aria-pressed={isSelected}");
     expect(source).toContain("onContextMenu={(event) => onContextMenu(event, task)}");
     expect(source).toContain('kind: "selection"');

@@ -27,6 +27,7 @@ describe("privacy-safe Web Push previews", () => {
     { type: "task_assigned", metadata: { subject: "План кухні", projectName: "Квартира", correctionId: "cycle", description: "SECRET private correction details" }, title: "Призначено виправлення завдання", body: "«План кухні» · Квартира" },
     { type: "task_assigned", metadata: { subject: "План кухні", assignmentKind: "collaborator" }, title: "Вас додано до завдання", body: "«План кухні»" },
     { type: "task_review_requested", metadata: { subject: "План кухні", projectName: "Квартира", roundNumber: 2 }, title: "Задача очікує вашої перевірки", body: "«План кухні» · Квартира" },
+    { type: "task_review_requested", metadata: { projectName: "Квартира", taskCount: 30 }, title: "Задачі на перевірку", body: "У проєкті «Квартира» на перевірку надійшло 30 завдань." },
     { type: "task_review_approved", metadata: { subject: "План кухні", projectName: "Квартира", isFinal: false }, title: "Проміжне схвалення завдання", body: "Один із етапів перевірки схвалено. «План кухні» · Квартира" },
     { type: "task_review_approved", metadata: { subject: "План кухні", projectName: "Квартира", isFinal: true }, title: "Завдання схвалено після перевірки", body: "Перевірку завершено схваленням. «План кухні» · Квартира" },
     { type: "task_review_approved", metadata: { subject: "План кухні", projectName: "Квартира", correctionId: "cycle", isFinal: false }, title: "Проміжне схвалення виправлення", body: "Один із етапів перевірки виправлення схвалено. «План кухні» · Квартира" },

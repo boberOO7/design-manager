@@ -1,21 +1,29 @@
 import type { TaskStage } from "@/lib/task-stages";
 import type { WritableTaskStatus } from "@/lib/task-workflow";
+import { getTaskSelectionRange } from "./task-selection-range";
 
 export type TaskBoardSelection = {
   stage: TaskStage | null;
   taskIds: string[];
+  anchorId?: string;
 };
 
 export function toggleTaskBoardSelection(
   selection: TaskBoardSelection,
   task: { id: string; stage: TaskStage },
 ): TaskBoardSelection {
-  if (selection.stage !== task.stage) return { stage: task.stage, taskIds: [task.id] };
+  if (selection.stage !== task.stage) return { stage: task.stage, taskIds: [task.id], anchorId: task.id };
   if (selection.taskIds.includes(task.id)) {
     const taskIds = selection.taskIds.filter((taskId) => taskId !== task.id);
-    return { stage: taskIds.length ? task.stage : null, taskIds };
+    return taskIds.length ? { stage: task.stage, taskIds, anchorId: task.id } : { stage: null, taskIds };
   }
-  return { stage: task.stage, taskIds: [...selection.taskIds, task.id] };
+  return { stage: task.stage, taskIds: [...selection.taskIds, task.id], anchorId: task.id };
+}
+
+export function selectTaskBoardRange(selection: TaskBoardSelection, task: { id: string; stage: TaskStage }, orderedIds: readonly string[]): TaskBoardSelection {
+  const previousAnchorId = selection.stage === task.stage ? selection.anchorId : undefined;
+  const { ids, anchorId } = getTaskSelectionRange(orderedIds, previousAnchorId, task.id);
+  return { stage: task.stage, taskIds: ids, anchorId };
 }
 
 export function getBulkMoveBatch(

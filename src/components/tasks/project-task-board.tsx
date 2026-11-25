@@ -23,6 +23,7 @@ import { BulkTaskReviewerEditor } from "@/components/tasks/bulk-task-reviewer-ed
 import { canConfigureTaskReview, getActiveTaskReview } from "@/lib/task-reviews";
 import { getActiveCorrection } from "@/lib/task-corrections";
 import { TaskReviewBadge } from "@/components/tasks/task-review-badge";
+import { isTaskSelectionGesture, TaskSelectionButton } from "@/components/tasks/task-selection-button";
 import { TaskDetailsDrawer } from "@/components/tasks/task-details-drawer";
 import { TaskPriorityIcon, taskPriorityLabel } from "@/components/tasks/task-select-presentation";
 import { ActionErrorToast } from "@/components/ui/action-error-toast";
@@ -59,7 +60,7 @@ import { StageColumnsDialog } from "@/components/tasks/stage-columns-dialog";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Select, SelectItem } from "@/components/ui/select";
 import { TASK_MILESTONE_STATUSES, isTaskMilestoneStatus, type TaskDeadlineInput } from "@/lib/task-deadlines";
-import { getBulkMoveBatch, toggleTaskBoardSelection, type TaskBoardSelection } from "@/lib/task-board-selection";
+import { getBulkMoveBatch, selectTaskBoardRange, toggleTaskBoardSelection, type TaskBoardSelection } from "@/lib/task-board-selection";
 import { getTaskBoardMoveColumns } from "@/lib/task-board-movement";
 import type { ProjectTemplate } from "@/lib/project-templates";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -91,14 +92,17 @@ const pointerSensor = PointerSensor.configure({
     return typeof constraints === "function" ? constraints(event, source) : constraints;
   },
   preventActivation(event, source) {
-    if (event.ctrlKey || event.metaKey) return true;
+    if (isTaskSelectionGesture(event)) return true;
     if (!(event.target instanceof Element)) return false;
     const interactiveElement = event.target.closest(interactiveSelector);
     return interactiveElement !== null && interactiveElement !== source.element;
   },
 });
 
-const keyboardSensor = KeyboardSensor.configure({ offset: 320 });
+const keyboardSensor = KeyboardSensor.configure({
+  offset: 320,
+  preventActivation: (event, source) => isTaskSelectionGesture(event) || Boolean(KeyboardSensor.defaults.preventActivation?.(event, source)),
+});
 const sensors = [pointerSensor, keyboardSensor];
 
 function getTaskCardId(taskId: string) {
@@ -457,7 +461,7 @@ function DraggableTaskCard({
   isSelected,
   onContextMenu,
   onOpen,
-  onToggleSelection,
+  onSelect,
   shouldSuppressOpen,
   task,
 }: {
@@ -467,7 +471,7 @@ function DraggableTaskCard({
   isSelected: boolean;
   onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>, task: ProjectTask) => void;
   onOpen: (taskId: string) => void;
-  onToggleSelection: (task: ProjectTask) => void;
+  onSelect: (task: ProjectTask, range: boolean) => void;
   shouldSuppressOpen: () => boolean;
   task: ProjectTask;
 }) {
@@ -480,8 +484,7 @@ function DraggableTaskCard({
   });
 
   return (
-    <button
-      type="button"
+    <TaskSelectionButton
       ref={ref}
       role="button"
       tabIndex={isPending ? -1 : 0}
@@ -492,34 +495,29 @@ function DraggableTaskCard({
       data-task-card
       id={getTaskCardId(task.id)}
       onContextMenu={(event) => onContextMenu(event, task)}
-      onClick={(event) => {
-        if (event.ctrlKey || event.metaKey) {
-          event.preventDefault();
-          onToggleSelection(task);
-          return;
-        }
-        if (shouldOpenTaskDrawer(shouldSuppressOpen())) {
-          onOpen(task.id);
-        }
+      onSelect={range => onSelect(task, range)}
+      onOpen={() => {
+        if (shouldOpenTaskDrawer(shouldSuppressOpen())) onOpen(task.id);
       }}
       className={cn(
-        "w-full select-none rounded-xl text-left outline-none transition-[opacity,transform,box-shadow] focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2",
+        styles.desktopTaskCard,
+        "w-full select-none rounded-xl text-left transition-[opacity,transform,box-shadow]",
         isPending ? "cursor-wait" : "cursor-grab active:cursor-grabbing",
         (isDragging || isGroupDragging) && "cursor-grabbing opacity-30",
       )}
       style={{ touchAction: "pan-x pan-y" }}
     >
       <TaskCardContent compact={compact} task={task} isPending={isPending} isSelected={isSelected} showGrip />
-    </button>
+    </TaskSelectionButton>
   );
 }
 
-function ReadOnlyTaskCard({ compact, isSelected, task, onContextMenu, onOpen, onToggleSelection }: { compact: boolean; isSelected: boolean; task: ProjectTask; onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>, task: ProjectTask) => void; onOpen: (taskId: string) => void; onToggleSelection: (task: ProjectTask) => void }) {
+function ReadOnlyTaskCard({ compact, isSelected, task, onContextMenu, onOpen, onSelect }: { compact: boolean; isSelected: boolean; task: ProjectTask; onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>, task: ProjectTask) => void; onOpen: (taskId: string) => void; onSelect: (task: ProjectTask, range: boolean) => void }) {
   const t = useTranslations("Tasks");
   return (
-    <button type="button" data-task-card id={getTaskCardId(task.id)} aria-pressed={isSelected} onContextMenu={(event) => onContextMenu(event, task)} onClick={(event) => { if (event.ctrlKey || event.metaKey) { event.preventDefault(); onToggleSelection(task); } else onOpen(task.id); }} className="w-full cursor-pointer rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2" aria-label={t("openTask", { name: task.title })}>
+    <TaskSelectionButton data-task-card id={getTaskCardId(task.id)} aria-pressed={isSelected} onContextMenu={(event) => onContextMenu(event, task)} onSelect={range => onSelect(task, range)} onOpen={() => onOpen(task.id)} className={cn(styles.desktopTaskCard, "w-full cursor-pointer rounded-xl text-left")} aria-label={t("openTask", { name: task.title })}>
       <TaskCardContent compact={compact} task={task} isSelected={isSelected} />
-    </button>
+    </TaskSelectionButton>
   );
 }
 
@@ -641,7 +639,7 @@ function BoardColumn({
   stage,
   onOpenTask,
   onTaskContextMenu,
-  onToggleTaskSelection,
+  onSelectTask,
   pendingTaskIds,
   selectedTaskIds,
   shouldSuppressOpen,
@@ -660,7 +658,7 @@ function BoardColumn({
   stage: TaskStage;
   onOpenTask: (taskId: string) => void;
   onTaskContextMenu: (event: ReactMouseEvent<HTMLButtonElement>, task: ProjectTask) => void;
-  onToggleTaskSelection: (task: ProjectTask) => void;
+  onSelectTask: (task: ProjectTask, range: boolean) => void;
   pendingTaskIds: Set<string>;
   selectedTaskIds: Set<string>;
   shouldSuppressOpen: () => boolean;
@@ -704,8 +702,8 @@ function BoardColumn({
           const isSelected = selectedTaskIds.has(task.id);
           const isGroupDragging = activeBulkDrag?.kind === "selection" && activeBulkDrag.taskIds.includes(task.id);
           return canDrag
-            ? <DraggableTaskCard key={task.id} compact={compactCards} task={task} isGroupDragging={isGroupDragging} isPending={pendingTaskIds.has(task.id)} isSelected={isSelected} onContextMenu={onTaskContextMenu} onOpen={onOpenTask} onToggleSelection={onToggleTaskSelection} shouldSuppressOpen={shouldSuppressOpen} />
-            : <ReadOnlyTaskCard key={task.id} compact={compactCards} isSelected={isSelected} task={task} onContextMenu={onTaskContextMenu} onOpen={onOpenTask} onToggleSelection={onToggleTaskSelection} />;
+            ? <DraggableTaskCard key={task.id} compact={compactCards} task={task} isGroupDragging={isGroupDragging} isPending={pendingTaskIds.has(task.id)} isSelected={isSelected} onContextMenu={onTaskContextMenu} onOpen={onOpenTask} onSelect={onSelectTask} shouldSuppressOpen={shouldSuppressOpen} />
+            : <ReadOnlyTaskCard key={task.id} compact={compactCards} isSelected={isSelected} task={task} onContextMenu={onTaskContextMenu} onOpen={onOpenTask} onSelect={onSelectTask} />;
         })}
       </div>
     </section>
@@ -1040,15 +1038,16 @@ export function ProjectTaskBoard({
     setTaskContextMenu(null);
   }
 
-  function toggleTaskSelection(task: ProjectTask) {
+  function selectTask(task: ProjectTask, orderedTaskIds?: string[]) {
+    if (pendingTaskIdsRef.current.has(task.id)) return;
     setTaskContextMenu(null);
-    setTaskSelection((current) => toggleTaskBoardSelection(current, task));
+    setTaskSelection(current => orderedTaskIds ? selectTaskBoardRange(current, task, orderedTaskIds) : toggleTaskBoardSelection(current, task));
   }
 
   function openTaskContextMenu(event: ReactMouseEvent<HTMLButtonElement>, task: ProjectTask) {
     event.preventDefault();
     event.stopPropagation();
-    if (!selectedTaskIdSet.has(task.id)) setTaskSelection({ stage: task.stage, taskIds: [task.id] });
+    if (!selectedTaskIdSet.has(task.id)) setTaskSelection({ stage: task.stage, taskIds: [task.id], anchorId: task.id });
     const menuWidth = 320;
     const menuHeight = 430;
     setTaskContextMenu({
@@ -1534,7 +1533,7 @@ export function ProjectTaskBoard({
     setSelectedTaskId((selectedId) => selectedId === taskId ? null : selectedId);
     setTaskSelection((current) => {
       const taskIds = current.taskIds.filter((selectedId) => selectedId !== taskId);
-      return { stage: taskIds.length ? current.stage : null, taskIds };
+      return taskIds.length ? { stage: current.stage, taskIds, anchorId: current.anchorId === taskId ? undefined : current.anchorId } : { stage: null, taskIds };
     });
   }
 
@@ -1543,7 +1542,7 @@ export function ProjectTaskBoard({
       <div className={cn("mb-4", styles.boardHeader, visibleStages ? directionWorkspaceHeaderClass : "flex flex-wrap items-center justify-between gap-4")}>
         <div>
           <h2 id="project-board-heading" className={visibleStages ? directionWorkspaceHeadingClass : "font-semibold text-[var(--ui-text)]"}>{visibleStages ? t("directionBoard") : t("board")}</h2>
-          {!visibleStages ? <p className={cn("text-sm text-[var(--ui-text-muted)]", styles.boardInstructions)}>{t("boardInstructions")}</p> : null}
+          <p className={cn("text-sm text-[var(--ui-text-muted)]", styles.boardInstructions)}>{!visibleStages ? `${t("boardInstructions")} ` : null}{t("boardSelectionHelp")}</p>
         </div>
         <div className={cn("flex flex-wrap items-center justify-end gap-2", styles.boardHeaderActions)}>
           {process.env.NODE_ENV === "development" ? <div role="group" aria-label={locale === "uk" ? "Порівняння прогресу етапів" : "Compare stage progress"} className={styles.variantSwitch}>
@@ -1676,7 +1675,8 @@ export function ProjectTaskBoard({
                           label={statusLabels(column.status === "in_progress" ? "inProgress" : column.status)}
                           onOpenTask={openTaskDrawer}
                           onTaskContextMenu={openTaskContextMenu}
-                          onToggleTaskSelection={toggleTaskSelection}
+                          onSelectTask={(task, range) => selectTask(task, range ? enabledColumns.flatMap(column =>
+                            groupsByStage[stage][column.id].filter(item => !pendingTaskIdsRef.current.has(item.id)).map(item => item.id)) : undefined)}
                           pendingTaskIds={pendingTaskIds}
                           selectedTaskIds={selectedTaskIdSet}
                           shouldSuppressOpen={() => suppressCardOpenRef.current}

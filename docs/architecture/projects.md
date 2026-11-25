@@ -156,6 +156,12 @@ Invariants:
 - A project-template task may reference one same-studio checklist template. Project
   creation and stage application copy its current items into task checklist rows;
   created projects do not retain template links.
+- Administrators organize project and checklist templates into separate per-studio
+  folder catalogs. A template belongs to at most one folder. A batch move is
+  atomic and scoped to its studio and catalog. Deleting a folder clears the links
+  and keeps its templates. New templates created in a folder and editable copies
+  are saved there atomically. Folder links organize the catalogs independently of
+  project type, template defaults and checklist application.
 - Administrators may also append one non-empty stage from an active same-studio
   template to any enabled, writable destination stage. This cross-stage mapping
   preserves the destination stage configuration and every existing task; it does

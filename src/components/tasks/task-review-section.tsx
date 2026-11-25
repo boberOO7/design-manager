@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FormField, Textarea } from "@/components/ui/form-field";
 import { ReviewActionButton } from "./review-action-button";
 import { TaskReviewerEditor } from "./task-reviewer-editor";
+import { TaskPersonSelect } from "./task-person-select";
 import { TaskFieldLabel } from "./task-field-label";
 import { TaskReviewWaiting } from "./task-review-badge";
 import { canConfigureTaskReview, getActiveTaskReview, getLatestTaskReview } from "@/lib/task-reviews";
@@ -58,27 +59,31 @@ export function TaskReviewSection({ task, canManageTasks, currentUserId, isEditi
   const [loadingReviewers, setLoadingReviewers] = useState(false);
   const [reviewerLoadAttempt, setReviewerLoadAttempt] = useState(0);
   const canConfigure = !correctionId && canManageTasks && isEditing && !isReadOnly;
-  const canReassign = canManageTasks && !isEditing && !isReadOnly && Boolean(active);
-  const loadReviewers = canConfigure || canReassign && showAssignment;
+  const canChangeAssignment = active && !isEditing && !isReadOnly && (canManageTasks || active.reviewer_id === currentUserId);
+  const loadReviewers = canConfigure || Boolean(canChangeAssignment && showAssignment);
+  const activeRoundId = active?.id;
   const completed = (task.review_rounds ?? []).filter((round) => round.completed_at && !round.correction_id).sort((left, right) => right.round_number - left.round_number);
   const assignedReviewers = [...(task.reviewers ?? [])].sort((left, right) => left.position - right.position).flatMap((assignment) => assignment.reviewer ? [assignment.reviewer] : []);
   const reviewerOptions = [...new Map([...assignedReviewers, ...reviewers].map((reviewer) => [reviewer.id, reviewer])).values()];
   const activeSteps = [...(active?.reviewers ?? [])].sort((left, right) => left.position - right.position);
   const approvedCount = activeSteps.filter(step => step.approved_at).length;
+  const canTakeOver = active && !isEditing && !isReadOnly && active.reviewer_id !== currentUserId
+    && !activeSteps.some(step => step.reviewer_id === currentUserId);
+  const transferOptions = reviewers.filter(reviewer => reviewer.id !== active?.reviewer_id && !activeSteps.some(step => step.reviewer_id === reviewer.id));
 
   useEffect(() => {
     if (!loadReviewers) return;
     let cancelled = false;
     setLoadingReviewers(true);
     setError(null);
-    void fetch(`/api/tasks/${encodeURIComponent(task.id)}/${correctionId ? "corrections" : "review"}`).then(async (response) => {
+    void fetch(`/api/tasks/${encodeURIComponent(task.id)}/review${activeRoundId ? `?roundId=${activeRoundId}` : ""}`).then(async (response) => {
       const result = reviewersSchema.safeParse(await response.json());
       if (!response.ok || !result.success) throw new Error(t("reviewLoadFailed"));
       if (!cancelled) setReviewers(result.data.reviewers);
     }).catch(() => { if (!cancelled) setError(t("reviewLoadFailed")); })
       .finally(() => { if (!cancelled) setLoadingReviewers(false); });
     return () => { cancelled = true; };
-  }, [loadReviewers, task.id, t, reviewerLoadAttempt, correctionId]);
+  }, [loadReviewers, task.id, t, reviewerLoadAttempt, activeRoundId]);
 
   async function mutate(action: TaskReviewAction) {
     if (disabled) return;
@@ -90,6 +95,7 @@ export function TaskReviewSection({ task, canManageTasks, currentUserId, isEditi
       });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok || !isReviewResponse(result) || !result.success) {
+        if (action.action === "transfer") throw new Error(t("reviewTransferFailed"));
         throw new Error(isReviewResponse(result) && !result.success ? result.formError : t("updateFailed"));
       }
       onUpdated(result.task, result.projectStatus);
@@ -122,19 +128,28 @@ export function TaskReviewSection({ task, canManageTasks, currentUserId, isEditi
       {activeSteps.length > 1 ? <ol aria-label={t("reviewSequence")} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ui-text-muted)]">
         {activeSteps.map((step, index) => <li key={step.reviewer_id} className={step.reviewer_id === active.reviewer_id ? "font-medium text-[var(--ui-text)]" : undefined}>{index ? <span aria-hidden="true" className="mr-2">→</span> : null}{step.approved_at ? <span aria-label={t("reviewApproved")}>✓ </span> : null}{step.reviewer?.full_name ?? t("unknown")}</li>)}
       </ol> : null}
-      {canReassign ? <div>
+      {canTakeOver ? <Button type="button" size="sm" variant="outline" disabled={timerDisabled} onClick={() => void mutate({
+        action: "transfer", round_id: active.id, reviewer_id: active.reviewer_id, new_reviewer_id: currentUserId,
+      })}>{t("reviewTakeOver")}</Button> : null}
+      {canChangeAssignment ? <div>
         <Button type="button" size="sm" variant="outline" disabled={timerDisabled} aria-expanded={showAssignment} onClick={() => {
-          setAssignmentIds(activeSteps.map(step => step.reviewer_id));
+          setAssignmentIds(canManageTasks ? activeSteps.map(step => step.reviewer_id) : []);
           setShowAssignment(shown => !shown); setError(null);
-        }}>{t("reviewChangeReviewers")}</Button>
+        }}>{t(canManageTasks ? "reviewChangeReviewers" : "reviewTransfer")}</Button>
         <div className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${showAssignment ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`} inert={!showAssignment}>
           <div className="min-h-0 overflow-hidden"><div className="space-y-3 pt-3">
             <p className="text-xs text-[var(--ui-text-muted)]">{t("reviewReassignmentHelp")}</p>
-            <TaskReviewerEditor reviewers={reviewerOptions} selectedIds={assignmentIds} lockedCount={approvedCount} disabled={timerDisabled || loadingReviewers} onChange={setAssignmentIds} />
+            {canManageTasks
+              ? <TaskReviewerEditor reviewers={reviewerOptions} selectedIds={assignmentIds} lockedCount={approvedCount} disabled={timerDisabled || loadingReviewers} onChange={setAssignmentIds} />
+              : <TaskPersonSelect people={transferOptions} value={assignmentIds[0] ?? ""} label={t("reviewTransferTo")} emptyLabel={t("reviewTransferTo")}
+                disabled={timerDisabled || loadingReviewers || !transferOptions.length} onChange={id => setAssignmentIds(id ? [id] : [])} />}
             {error === t("reviewLoadFailed") ? <Button type="button" size="sm" variant="outline" disabled={loadingReviewers} onClick={() => setReviewerLoadAttempt(attempt => attempt + 1)}>{t("reviewRetry")}</Button> : null}
             <div className="flex justify-end gap-2">
               <Button type="button" size="sm" variant="ghost" disabled={timerDisabled} onClick={() => setShowAssignment(false)}>{t("cancel")}</Button>
-              <Button type="button" size="sm" disabled={timerDisabled || loadingReviewers || assignmentIds.length <= approvedCount} onClick={() => void mutate({ action: "reassign", round_id: active.id, reviewer_id: active.reviewer_id, reviewer_ids: assignmentIds })}>{t("saveChanges")}</Button>
+              <Button type="button" size="sm" disabled={timerDisabled || loadingReviewers || assignmentIds.length <= (canManageTasks ? approvedCount : 0)} onClick={() => {
+                if (canManageTasks) void mutate({ action: "reassign", round_id: active.id, reviewer_id: active.reviewer_id, reviewer_ids: assignmentIds });
+                else if (assignmentIds[0]) void mutate({ action: "transfer", round_id: active.id, reviewer_id: active.reviewer_id, new_reviewer_id: assignmentIds[0] });
+              }}>{t(canManageTasks ? "saveChanges" : "reviewTransferConfirm")}</Button>
             </div>
           </div></div>
         </div>

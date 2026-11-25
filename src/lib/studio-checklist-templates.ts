@@ -7,6 +7,8 @@ export type ChecklistTemplateStage = {
 export type StudioChecklistTemplate = {
   id: string;
   name: string;
+  folderId?: string | null;
+  folderName?: string | null;
   archivedAt: string | null;
   stages: ChecklistTemplateStage[];
 };

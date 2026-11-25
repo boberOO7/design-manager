@@ -2,12 +2,12 @@ import { correctionReviewTask, wasCorrectionAssignedOnDate } from "./task-correc
 import { getActiveTaskReview, getLatestTaskReview } from "./task-reviews";
 import { canDragTaskOnBoard, getTaskBoardDropStatus, groupTasksByBoardColumn, mergeProjectTask } from "./tasks";
 import { describe, expect, it } from "vitest";
-import { getMyTasksInbox, type InboxFilters } from "./my-tasks-inbox";
+import { getInboxPreviewCount, getMyTasksInbox, type InboxFilters } from "./my-tasks-inbox";
 import type { MyTask } from "@/types/tasks";
 import type { MyOfficeAssignment } from "@/data/queries/office-assignments";
 
 const today = "2026-09-25";
-const filters: InboxFilters = { period: "all", search: "", project: "all", type: "all", state: "active" };
+const filters: InboxFilters = { period: "all", search: "", project: "all", type: "all", state: "active", priority: "all" };
 
 function task(id: string, projectId: string, deadline: string | null, status: MyTask["status"] = "todo"): MyTask {
   return {
@@ -21,15 +21,30 @@ function task(id: string, projectId: string, deadline: string | null, status: My
 }
 
 const assignments: MyOfficeAssignment[] = [
-  { id: "office-overdue", title: "Urgent office", deadline: "2026-09-23", status: "assigned" },
-  { id: "office-done", title: "Finished office", deadline: "2026-09-24", status: "done" },
-  { id: "office-cancelled", title: "Cancelled office", deadline: null, status: "cancelled" },
+  { id: "office-overdue", title: "Urgent office", deadline: "2026-09-23", status: "assigned", priority: "urgent" },
+  { id: "office-done", title: "Finished office", deadline: "2026-09-24", status: "done", priority: "normal" },
+  { id: "office-cancelled", title: "Cancelled office", deadline: null, status: "cancelled", priority: "urgent" },
 ];
 const tasks = [
   task("late", "Alpha", "2026-09-24"), task("today", "Alpha", today), task("soon", "Alpha", "2026-09-26"),
   task("later", "Alpha", "2026-10-03"), task("none", "Alpha", null), task("done", "Alpha", "2026-09-20", "completed"),
   task("future", "Beta", "2026-09-27"), task("cancelled", "Beta", null, "cancelled"),
 ];
+
+describe("My Tasks preview height", () => {
+  const rowHeights = [54, 54, 70, 54, 54, 54];
+  const disclosureHeight = 40;
+
+  it("shows all six rows when they fit, without reserving space for a disclosure", () => {
+    expect(getInboxPreviewCount(rowHeights, 340, disclosureHeight)).toBe(6);
+  });
+
+  it("uses actual row heights and reserves room for the disclosure when needed", () => {
+    expect(getInboxPreviewCount(rowHeights, 339, disclosureHeight)).toBe(5);
+    expect(getInboxPreviewCount(rowHeights, 210, disclosureHeight)).toBe(2);
+    expect(getInboxPreviewCount(rowHeights, 0, disclosureHeight)).toBe(1);
+  });
+});
 
 describe("My Tasks inbox", () => {
   it("orders groups and rows by active deadline urgency, leaving undated work last", () => {
@@ -60,6 +75,31 @@ describe("My Tasks inbox", () => {
     expect(getMyTasksInbox(tasks, assignments, { ...filters, search: "URGENT", type: "office" }, today).map((group) => [group.id, group.items.length])).toEqual([["office", 1]]);
     expect(getMyTasksInbox(tasks, assignments, { ...filters, project: "Alpha", type: "office" }, today)).toEqual([]);
     expect(getMyTasksInbox(tasks, assignments, { ...filters, project: "Beta" }, today).map((group) => group.id)).toEqual(["Beta"]);
+  });
+
+  it("filters priorities across project tasks and office assignments alongside the other filters", () => {
+    const urgent = { ...task("urgent", "Alpha", today), priority: "urgent" };
+    const groups = getMyTasksInbox([...tasks, urgent], assignments, { ...filters, priority: "urgent" }, today);
+    expect(groups.map((group) => [group.id, group.items.map((item) => item.title)])).toEqual([
+      ["office", ["Urgent office"]], ["Alpha", ["Task urgent"]],
+    ]);
+    expect(getMyTasksInbox([...tasks, urgent], assignments, { ...filters, priority: "urgent", period: "today" }, today).map((group) => group.id)).toEqual(["Alpha"]);
+  });
+
+  it("sorts rows and their groups by the selected field", () => {
+    const work = [
+      { ...task("a", "Alpha", today), priority: "low" },
+      { ...task("b", "Alpha", null), priority: "high" },
+      task("c", "Alpha", "2026-09-24"),
+    ];
+    const byPriority = getMyTasksInbox(work, assignments, filters, today, { sort: "priority" });
+    expect(byPriority.map((group) => [group.id, group.items.map((item) => item.title)])).toEqual([
+      ["office", ["Urgent office"]], ["Alpha", ["Task b", "Task c", "Task a"]],
+    ]);
+    const byTitle = getMyTasksInbox(work, assignments, filters, today, { sort: "title", locale: "en" });
+    expect(byTitle.map((group) => [group.id, group.items.map((item) => item.title)])).toEqual([
+      ["Alpha", ["Task a", "Task b", "Task c"]], ["office", ["Urgent office"]],
+    ]);
   });
 });
 

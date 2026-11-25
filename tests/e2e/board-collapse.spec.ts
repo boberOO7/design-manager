@@ -137,6 +137,7 @@ test('collapsed stage mount, animation, order, focus and network measurements', 
 });
 
 test('My Tasks inbox aligns metadata, styles filters, and switches task states', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page);
   await page.goto('/my-tasks');
   const large = page.locator(`[data-inbox-group="${projectId}"]`);
@@ -145,9 +146,20 @@ test('My Tasks inbox aligns metadata, styles filters, and switches task states',
   await expect(page.locator('[data-inbox-group]')).toHaveCount(3);
   expect(await page.locator('[data-inbox-group]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-inbox-group')))).toEqual(['office', projectId, smallProjectId]);
   await expect(large.getByRole('button', { name: 'Collapse or expand Large board' })).toContainText('144');
-  await expect(large.getByRole('button', { name: '139 more' })).toBeVisible();
-  await large.getByRole('button', { name: '139 more' }).click();
-  await expect(large.getByRole('button', { name: /^Open task/ })).toHaveCount(144);
+  const largeRows = large.getByRole('button', { name: /^Open task/ });
+  const showMore = large.getByRole('button', { name: /^\d+ more$/ });
+  await expect(showMore).toBeVisible();
+  const previewCount = await largeRows.count();
+  expect(previewCount).toBeGreaterThan(5);
+  await expect(showMore).toHaveText(`${144 - previewCount} more`);
+  await expect(small.getByRole('button', { name: /^Open task/ })).toHaveCount(3);
+  await expect(small.getByRole('button', { name: /more$/ })).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await expect.poll(() => largeRows.count()).toBeLessThan(previewCount);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(largeRows).toHaveCount(previewCount);
+  await showMore.click();
+  await expect(largeRows).toHaveCount(144);
   const overdueRow = large.getByRole('button', { name: 'Open task Board stage_3 task 1', exact: true });
   const undatedRow = large.getByRole('button', { name: 'Open task Board stage_3 task 4', exact: true });
   const [overdueDeadline, undatedDeadline, overdueStage, undatedStage, overdueStatus, undatedStatus] = await Promise.all([
@@ -156,13 +168,13 @@ test('My Tasks inbox aligns metadata, styles filters, and switches task states',
     overdueRow.locator('[data-inbox-status]').boundingBox(), undatedRow.locator('[data-inbox-status]').boundingBox(),
   ]);
   if (!overdueDeadline || !undatedDeadline || !overdueStage || !undatedStage || !overdueStatus || !undatedStatus) throw Error('Missing inbox metadata');
-  expect(overdueDeadline.x).toBeLessThan(undatedDeadline.x);
-  expect(overdueDeadline.x + overdueDeadline.width).toBeLessThan(overdueStage.x);
-  expect(overdueStage.x).toBeLessThan(overdueStatus.x);
+  expect(Math.abs(overdueDeadline.x - undatedDeadline.x)).toBeLessThan(1);
+  expect(overdueStage.x).toBeLessThan(overdueDeadline.x);
+  expect(overdueDeadline.x).toBeLessThan(overdueStatus.x);
   expect(Math.abs(overdueStage.x - undatedStage.x)).toBeLessThan(1);
   expect(Math.abs(overdueStatus.x - undatedStatus.x)).toBeLessThan(1);
   await large.getByRole('button', { name: 'Show less' }).click();
-  await expect(large.getByRole('button', { name: /^Open task/ })).toHaveCount(5);
+  await expect(largeRows).toHaveCount(previewCount);
   await large.getByRole('button', { name: 'Collapse or expand Large board' }).click();
   await expect(large.getByRole('button', { name: /^Open task/ })).toHaveCount(0);
   await large.getByRole('button', { name: 'Collapse or expand Large board' }).click();
@@ -175,7 +187,8 @@ test('My Tasks inbox aligns metadata, styles filters, and switches task states',
   await taskState.getByRole('button', { name: 'All' }).click();
   await expect(page.locator('[data-inbox-group]')).toHaveCount(3);
   await expect(large.getByRole('button', { name: 'Collapse or expand Large board' })).toContainText('180');
-  await expect(large.getByRole('button', { name: '175 more' })).toBeVisible();
+  await expect(showMore).toBeVisible();
+  await expect(showMore).toHaveText(`${180 - await largeRows.count()} more`);
   await taskState.getByRole('button', { name: 'Active' }).click();
   await expect(large.getByRole('button', { name: 'Collapse or expand Large board' })).toContainText('144');
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TaskReviewQueueItem } from "@/data/queries/task-reviews";
-import { eligibleReviewSelection, toggleReviewSelection } from "./review-queue-selection";
+import { eligibleReviewSelection, selectReviewRange, toggleReviewSelection } from "./review-queue-selection";
 
 const round = (id: string, reviewerId = "me", projectId = "project", stage: TaskReviewQueueItem["task"]["stage"] = "stage_1"): TaskReviewQueueItem => ({
   correction_id: null, correction: null, id, reviewer_id: reviewerId, reviewer: { full_name: "Reviewer" }, round_number: 1, submitted_at: "2026-10-12T10:00:00Z",
@@ -23,5 +23,14 @@ describe("personal review selection", () => {
     const rounds = [round("one"), round("two", "me", "another"), round("three", "me", "project", "stage_2")];
     expect(toggleReviewSelection(["one"], rounds[1], rounds, "me")).toEqual(["two"]);
     expect(toggleReviewSelection(["one"], rounds[2], rounds, "me")).toEqual(["three"]);
+  });
+
+  it("selects a range from the same project and stage, skipping other reviewers", () => {
+    const rounds = [round("first"), round("other", "someone"), round("different-project", "me", "another"),
+      round("middle"), round("different-stage", "me", "project", "stage_2"), round("last")];
+    const selected = selectReviewRange("first", rounds[5], rounds, "me");
+    expect(selected.roundIds).toEqual(["first", "middle", "last"]);
+    expect(toggleReviewSelection(selected.roundIds, rounds[3], rounds, "me")).toEqual(["first", "last"]);
+    expect(selectReviewRange(selected.anchorId, rounds[2], rounds, "me")).toEqual({ roundIds: ["different-project"], anchorId: "different-project" });
   });
 });

@@ -8,7 +8,7 @@ export async function getStudioChecklistTemplates({ includeArchived = false }: {
   const membership = await getActiveStudioMembership();
   if (!membership) return [];
   const supabase = await createClient();
-  let templateQuery = supabase.from("checklist_templates").select("id, name, archived_at").eq("studio_id", membership.studio_id).order("name");
+  let templateQuery = supabase.from("checklist_templates").select("id, name, archived_at, folder_id, folder:template_folders(name)").eq("studio_id", membership.studio_id).order("name");
   if (!includeArchived) templateQuery = templateQuery.is("archived_at", null);
   const { data: templates, error: templateError } = await templateQuery;
   if (templateError) throw new Error("Unable to load checklist templates.", { cause: templateError });
@@ -19,6 +19,8 @@ export async function getStudioChecklistTemplates({ includeArchived = false }: {
   return templates!.map((template) => ({
     id: template.id,
     name: template.name,
+    folderId: template.folder_id,
+    folderName: template.folder?.name ?? null,
     archivedAt: template.archived_at,
     stages: (stages ?? []).filter((stage) => stage.template_id === template.id).map((stage) => ({ id: stage.id, title: stage.title, weight: stage.weight })),
   }));

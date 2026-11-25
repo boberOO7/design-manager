@@ -44,10 +44,17 @@ export function getWebPushPreview(notification: Notification, locale: string, ca
       title = t(value("correctionId") ? "taskCorrectionAssignedTitle" : value("assignmentKind") === "collaborator" ? "pushTaskCollaboratorTitle" : "taskAssignedTitle");
       body = context(subject, t("pushOpenTaskBody"));
       break;
-    case "task_review_requested":
-      title = t(value("correctionId") ? "taskCorrectionReviewRequestedTitle" : "taskReviewRequestedTitle");
-      body = context(subject, t("pushOpenTaskBody"));
+    case "task_review_requested": {
+      const count = metadata.taskCount;
+      if (project && typeof count === "number" && count > 1) {
+        title = t("taskReviewBatchRequestedTitle");
+        body = t("taskReviewBatchRequestedBody", { project, count });
+      } else {
+        title = t(value("correctionId") ? "taskCorrectionReviewRequestedTitle" : "taskReviewRequestedTitle");
+        body = context(subject, t("pushOpenTaskBody"));
+      }
       break;
+    }
     case "task_review_approved": {
       const correction = Boolean(value("correctionId"));
       const final = metadata.isFinal !== false;

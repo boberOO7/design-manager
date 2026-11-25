@@ -1,28 +1,33 @@
 "use client";
 
 import { DragDropProvider, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent } from "@dnd-kit/react";
-import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, GripVertical, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form-field";
+import { Tooltip } from "@/components/ui/tooltip";
+import { TemplateCatalog } from "@/components/shared/template-catalog";
 import { createClient } from "@/lib/supabase/client";
 import { cloneChecklistTemplateStages, getChecklistTemplateWeight, moveChecklistTemplateStage, type ChecklistTemplateStage, type StudioChecklistTemplate } from "@/lib/studio-checklist-templates";
 import { cn } from "@/lib/utils";
+import { ALL_TEMPLATE_FOLDERS, filterTemplatesByFolder, getNewTemplateFolderId, getTemplateCopyName, moveTemplatesInCatalog, type TemplateFolder } from "@/lib/template-folders";
 import styles from "./checklist-template-manager.module.css";
 
-type Draft = { id: string | null; name: string; stages: ChecklistTemplateStage[] };
+type Draft = { id: string | null; name: string; folderId: string | null; stages: ChecklistTemplateStage[] };
 
 const stagePointerSensor = PointerSensor.configure({});
 const stageKeyboardSensor = KeyboardSensor.configure({ offset: 72 });
 const stageSensors = [stagePointerSensor, stageKeyboardSensor];
 
 function createStage(): ChecklistTemplateStage { return { id: crypto.randomUUID(), title: "", weight: 1 }; }
-function toDraft(template: StudioChecklistTemplate | null): Draft { return template ? { id: template.id, name: template.name, stages: cloneChecklistTemplateStages(template) } : { id: null, name: "", stages: [createStage()] }; }
+function toDraft(template: StudioChecklistTemplate | null): Draft { return template ? { id: template.id, name: template.name, folderId: template.folderId ?? null, stages: cloneChecklistTemplateStages(template) } : { id: null, name: "", folderId: null, stages: [createStage()] }; }
 
-export function ChecklistTemplateManager({ studioId, templates }: { studioId: string; templates: StudioChecklistTemplate[] }) {
+export function ChecklistTemplateManager({ studioId, templates, initialFolders }: { studioId: string; templates: StudioChecklistTemplate[]; initialFolders: TemplateFolder[] }) {
   const t = useTranslations("Templates");
   const [items, setItems] = useState(templates);
+  const [folders, setFolders] = useState(initialFolders);
+  const [folder, setFolder] = useState(ALL_TEMPLATE_FOLDERS);
   const [selectedId, setSelectedId] = useState<string | null>(templates[0]?.id ?? null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
@@ -33,6 +38,7 @@ export function ChecklistTemplateManager({ studioId, templates }: { studioId: st
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const selected = useMemo(() => items.find((template) => template.id === selectedId) ?? null, [selectedId, items]);
+  const visibleTemplates = filterTemplatesByFolder(items, folder);
   const isDirty = draft !== null && (draft.name !== (selected?.name ?? "") || getChecklistTemplateWeight({ stages: draft.stages }) !== getChecklistTemplateWeight({ stages: selected?.stages ?? [] }) || draft.stages.some((stage, index) => stage.title !== selected?.stages[index]?.title || stage.weight !== selected?.stages[index]?.weight) || draft.stages.length !== (selected?.stages.length ?? 0));
 
   useEffect(() => {
@@ -83,17 +89,42 @@ export function ChecklistTemplateManager({ studioId, templates }: { studioId: st
     setError("");
     openMobileEditor(trigger);
   }
-  function create(trigger: HTMLButtonElement) { if (!discardChanges()) return; setSelectedId(null); setDraft(toDraft(null)); setError(""); openMobileEditor(trigger); }
+  function create(trigger: HTMLButtonElement) { if (!discardChanges()) return; setSelectedId(null); setDraft({ ...toDraft(null), folderId: getNewTemplateFolderId(folder) }); setError(""); openMobileEditor(trigger); }
   function edit() { if (selected) { setDraft(toDraft(selected)); setError(""); } }
+  function duplicate() {
+    if (!selected || !discardChanges()) return;
+    setDraft({ ...toDraft(selected), id: null, name: getTemplateCopyName(selected.name, t("copyLabel"), items.map(item => item.name)) });
+    setError("");
+  }
   function cancel() { if (!discardChanges()) return; setDraft(null); setError(""); setMobileEditorOpen(false); }
+
+  function selectFolder(nextFolder: string) {
+    if (!discardChanges()) return false;
+    setFolder(nextFolder);
+    setSelectedId(filterTemplatesByFolder(items, nextFolder)[0]?.id ?? null);
+    setDraft(null); setError("");
+    return true;
+  }
+
+  function applyFolderMove(ids: string[], folderId: string | null, nextFolder = folder) {
+    const next = moveTemplatesInCatalog(items, ids, folderId);
+    const visible = filterTemplatesByFolder(next, nextFolder);
+    setItems(next);
+    setFolder(nextFolder);
+    setDraft(null);
+    if (!visible.some(template => template.id === selectedId)) setSelectedId(visible[0]?.id ?? null);
+  }
+  function removeFolder(folderId: string) {
+    applyFolderMove(items.filter(template => template.folderId === folderId).map(template => template.id), null, ALL_TEMPLATE_FOLDERS);
+  }
 
   async function save() {
     if (!draft || isSaving) return;
     setIsSaving(true); setError("");
-    const { data, error: saveError } = await createClient().rpc("save_checklist_template", { p_studio_id: studioId, p_name: draft.name.trim(), p_stages: draft.stages.map(({ title, weight }) => ({ title, weight })), ...(draft.id === null ? {} : { p_template_id: draft.id }) });
-    if (saveError || !data) { setError(t("saveFailed")); setIsSaving(false); return; }
-    const next: StudioChecklistTemplate = { id: data, name: draft.name.trim(), archivedAt: selected?.archivedAt ?? null, stages: draft.stages.map((stage) => ({ ...stage, title: stage.title.trim() })) };
-    setItems((current) => draft.id ? current.map((template) => template.id === data ? next : template) : [...current, next].sort((left, right) => left.name.localeCompare(right.name)));
+    const { data, error: saveError } = await createClient().rpc("save_checklist_template", { p_studio_id: studioId, p_name: draft.name.trim(), p_stages: draft.stages.map(({ title, weight }) => ({ title, weight })), ...(draft.id === null ? { p_folder_id: draft.folderId ?? undefined } : { p_template_id: draft.id }) });
+    if (saveError || !data) { setError(t(saveError?.code === "23505" ? "nameExists" : "saveFailed")); setIsSaving(false); return; }
+    const next: StudioChecklistTemplate = { id: data, name: draft.name.trim(), folderId: draft.folderId, archivedAt: draft.id ? selected?.archivedAt ?? null : null, stages: draft.stages.map((stage) => ({ ...stage, title: stage.title.trim() })) };
+    setItems((current) => [...current.filter(template => template.id !== data), next].sort((left, right) => left.name.localeCompare(right.name)));
     setSelectedId(data); setDraft(null); setIsSaving(false);
   }
 
@@ -106,23 +137,30 @@ export function ChecklistTemplateManager({ studioId, templates }: { studioId: st
   }
 
   const archiveAction = selected ? <Button type="button" size="sm" variant="ghost" disabled={isSaving} className="size-11 shrink-0 p-0 xl:size-10" onClick={() => void setArchived(selected, !selected.archivedAt)} aria-label={selected.archivedAt ? t("restoreTemplate", { name: selected.name }) : t("archiveTemplate", { name: selected.name })}>{selected.archivedAt ? <RotateCcw className="size-4" aria-hidden="true" /> : <Trash2 className="size-4 text-[var(--ui-danger-text)]" aria-hidden="true" />}</Button> : null;
+  const duplicateAction = selected ? <Tooltip content={t("duplicateTemplate")}><Button type="button" size="sm" variant="ghost" disabled={isSaving} className="size-11 shrink-0 p-0 xl:size-10" onClick={duplicate} aria-label={t("duplicateTemplate")}><Copy className="size-4" aria-hidden="true" /></Button></Tooltip> : null;
   return <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[19rem_minmax(0,1fr)]">
     <aside className={cn("min-w-0 self-start rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3", mobileEditorOpen ? "hidden xl:block" : styles.pane)}>
       <div className="flex items-center justify-between gap-2 px-1 pb-3"><h2 className="text-sm font-semibold text-[var(--ui-text)]">{t("checklistTemplates")}</h2><Button type="button" size="sm" disabled={isSaving} className="size-11 shrink-0 p-0 xl:size-9" onClick={event => create(event.currentTarget)} aria-label={t("newTemplate")}><Plus className="size-4" aria-hidden="true" /></Button></div>
       {draft?.id === null ? <Button type="button" variant="outline" className="mb-2 h-auto min-h-11 w-full justify-start whitespace-normal break-words text-left xl:hidden" onClick={event => openMobileEditor(event.currentTarget)}>{draft.name || t("newTemplate")} · {t("mobile.unsaved")}</Button> : null}
-      {items.length ? <ul className="space-y-1 border-t border-[var(--ui-border)] pt-2">{items.map((template) => <li key={template.id} className="min-w-0"><button type="button" disabled={isSaving} onClick={event => select(template.id, event.currentTarget)} aria-current={selectedId === template.id ? "true" : undefined} className={cn("min-h-11 w-full min-w-0 rounded-[var(--ui-radius-control)] px-3 py-3 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none", selectedId === template.id ? "bg-[var(--ui-surface-muted)]" : "hover:bg-[var(--ui-surface-subtle)]")}><span className="flex min-w-0 items-start justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold text-[var(--ui-text)] xl:truncate">{template.name}</span>{template.archivedAt ? <span className="shrink-0 rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">{t("archived")}</span> : null}</span><span className="mt-1 block ui-numeric text-xs text-[var(--ui-text-muted)]">{t("stages", { count: template.stages.length })}{draft?.id === template.id && isDirty ? <> · {t("mobile.unsaved")}</> : null}</span></button></li>)}</ul> : <p className="border-t border-[var(--ui-border)] px-2 py-5 text-sm text-[var(--ui-text-muted)]">{t("noTemplates")}</p>}
+      <TemplateCatalog kind="checklist" studioId={studioId} folders={folders} onFoldersChange={setFolders} folder={folder} onFolderChange={selectFolder}
+        templates={visibleTemplates} selectedId={selectedId} onOpen={select} onMove={applyFolderMove} onDeleteFolder={removeFolder}
+        emptyLabel={t(folder === ALL_TEMPLATE_FOLDERS ? "noTemplates" : "folders.empty")} saving={isSaving} editing={isDirty}
+        renderTemplate={template => <>
+          <span className="flex min-w-0 items-start justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold text-[var(--ui-text)] xl:truncate">{template.name}</span>{template.archivedAt ? <span className="shrink-0 rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">{t("archived")}</span> : null}</span>
+          <span className="mt-1 block ui-numeric text-xs text-[var(--ui-text-muted)]">{t("stages", { count: template.stages.length })}{draft?.id === template.id && isDirty ? <> · {t("mobile.unsaved")}</> : null}</span>
+        </>} />
     </aside>
     <div ref={editorRef} tabIndex={-1} className={cn("min-w-0 scroll-mt-20 outline-none xl:scroll-mt-0 xl:[&>section]:h-full", mobileEditorOpen ? styles.pane : "hidden xl:block")}>
       <Button type="button" variant="ghost" disabled={isSaving} className="mb-2 min-h-11 gap-2 px-2 xl:hidden" onClick={() => setMobileEditorOpen(false)}><ArrowLeft className="size-4" aria-hidden="true" />{t("mobile.backToList")}</Button>
       {draft ? <section className="min-w-0 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 sm:p-5">
         <header className="sticky top-0 z-10 flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] pb-4 xl:static xl:z-auto">
           <h1 className="min-w-0 break-words text-xl font-semibold tracking-tight text-[var(--ui-text)]">{draft.id ? t("editTemplate") : t("newTemplate")}</h1>
-          <div className="flex w-full min-w-0 items-center gap-2 xl:w-auto"><Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-3 xl:h-10 xl:min-h-0 xl:flex-none xl:whitespace-nowrap xl:px-4" disabled={isSaving} onClick={cancel}>{t("cancel")}</Button><Button type="button" className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-3 xl:h-10 xl:min-h-0 xl:flex-none xl:whitespace-nowrap xl:px-4" disabled={isSaving} onClick={() => void save()}>{isSaving ? t("saving") : t("saveTemplate")}</Button>{selected ? <span className="xl:hidden">{archiveAction}</span> : null}</div>
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto"><Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-3 xl:h-10 xl:min-h-0 xl:flex-none xl:whitespace-nowrap xl:px-4" disabled={isSaving} onClick={cancel}>{t("cancel")}</Button><Button type="button" className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-3 xl:h-10 xl:min-h-0 xl:flex-none xl:whitespace-nowrap xl:px-4" disabled={isSaving} onClick={() => void save()}>{isSaving ? t("saving") : t("saveTemplate")}</Button>{draft.id ? <span className="flex xl:hidden">{duplicateAction}{archiveAction}</span> : null}</div>
         </header>
         {error ? <p role="alert" className="mt-4 rounded-[var(--ui-radius-control)] bg-[var(--ui-danger-surface)] p-3 text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
         <div className="mt-5 min-w-0 max-w-[34rem]"><TemplateEditor draft={draft} setDraft={setDraft} isSaving={isSaving} /></div>
       </section> : selected ? <section className="min-w-0 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 sm:p-5">
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ui-border)] pb-4"><div className="min-w-0"><h1 className="break-words text-xl font-semibold tracking-tight text-[var(--ui-text)]">{selected.name}</h1><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[var(--ui-text-muted)]"><span className="ui-numeric">{t("stages", { count: selected.stages.length })}</span><span className="ui-numeric">{t("totalWeight", { weight: getChecklistTemplateWeight(selected) })}</span>{selected.archivedAt ? <span>{t("archived")}</span> : null}</div></div><div className="flex gap-2"><Button type="button" size="sm" variant="outline" className="min-h-11 xl:min-h-0" onClick={edit}><Pencil className="mr-1 size-4" aria-hidden="true" />{t("editTemplate")}</Button>{archiveAction}</div></header>
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ui-border)] pb-4"><div className="min-w-0"><h1 className="break-words text-xl font-semibold tracking-tight text-[var(--ui-text)]">{selected.name}</h1><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[var(--ui-text-muted)]"><span className="ui-numeric">{t("stages", { count: selected.stages.length })}</span><span className="ui-numeric">{t("totalWeight", { weight: getChecklistTemplateWeight(selected) })}</span>{selected.archivedAt ? <span>{t("archived")}</span> : null}</div></div><div className="flex gap-2"><Button type="button" size="sm" variant="outline" className="min-h-11 xl:min-h-0" onClick={edit}><Pencil className="mr-1 size-4" aria-hidden="true" />{t("editTemplate")}</Button>{duplicateAction}{archiveAction}</div></header>
         {error ? <p role="alert" className="mt-4 rounded-[var(--ui-radius-control)] bg-[var(--ui-danger-surface)] p-3 text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
         <ol className="mt-4 divide-y divide-[var(--ui-border-subtle)]">{selected.stages.map((stage, index) => <li key={stage.id} className="flex items-center gap-3 py-3 text-sm"><span className="ui-numeric w-6 shrink-0 text-right text-[var(--ui-text-muted)]">{index + 1}</span><span className="min-w-0 flex-1 break-words font-medium text-[var(--ui-text)]">{stage.title}</span><span className="ui-numeric shrink-0 text-[var(--ui-text-muted)]">{stage.weight}</span></li>)}</ol>
       </section> : <section className="rounded-[var(--ui-radius-panel)] border border-dashed border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] p-6 text-sm text-[var(--ui-text-muted)]">{t("chooseTemplate")}</section>}

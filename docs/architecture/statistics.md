@@ -16,12 +16,13 @@ all-history starts at the earliest retained source date across the sections.
 Current cohort outcomes and future attendance commitments are labelled
 separately. Definitions live in `src/lib/statistics*.ts`, with colocated tests.
 
-Team statistics and self/admin employee profiles also show completed review
-rounds and logged task/review minutes (`src/lib/work-log.ts`). A completed round
-counts once per reviewer who approved a step or returned it for rework; waiting
-reviewers receive no count. Reviews do not enter completed-task counts or the
-productivity attribution ledger. Calendar activity statistics keep their existing
-source and definitions.
+Team statistics and self/admin employee profiles show completed review steps,
+completed timer sessions and logged task/review minutes (`src/lib/work-log.ts`).
+Approval or return for rework counts once per reviewer per task round on the
+decision date, including approvals that hand an open round to the next reviewer.
+A shared timer counts as one completed session once all its steps are resolved
+and time was tracked. Review minutes come from work-log entries. Reviews do not
+enter completed-task counts or the productivity attribution ledger.
 
 Work Time also groups task-linked `work_log_entries` by task, with the shared
 work-date period plus project, direction, stage and employee filters. Employee

@@ -4,51 +4,105 @@ import { getStageLabel } from "@/lib/task-stages";
 
 import Link from "next/link";
 import { ChevronDown, FolderKanban, SlidersHorizontal, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { LifecycleDot } from "@/components/projects/project-lifecycle-dot";
 import { getActiveCorrection } from "@/lib/task-corrections";
 import { TaskReviewBadge } from "@/components/tasks/task-review-badge";
 import { TaskDetailsDrawer } from "@/components/tasks/task-details-drawer";
+import { TaskPriorityIcon, taskPrioritySelectItem } from "@/components/tasks/task-select-presentation";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import type { MyOfficeAssignment } from "@/data/queries/office-assignments";
-import { getMyTasksInbox, type InboxFilters, type InboxItem } from "@/lib/my-tasks-inbox";
+import { getInboxPreviewCount, getMyTasksInbox, INBOX_SORT_OPTIONS, type InboxFilters, type InboxItem, type InboxSort } from "@/lib/my-tasks-inbox";
 import { canWorkOnTaskInProject, isProjectLifecycleStatus } from "@/lib/project-lifecycle";
-import { getTaskStatusBadgeStyle } from "@/lib/semantic-styles";
-import { mergeProjectTask } from "@/lib/tasks";
-import { formatDateOnly } from "@/lib/utils";
-import type { MyTask, ProjectTask } from "@/types/tasks";
-import { Tooltip } from "@/components/ui/tooltip";
+import { getPriorityBadgeStyle, getTaskStatusBadgeStyle } from "@/lib/semantic-styles";
+import { isTaskPriority, mergeProjectTask } from "@/lib/tasks";
+import { cn, formatDateOnly } from "@/lib/utils";
+import { TASK_PRIORITY_VALUES, type MyTask, type ProjectTask } from "@/types/tasks";
 
 const periods: InboxFilters["period"][] = ["all", "overdue", "today", "week"];
 const states: InboxFilters["state"][] = ["active", "completed", "all"];
-const defaultFilters: InboxFilters = { period: "all", search: "", project: "all", type: "all", state: "active" };
+const defaultFilters: InboxFilters = { period: "all", search: "", project: "all", type: "all", state: "active", priority: "all" };
+// Keep the hidden rows laid out at their natural width so they can still be measured.
+const hiddenPreviewClass = "invisible h-0 overflow-hidden";
 
 export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, stageNames, today }: { currentUserId: string; tasks: MyTask[]; assignments: MyOfficeAssignment[]; stageNames: Record<string, string>; today: string }) {
   const t = useTranslations("Tasks");
   const status = useTranslations("Status");
+  const priority = useTranslations("Priority");
   const stages = useTranslations("TaskStages");
   const office = useTranslations("OfficeAssignments");
   const common = useTranslations("Common");
   const locale = useLocale();
   const [tasks, setTasks] = useState(initialTasks);
   const [filters, setFilters] = useState<InboxFilters>(defaultFilters);
+  const [sort, setSort] = useState<InboxSort>("deadline");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
-  const activeFilterCount = Number(filters.project !== "all") + Number(filters.type !== "all");
+  const activeFilterCount = Number(filters.project !== "all") + Number(filters.type !== "all") + Number(filters.priority !== "all");
   const hasActiveFilters = filters.period !== defaultFilters.period || filters.state !== defaultFilters.state || filters.search !== defaultFilters.search || activeFilterCount > 0;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [previewCounts, setPreviewCounts] = useState(() => new Map<string, number>());
+  const listRef = useRef<HTMLDivElement>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isTaskDrawerOpen, setIsTaskDrawerOpen] = useState(false);
   const isTaskDrawerOpenRef = useRef(false);
-  const groups = getMyTasksInbox(tasks.map(task => ({ ...task, corrections: task.corrections?.filter(c => c.status === "closed" || c.assignee_id === currentUserId) })), assignments, filters, today);
+  const groups = useMemo(() => getMyTasksInbox(tasks.map(task => ({ ...task, corrections: task.corrections?.filter(c => c.status === "closed" || c.assignee_id === currentUserId) })), assignments, filters, today, { sort, locale }), [tasks, currentUserId, assignments, filters, today, sort, locale]);
   const projects = [...new Map(tasks.filter((task) => task.status !== "cancelled").map((task) => [task.project_id, task.project])).entries()]
     .sort((left, right) => left[1].name.localeCompare(right[1].name));
   const selectedTask = selectedTaskId ? tasks.find((task) => task.id === selectedTaskId) ?? null : null;
   const controlClass = "ui-form-control h-9 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-sm text-[var(--ui-text)]";
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const main = list.closest("main");
+    const viewport = window.visualViewport;
+    const sections = Array.from(list.querySelectorAll<HTMLElement>("[data-inbox-group]")).flatMap((section) => {
+      const id = section.dataset.inboxGroup;
+      const header = section.querySelector("[data-inbox-header]");
+      const disclosure = section.querySelector("[data-inbox-disclosure]");
+      if (!id || !header || !disclosure) return [];
+      return [{ id, header, disclosure, rows: Array.from(section.querySelectorAll("[data-inbox-row]")) }];
+    });
+
+    function measure() {
+      if (!list) return;
+      const bottom = Math.min(viewport?.height ?? document.documentElement.clientHeight, main?.getBoundingClientRect().bottom ?? Infinity);
+      const padding = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) : 0;
+      const listTop = window.scrollY + (main && list.offsetParent === main
+        ? main.getBoundingClientRect().top + list.offsetTop
+        : list.getBoundingClientRect().top + (main?.scrollTop ?? 0));
+      const listBorders = list.offsetHeight - list.clientHeight;
+      const next = new Map<string, number>();
+      for (const { id, header, disclosure, rows } of sections) {
+        const available = bottom - listTop - padding - listBorders - header.getBoundingClientRect().height;
+        const count = getInboxPreviewCount(rows.map((row) => row.getBoundingClientRect().height), available, disclosure.getBoundingClientRect().height);
+        next.set(id, count);
+      }
+      setPreviewCounts((current) => current.size === next.size && [...next].every(([id, count]) => current.get(id) === count) ? current : next);
+    }
+
+    const observer = new ResizeObserver(measure);
+    if (main) observer.observe(main);
+    if (list.previousElementSibling) observer.observe(list.previousElementSibling);
+    for (const { header, disclosure, rows } of sections) {
+      observer.observe(header);
+      observer.observe(disclosure);
+      rows.forEach((row) => observer.observe(row));
+    }
+    window.addEventListener("resize", measure);
+    viewport?.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      viewport?.removeEventListener("resize", measure);
+    };
+  }, [groups, collapsed]);
 
   function secondaryFilters(mobile = false) {
     return <>
@@ -64,6 +118,13 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
         <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("inboxType")}</span>
         <Select aria-label={t("inboxType")} value={filters.type} onValueChange={(value) => { if (value === "all" || value === "project" || value === "office") setFilters((current) => ({ ...current, type: value })); }} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 text-sm"}>
           <SelectItem value="all">{t("inboxTypes.all")}</SelectItem><SelectItem value="project">{t("inboxTypes.project")}</SelectItem><SelectItem value="office">{t("inboxTypes.office")}</SelectItem>
+        </Select>
+      </label>
+      <label className={mobile ? "block min-w-0" : "contents"}>
+        <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("priority")}</span>
+        <Select aria-label={t("priority")} value={filters.priority} onValueChange={(value) => { if (value === "all" || isTaskPriority(value)) setFilters((current) => ({ ...current, priority: value })); }} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 text-sm"}>
+          <SelectItem value="all">{t("inboxAllPriorities")}</SelectItem>
+          {TASK_PRIORITY_VALUES.map((value) => taskPrioritySelectItem(value, priority(value)))}
         </Select>
       </label>
     </>;
@@ -100,13 +161,18 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
     const correction = item.kind === "project" ? getActiveCorrection(item.task) : null;
     const itemStatus = correction ? t(correction.status === "review" ? "correctionClientReview" : correction.status === "internal_review" ? "correctionReview" : "correctionInProgress") : item.kind === "project" ? status(item.task.status === "in_progress" ? "inProgress" : item.task.status) : office(`statuses.${item.assignment.status}`);
     const statusClass = item.kind === "project" ? getTaskStatusBadgeStyle(correction?.status ?? item.task.status).className : item.assignment.status === "done" ? "bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]" : item.assignment.status === "in_progress" ? "bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]" : "bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)]";
-    return <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 text-left lg:grid lg:grid-cols-[minmax(0,1fr)_max-content_8rem_10rem]">
-      <span className="min-w-0 flex-[1_1_15rem] break-words text-sm font-medium text-[var(--ui-text)]">{item.title}{item.kind === "project" ? <span className="ml-2 inline-flex"><TaskReviewBadge task={item.task} /></span> : null}</span>
-      <span data-inbox-deadline className={`ui-numeric shrink-0 text-xs lg:justify-self-end ${item.overdue ? "font-semibold text-[var(--ui-danger-text)]" : item.deadline === today ? "font-medium text-[var(--ui-warning-text)]" : "text-[var(--ui-text-muted)]"}`}>
+    return <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-left lg:grid lg:grid-cols-[minmax(0,1fr)_9.5rem_8rem_10rem]">
+      <span className="min-w-0 basis-full [overflow-wrap:anywhere]">
+        <span className="text-sm font-medium text-[var(--ui-text)]">{item.title}{item.kind === "project" ? <span className="ml-2 inline-flex"><TaskReviewBadge task={item.task} className="rounded-md" /></span> : null}</span>
+        {item.kind === "project" ? <span id={`inbox-stage-${item.task.id}`} data-inbox-stage className="mt-0.5 block text-xs text-[var(--ui-text-muted)]">{stageNames[`${item.task.project_id}:${item.task.stage}`] ?? getStageLabel(item.task.stage, stages, item.task.stageName)}</span> : null}
+      </span>
+      <span data-inbox-deadline className={`ui-numeric min-w-0 text-xs ${item.overdue ? "font-semibold text-[var(--ui-danger-text)]" : item.deadline === today ? "font-medium text-[var(--ui-warning-text)]" : "text-[var(--ui-text-muted)]"}`}>
         {item.overdue ? `${t("overdue")} · ` : null}{item.deadline ? formatDateOnly(item.deadline, locale) : t("noDueDate")}
       </span>
-      {item.kind === "project" ? <Tooltip content={stageNames[`${item.task.project_id}:${item.task.stage}`] ?? getStageLabel(item.task.stage, stages, item.task.stageName)}><span data-inbox-stage className="min-w-0 truncate text-xs text-[var(--ui-text-muted)]" tabIndex={0}>{stageNames[`${item.task.project_id}:${item.task.stage}`] ?? getStageLabel(item.task.stage, stages, item.task.stageName)}</span></Tooltip> : <span aria-hidden="true" className="hidden lg:block" />}
-      <span data-inbox-status className={`min-w-0 w-fit max-w-full truncate rounded-full px-2 py-0.5 text-xs font-medium ${statusClass}`}>{itemStatus}</span>
+      <span id={item.kind === "project" ? `inbox-priority-${item.task.id}` : undefined} data-inbox-priority className={cn("inline-flex min-w-0 w-fit max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs font-medium leading-4", getPriorityBadgeStyle(item.priority).className, "border-0")}>
+        <TaskPriorityIcon priority={item.priority} /><span className="sr-only">{t("priority")} </span>{isTaskPriority(item.priority) ? priority(item.priority) : t("unknown")}
+      </span>
+      <span data-inbox-status className={cn("min-w-0 w-fit max-w-full rounded-md px-2 py-1 text-xs font-medium leading-4", statusClass, "border-0")}>{itemStatus}</span>
     </span>;
   }
 
@@ -124,33 +190,47 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
           <Button type="button" variant="outline" className="h-11 shrink-0 gap-2 px-3 sm:hidden" aria-label={t("inboxFilters")} aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => { setFiltersMounted(true); setFiltersOpen(true); }}><SlidersHorizontal className="size-4" aria-hidden="true" />{t("inboxMoreFilters")}{activeFilterCount ? <span className="ui-numeric text-xs">{activeFilterCount}</span> : null}</Button>
         </div>
         <div className="hidden sm:contents">{secondaryFilters()}</div>
+        <Select aria-label={t("inboxSort")} value={sort} onValueChange={(value) => { const option = INBOX_SORT_OPTIONS.find((option) => option === value); if (option) setSort(option); }} width="content" className="h-11 sm:h-9">
+          {INBOX_SORT_OPTIONS.map((option) => <SelectItem key={option} value={option}>{t(`inboxSortOptions.${option}`)}</SelectItem>)}
+        </Select>
         {activeFilterCount > 0 ? <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--ui-text-muted)] sm:hidden" aria-live="polite">
           {filters.project !== "all" ? <span className="min-w-0 break-words">{filters.project === "office" ? t("inboxOffice") : projects.find(([id]) => id === filters.project)?.[1].name}</span> : null}
           {filters.type !== "all" ? <span>{t(`inboxTypes.${filters.type}`)}</span> : null}
+          {filters.priority !== "all" ? <span>{priority(filters.priority)}</span> : null}
         </div> : null}
       </div>
-      {groups.length ? <div className="divide-y divide-[var(--ui-border)] border-y border-[var(--ui-border)] bg-[var(--ui-surface)]">
+      {groups.length ? <div ref={listRef} className="divide-y divide-[var(--ui-border)] border-y border-[var(--ui-border)] bg-[var(--ui-surface)]">
         {groups.map((group) => {
           const isCollapsed = collapsed.has(group.id);
           const isExpanded = expanded.has(group.id);
-          const visible = isExpanded ? group.items : group.items.slice(0, 5);
-          const more = group.items.length - visible.length;
+          const previewCount = previewCounts.get(group.id) ?? group.items.length;
+          const more = group.items.length - previewCount;
           const name = group.id === "office" ? t("inboxOffice") : group.name;
           return <section key={group.id} aria-label={name} data-inbox-group={group.id}>
-            <div className="flex min-h-11 items-center gap-2 bg-[var(--ui-surface-subtle)] px-3 sm:px-4">
+            <div data-inbox-header className="flex min-h-11 items-center gap-2 bg-[var(--ui-surface-subtle)] px-3 sm:px-4">
               <h2 className="min-w-0 flex-1"><button type="button" aria-expanded={!isCollapsed} aria-label={t("inboxToggleGroup", { name })} onClick={() => toggle(setCollapsed, group.id)} className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
                 {group.status ? <LifecycleDot label={status(group.status)} status={group.status} /> : <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--ui-violet-text)]" />}
                 <span className="min-w-0 truncate text-sm font-semibold text-[var(--ui-text)]">{name}</span>
-                <span className="ui-numeric rounded-full bg-[var(--ui-surface-muted)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)]">{group.items.length}</span>
+                <span className="ui-numeric rounded-md bg-[var(--ui-surface-muted)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)]">{group.items.length}</span>
                 <ChevronDown className={`ml-auto size-4 shrink-0 text-[var(--ui-text-muted)] transition-transform ${isCollapsed ? "-rotate-90" : ""}`} aria-hidden="true" />
               </button></h2>
               {group.id !== "office" ? <Link href={`/projects/${group.id}`} aria-label={t("goToProject")} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><FolderKanban className="size-4" aria-hidden="true" /></Link> : null}
             </div>
-            {!isCollapsed ? <div className="divide-y divide-[var(--ui-border-subtle)]">
-              {visible.map((item) => <div key={`${item.kind}-${item.kind === "project" ? item.task.id : item.assignment.id}`} className="flex items-center gap-1 px-3 hover:bg-[var(--ui-surface-subtle)] focus-within:bg-[var(--ui-surface-subtle)] sm:px-4">
-                {item.kind === "project" ? <><button type="button" aria-label={t("openTask", { name: item.title })} onClick={() => openTaskDrawer(item.task.id)} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{rowContent(item)}</button><Link href={`/projects/${item.task.project_id}?task=${item.task.id}`} aria-label={t("goToProject")} onClick={(event) => event.stopPropagation()} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><FolderKanban className="size-4" aria-hidden="true" /></Link></> : <Link href={`/office/assignments?item=${item.assignment.id}`} className="flex min-h-11 min-w-0 flex-1 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{rowContent(item)}</Link>}
-              </div>)}
-              {more > 0 ? <button type="button" onClick={() => toggle(setExpanded, group.id)} className="min-h-10 w-full cursor-pointer px-4 text-left text-xs font-medium text-[var(--ui-action-primary)] hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{t("inboxMore", { count: more })}</button> : isExpanded && group.items.length > 5 ? <button type="button" onClick={() => toggle(setExpanded, group.id)} className="min-h-10 w-full cursor-pointer px-4 text-left text-xs font-medium text-[var(--ui-action-primary)] hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{t("inboxLess")}</button> : null}
+            {!isCollapsed ? <div>
+              {group.items.map((item, index) => {
+                const hidden = !isExpanded && index >= previewCount;
+                return <div key={`${item.kind}-${item.kind === "project" ? item.task.id : item.assignment.id}`} className={hidden ? hiddenPreviewClass : undefined} inert={hidden}>
+                  <div data-inbox-row className="flex items-center gap-1 border-t border-[var(--ui-border-subtle)] px-3 hover:bg-[var(--ui-surface-subtle)] focus-within:bg-[var(--ui-surface-subtle)] sm:px-4">
+                    {item.kind === "project" ? <>
+                      <button type="button" aria-label={t("openTask", { name: item.title })} aria-describedby={`inbox-stage-${item.task.id} inbox-priority-${item.task.id}`} onClick={() => openTaskDrawer(item.task.id)} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{rowContent(item)}</button>
+                      <Link href={`/projects/${item.task.project_id}?task=${item.task.id}`} prefetch={hidden ? false : undefined} aria-label={t("goToProject")} onClick={(event) => event.stopPropagation()} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><FolderKanban className="size-4" aria-hidden="true" /></Link>
+                    </> : <Link href={`/office/assignments?item=${item.assignment.id}`} prefetch={hidden ? false : undefined} className="flex min-h-11 min-w-0 flex-1 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] lg:pr-10">{rowContent(item)}</Link>}
+                  </div>
+                </div>;
+              })}
+              <div className={more <= 0 ? hiddenPreviewClass : undefined} inert={more <= 0}>
+                <button data-inbox-disclosure type="button" aria-expanded={isExpanded} onClick={() => toggle(setExpanded, group.id)} className="block min-h-10 w-full cursor-pointer border-t border-[var(--ui-border-subtle)] px-4 text-left text-xs font-medium text-[var(--ui-action-primary)] hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{isExpanded ? t("inboxLess") : t("inboxMore", { count: Math.max(0, more) })}</button>
+              </div>
             </div> : null}
           </section>;
         })}

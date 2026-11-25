@@ -4,6 +4,7 @@ import { getActiveStudioMembership } from "@/data/queries/active-studio-membersh
 import { createClient } from "@/lib/supabase/server";
 import type { OfficeAssignmentPriority, OfficeAssignmentStatus } from "@/lib/office-assignments";
 import type { SubmissionPerson } from "@/data/queries/submissions";
+import type { Database } from "@/types/database.types";
 
 export type OfficeAssignmentItem = {
   id: string;
@@ -19,14 +20,14 @@ export type OfficeAssignmentItem = {
   updatedAt: string;
 };
 
-export type MyOfficeAssignment = Pick<OfficeAssignmentItem, "id" | "title" | "deadline" | "status">;
+export type MyOfficeAssignment = Pick<Database["public"]["Tables"]["office_assignments"]["Row"], "id" | "title" | "deadline" | "status" | "priority">;
 
 export async function getMyOfficeAssignments(): Promise<MyOfficeAssignment[]> {
   const membership = await getActiveStudioMembership();
   if (!membership) throw new Error("An active studio membership is required to load personal office assignments.");
   const supabase = await createClient();
   const { data, error } = await supabase.from("office_assignments")
-    .select("id, title, deadline, status")
+    .select("id, title, deadline, status, priority")
     .eq("studio_id", membership.studio_id)
     .eq("responsible_id", membership.authenticatedUserId)
     .in("status", ["assigned", "in_progress", "done"]);

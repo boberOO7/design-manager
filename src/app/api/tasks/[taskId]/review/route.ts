@@ -10,9 +10,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ta
   return NextResponse.json(result, { status: result.success ? 200 : 400 });
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ taskId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ taskId: string }> }) {
   const { taskId } = await params;
-  if (!z.uuid().safeParse(taskId).success) return NextResponse.json({ success: false }, { status: 400 });
-  const reviewers = await getTaskReviewCandidates(taskId);
+  const roundId = new URL(request.url).searchParams.get("roundId");
+  if (!z.uuid().safeParse(taskId).success || roundId !== null && !z.uuid().safeParse(roundId).success) return NextResponse.json({ success: false }, { status: 400 });
+  const reviewers = await getTaskReviewCandidates(taskId, roundId);
   return reviewers ? NextResponse.json({ reviewers }) : NextResponse.json({ success: false }, { status: 403 });
 }

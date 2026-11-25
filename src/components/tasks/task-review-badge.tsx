@@ -5,16 +5,17 @@ import { useTranslations } from "next-intl";
 import { getCurrentStatusDuration } from "@/lib/dashboard";
 import { getActiveTaskReview, isTaskInRework } from "@/lib/task-reviews";
 import { getActiveCorrection } from "@/lib/task-corrections";
+import { cn } from "@/lib/utils";
 import type { ProjectTask } from "@/types/tasks";
 
-export function TaskReviewBadge({ task }: { task: Pick<ProjectTask, "status" | "review_rounds" | "corrections"> }) {
+export function TaskReviewBadge({ task, className }: { task: Pick<ProjectTask, "status" | "review_rounds" | "corrections">; className?: string }) {
   const t = useTranslations("Tasks");
   const correction = getActiveCorrection(task);
-  if (correction) return <span data-active-correction className="shrink-0 rounded-full bg-[var(--ui-info-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--ui-info-text)]">{t(correction.status === "review" ? "correctionClientReview" : correction.status === "internal_review" ? "correctionReview" : "correctionInProgress")}</span>;
+  if (correction) return <span data-active-correction className={cn("shrink-0 rounded-full bg-[var(--ui-info-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--ui-info-text)]", className)}>{t(correction.status === "review" ? "correctionClientReview" : correction.status === "internal_review" ? "correctionReview" : "correctionInProgress")}</span>;
   const active = getActiveTaskReview(task);
   const rework = isTaskInRework(task);
   if (!active && !rework) return null;
-  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${active ? "bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]" : "bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)]"}`}>
+  return <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", active ? "bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]" : "bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)]", className)}>
     {active ? t("reviewRound", { number: active.round_number }) : t("reviewReworkBadge")}
   </span>;
 }

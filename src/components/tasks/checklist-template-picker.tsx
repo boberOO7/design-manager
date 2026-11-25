@@ -29,7 +29,17 @@ export function ChecklistTemplatePicker({ checklistTemplates, currentId, label, 
   const [triggerNode, setTriggerNode] = useState<HTMLButtonElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const available = checklistTemplates.filter(template => !template.archivedAt || template.id === currentId).filter(template => template.name.toLocaleLowerCase().includes(normalizedQuery));
+  const groups = new Map<string | null, { name: string | null; templates: StudioChecklistTemplate[] }>();
+  for (const template of checklistTemplates) {
+    if (template.archivedAt && template.id !== currentId) continue;
+    if (!template.name.toLocaleLowerCase().includes(normalizedQuery) && !template.folderName?.toLocaleLowerCase().includes(normalizedQuery)) continue;
+    const key = template.folderId ?? null;
+    const group = groups.get(key) ?? { name: template.folderName ?? null, templates: [] };
+    group.templates.push(template);
+    groups.set(key, group);
+  }
+  const visibleGroups = [...groups.values()].sort((a, b) => a.name && b.name ? a.name.localeCompare(b.name) : Number(Boolean(b.name)) - Number(Boolean(a.name)));
+  const available = visibleGroups.flatMap(group => group.templates);
   const showEmpty = emptyLabel !== undefined && emptyLabel.toLocaleLowerCase().includes(normalizedQuery);
 
   useEffect(() => {
@@ -73,7 +83,10 @@ export function ChecklistTemplatePicker({ checklistTemplates, currentId, label, 
         }} className="ui-form-control w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1.5 text-sm text-[var(--ui-text)]" />
         <div className="mt-1 max-h-52 overflow-y-auto">
           {showEmpty ? <button type="button" disabled={disabled} onClick={event => choose("", event.detail === 0)} className={optionClassName}><span className="truncate">{emptyLabel}</span>{!currentId ? <Check className="size-4 shrink-0" aria-hidden="true" /> : null}</button> : null}
-          {available.map(template => <button key={template.id} type="button" disabled={disabled || Boolean(template.archivedAt)} onClick={event => choose(template.id, event.detail === 0)} className={optionClassName}><span className="truncate">{template.name}</span>{template.id === currentId ? <Check className="size-4 shrink-0" aria-hidden="true" /> : null}</button>)}
+          {visibleGroups.map(group => <div key={group.templates[0].folderId ?? "unfiled"}>
+            {group.name || visibleGroups.length > 1 ? <p className="mt-1 truncate px-2 pt-1 text-xs font-medium text-[var(--ui-text-muted)]">{group.name ?? t("folders.unfiled")}</p> : null}
+            {group.templates.map(template => <button key={template.id} type="button" disabled={disabled || Boolean(template.archivedAt)} onClick={event => choose(template.id, event.detail === 0)} className={optionClassName}><span className="truncate">{template.name}</span>{template.id === currentId ? <Check className="size-4 shrink-0" aria-hidden="true" /> : null}</button>)}
+          </div>)}
           {!showEmpty && !available.length ? <p className="px-2 py-3 text-sm text-[var(--ui-text-muted)]">{t("checklistTemplatesNotFound")}</p> : null}
         </div>
       </Popover.Content>

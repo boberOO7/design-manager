@@ -343,6 +343,7 @@ export type Database = {
           archived_at: string | null
           created_at: string
           created_by: string
+          folder_id: string | null
           id: string
           name: string
           studio_id: string
@@ -352,6 +353,7 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           created_by: string
+          folder_id?: string | null
           id?: string
           name: string
           studio_id: string
@@ -361,6 +363,7 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           created_by?: string
+          folder_id?: string | null
           id?: string
           name?: string
           studio_id?: string
@@ -373,6 +376,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklist_templates_studio_folder_fkey"
+            columns: ["studio_id", "folder_id"]
+            isOneToOne: false
+            referencedRelation: "template_folders"
+            referencedColumns: ["studio_id", "id"]
           },
           {
             foreignKeyName: "checklist_templates_studio_id_fkey"
@@ -6606,6 +6616,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string
+          folder_id: string | null
           id: string
           is_active: boolean
           is_default: boolean
@@ -6619,6 +6630,7 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by: string
+          folder_id?: string | null
           id?: string
           is_active?: boolean
           is_default?: boolean
@@ -6632,6 +6644,7 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string
+          folder_id?: string | null
           id?: string
           is_active?: boolean
           is_default?: boolean
@@ -6649,6 +6662,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_templates_studio_folder_fkey"
+            columns: ["studio_id", "folder_id"]
+            isOneToOne: false
+            referencedRelation: "template_folders"
+            referencedColumns: ["studio_id", "id"]
           },
           {
             foreignKeyName: "project_templates_studio_id_fkey"
@@ -8186,6 +8206,35 @@ export type Database = {
             columns: ["reviewer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      template_folders: {
+        Row: {
+          id: string
+          kind: string
+          name: string
+          studio_id: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          name: string
+          studio_id: string
+        }
+        Update: {
+          id?: string
+          kind?: string
+          name?: string
+          studio_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "template_folders_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
             referencedColumns: ["id"]
           },
         ]
@@ -11558,6 +11607,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      move_templates_to_folder: {
+        Args: {
+          p_folder_id?: string
+          p_kind: string
+          p_studio_id: string
+          p_template_ids: string[]
+        }
+        Returns: undefined
+      }
       prepare_finance_automatic_expenses: {
         Args: { p_studio_id?: string }
         Returns: Json
@@ -11840,6 +11898,7 @@ export type Database = {
       }
       save_checklist_template: {
         Args: {
+          p_folder_id?: string
           p_name: string
           p_stages: Json
           p_studio_id: string
@@ -12066,6 +12125,7 @@ export type Database = {
       }
       save_project_template: {
         Args: {
+          p_folder_id?: string
           p_is_active: boolean
           p_is_default: boolean
           p_name: string

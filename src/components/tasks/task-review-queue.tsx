@@ -10,6 +10,7 @@ import { loadMyTaskDetails } from "@/app/(app)/my-tasks/task-actions";
 import { ReviewActionButton } from "./review-action-button";
 import { TaskDetailsDrawer } from "./task-details-drawer";
 import { TaskReviewWaiting } from "./task-review-badge";
+import { TaskSelectionButton } from "./task-selection-button";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Drawer } from "@/components/ui/drawer";
@@ -22,7 +23,7 @@ import { formatReviewElapsed, reviewGroupElapsed, reviewTimerForRound } from "@/
 import { useReviewTimer } from "@/hooks/use-review-timer";
 import type { TaskReviewQueueItem } from "@/data/queries/task-reviews";
 import { Tooltip } from "@/components/ui/tooltip";
-import { eligibleReviewSelection, toggleReviewSelection } from "@/lib/review-queue-selection";
+import { eligibleReviewSelection, selectReviewRange, toggleReviewSelection } from "@/lib/review-queue-selection";
 
 const rowGrid = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-3 @min-[76rem]:grid-cols-[minmax(9.5rem,2fr)_minmax(9.5rem,1fr)_7.5rem_6.5rem_6rem_27rem_2.25rem]";
 
@@ -39,7 +40,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
   const focusedRequest = useRef<string | null>(null);
   const timer = useReviewTimer();
   const [expanded, setExpanded] = useState<string[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selection, setSelection] = useState<{ roundIds: string[]; anchorId?: string }>({ roundIds: [] });
   const [resolving, setResolving] = useState(false);
   const [rework, setRework] = useState<{ rounds: TaskReviewQueueItem[]; sessionId?: string } | null>(null);
   const [comment, setComment] = useState("");
@@ -54,7 +55,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
   const queueRef = useRef<HTMLUListElement>(null);
   const scopeId = useId();
   const disabled = resolving || timer.pending;
-  const selected = eligibleReviewSelection(selectedIds, rounds, currentUserId);
+  const selected = eligibleReviewSelection(selection.roundIds, rounds, currentUserId);
   const groups = new Map<string, TaskReviewQueueItem[]>();
   for (const round of rounds) {
     const key = `${round.task.project.id}:${round.task.stage}`;
@@ -64,11 +65,14 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
   const showReviewer = rounds.some(round => round.reviewer_id !== currentUserId);
 
   useEffect(() => {
-    setSelectedIds(current => current.filter(id => rounds.some(round => round.id === id && round.reviewer_id === currentUserId)));
+    setSelection(current => {
+      const roundIds = eligibleReviewSelection(current.roundIds, rounds, currentUserId).map(round => round.id);
+      return { roundIds, anchorId: roundIds.length ? current.anchorId : undefined };
+    });
   }, [rounds, currentUserId]);
 
   useEffect(() => {
-    const clear = (event: KeyboardEvent) => { if (event.key === "Escape") setSelectedIds([]); };
+    const clear = (event: KeyboardEvent) => { if (event.key === "Escape") setSelection({ roundIds: [] }); };
     window.addEventListener("keydown", clear);
     return () => window.removeEventListener("keydown", clear);
   }, []);
@@ -131,9 +135,10 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
     if (groupKey) {
       if (!rounds.some(round => `${round.task.project.id}:${round.task.stage}` === groupKey)) return false;
       setExpanded(current => current.includes(groupKey) ? current : [...current, groupKey]);
-      const toggle = queueRef.current?.querySelector<HTMLButtonElement>(`[data-review-group="${groupKey}"] [data-review-group-toggle]`);
-      toggle?.focus({ preventScroll: true });
-      toggle?.scrollIntoView({ block: "start", behavior: "auto" });
+      const group = queueRef.current?.querySelector(`[data-review-group="${groupKey}"]`);
+      const control = group?.querySelector<HTMLButtonElement>("[data-review-group-toggle], [data-review-open]");
+      control?.focus({ preventScroll: true });
+      control?.scrollIntoView({ block: "start", behavior: "auto" });
       return true;
     }
     const round = rounds.find(round => round.id === roundId);
@@ -157,12 +162,16 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
     const shared = state.state === "active" && (state.session?.members.length ?? 0) > 1;
     const own = round.reviewer_id === currentUserId;
     const isSelected = selected.some(item => item.id === round.id);
-    const toggleSelection = () => setSelectedIds(current => toggleReviewSelection(current, round, rounds, currentUserId));
+    function selectRound(range: boolean) {
+      if (!own || disabled || ownActive) return;
+      setSelection(current => {
+        if (range) return selectReviewRange(current.anchorId, round, rounds, currentUserId);
+        const roundIds = toggleReviewSelection(current.roundIds, round, rounds, currentUserId);
+        return { roundIds, anchorId: roundIds.length ? round.id : undefined };
+      });
+    }
     return <div key={round.id} data-review-row={round.id} data-review-selected={isSelected} className={`${rowGrid} relative border-t border-[var(--ui-border-subtle)] transition-colors duration-200 ${isSelected || state.state === "active" && !shared ? "bg-[var(--ui-info-surface)]" : ""}`}>
-      <button type="button" data-review-open aria-pressed={isSelected} aria-label={t("openTask", { name: round.task.title })} onClick={event => {
-        if (event.ctrlKey || event.metaKey) { event.preventDefault(); if (!disabled && !ownActive) toggleSelection(); }
-        else openDetails(round);
-      }}
+      <TaskSelectionButton data-review-open aria-pressed={isSelected} aria-label={t("openTask", { name: round.task.title })} onSelect={selectRound} onOpen={() => openDetails(round)}
         className={`absolute inset-0 cursor-pointer transition-colors duration-200 ${isSelected ? "hover:bg-[var(--ui-info-surface)]" : "hover:bg-[var(--ui-surface-subtle)]"} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none`} />
       <div className="pointer-events-none relative min-w-0">
         <Tooltip content={round.task.project.name}><p className="truncate text-xs text-[var(--ui-text-muted)]" tabIndex={0}>{round.task.project.name}</p></Tooltip>
@@ -184,7 +193,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
       </div>
       <div data-review-actions className="pointer-events-none relative z-10 flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-0.5 max-sm:[&_button]:min-h-11 sm:flex-nowrap sm:gap-0.5 @max-[76rem]:col-span-2 @max-[76rem]:row-start-4">
         {own && canBatchSelect && !ownActive ? <label className="pointer-events-auto mr-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg focus-within:ring-2 focus-within:ring-[var(--ui-focus)] sm:hidden">
-          <input type="checkbox" aria-label={timerText("selectReview", { name: round.task.title })} checked={isSelected} disabled={disabled} onChange={toggleSelection} className="size-4 accent-[var(--ui-action-primary)]" />
+          <input type="checkbox" aria-label={timerText("selectReview", { name: round.task.title })} checked={isSelected} disabled={disabled} onChange={() => selectRound(false)} className="size-4 accent-[var(--ui-action-primary)]" />
         </label> : null}
         {own && state.state === "waiting" ? <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => void timer.control({ action: "start", roundIds: [round.id] })}>{timerText("start")}</ReviewActionButton> : null}
         {own && state.state === "paused" ? <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => void timer.control({ action: "start", roundIds: [round.id] })}>{timerText("resume")}</ReviewActionButton> : null}
@@ -204,7 +213,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
     {error && !rework ? <p role="alert" className="mb-3 text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
     {!rounds.length ? <p className="py-10 text-center text-sm text-[var(--ui-text-muted)]">{t("reviewQueueEmpty")}</p> : <ul ref={queueRef} aria-label={t("reviewQueue")} className="border-x border-b border-[var(--ui-border)] bg-[var(--ui-surface)]">
       {[...groups].map(([key, items], index) => {
-        if (items.length === 1) return <li key={key}>{renderRound(items[0])}</li>;
+        if (items.length === 1) return <li key={key} data-review-group={key}>{renderRound(items[0])}</li>;
         const eligible = items.filter(round => round.reviewer_id === currentUserId);
         const session = ownActive?.members.some(member => items.some(round => round.id === member.round_id)) ? ownActive
           : timer.snapshot?.sessions.find(s => s.state === "active" && s.members.some(member => items.some(round => round.id === member.round_id)));
@@ -252,9 +261,9 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
       <span className="text-xs font-medium text-[var(--ui-text-secondary)]" role="status">{timerText("selectedCount", { count: selected.length })}</span>
       <div className="flex items-center gap-1 max-sm:[&_button]:min-h-11">
         <ReviewActionButton action="start" disabled={disabled || !timer.snapshot || Boolean(ownActive)} onClick={() => {
-          void timer.control({ action: "start", roundIds: selected.map(round => round.id) }).then(started => { if (started) setSelectedIds([]); });
+          void timer.control({ action: "start", roundIds: selected.map(round => round.id) }).then(started => { if (started) setSelection({ roundIds: [] }); });
         }}>{timerText("start")}</ReviewActionButton>
-        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setSelectedIds([])}>{timerText("clearSelection")}</Button>
+        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setSelection({ roundIds: [] })}>{timerText("clearSelection")}</Button>
       </div>
     </div> : null}
     {detailRound && loadFailed ? <Drawer title={t("taskDetails")} className="w-full max-w-[40rem]" isOpen={drawerOpen} onClose={closeDetails} onExited={clearDetails}>

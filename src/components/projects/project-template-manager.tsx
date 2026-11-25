@@ -19,8 +19,10 @@ import type { StudioChecklistTemplate } from "@/lib/studio-checklist-templates";
 import { ChecklistTemplatePicker } from "@/components/tasks/checklist-template-picker";
 import { TemplateStageProgressFields } from "./template-stage-progress-fields";
 import { Tooltip } from "@/components/ui/tooltip";
+import { TemplateCatalog } from "@/components/shared/template-catalog";
+import { ALL_TEMPLATE_FOLDERS, filterTemplatesByFolder, getNewTemplateFolderId, moveTemplatesInCatalog, type TemplateFolder } from "@/lib/template-folders";
 
-type Draft = { stageNames?: ProjectTemplate["stageNames"]; stageProgressMethods?: ProjectTemplate["stageProgressMethods"]; id: string | null; isActive: boolean; isDefault: boolean; name: string; projectType: ProjectTypeKey; tasks: ProjectTemplateTask[] };
+type Draft = { stageNames?: ProjectTemplate["stageNames"]; stageProgressMethods?: ProjectTemplate["stageProgressMethods"]; id: string | null; folderId?: string | null; isActive: boolean; isDefault: boolean; name: string; projectType: ProjectTypeKey; tasks: ProjectTemplateTask[] };
 type Mode = "preview" | "edit" | "create";
 type TemplateCategory = "all" | ProjectTypeKey;
 type PendingTask = { stage: ProjectTemplateStage; title: string };
@@ -30,7 +32,7 @@ const templateTaskSensors = [templateTaskPointerSensor];
 const templateTaskTitleClassName = "ui-form-control min-h-9 max-h-none min-w-0 flex-1 resize-none overflow-hidden rounded-[var(--ui-radius-control)] border border-transparent bg-transparent px-2 py-1.5 text-sm leading-5 text-[var(--ui-text)] [field-sizing:content] focus-visible:bg-[var(--ui-surface)]";
 
 function draftFrom(template: ProjectTemplate | null): Draft {
-  return template ? { id: template.id, name: template.name, projectType: template.projectType, isActive: template.isActive, isDefault: template.isDefault, stageNames: { ...template.stageNames }, stageProgressMethods: template.stageProgressMethods, tasks: template.tasks.map((task) => ({ ...task })) } : { id: null, name: "", projectType: "private", isActive: true, isDefault: false, tasks: [] };
+  return template ? { id: template.id, name: template.name, folderId: template.folderId, projectType: template.projectType, isActive: template.isActive, isDefault: template.isDefault, stageNames: { ...template.stageNames }, stageProgressMethods: template.stageProgressMethods, tasks: template.tasks.map((task) => ({ ...task })) } : { id: null, name: "", projectType: "private", isActive: true, isDefault: false, tasks: [] };
 }
 
 function newTask(stage: ProjectTemplateStage, position: number): ProjectTemplateTask {
@@ -38,12 +40,18 @@ function newTask(stage: ProjectTemplateStage, position: number): ProjectTemplate
   return { id, stage, title: "", priority: "normal", position, checklistTemplateId: null, expectedWorkdays: null, dependencyMode: position > 0 ? "after_previous" : "independent", dependsOnIds: [] };
 }
 
-export function ProjectTemplateManager({ initialTemplates, studioId, checklistTemplates }: { initialTemplates: ProjectTemplate[]; studioId: string; checklistTemplates: StudioChecklistTemplate[] }) {
+function templatesOfType(templates: ProjectTemplate[], category: TemplateCategory) {
+  return category === "all" ? templates : templates.filter(template => template.projectType === category);
+}
+
+export function ProjectTemplateManager({ initialTemplates, studioId, checklistTemplates, initialFolders }: { initialTemplates: ProjectTemplate[]; studioId: string; checklistTemplates: StudioChecklistTemplate[]; initialFolders: TemplateFolder[] }) {
   const projectTypes = useTranslations("ProjectTypes");
   const projectTemplates = useTranslations("ProjectTemplates");
   const [templates, setTemplates] = useState(initialTemplates);
   const [selectedId, setSelectedId] = useState<string | null>(initialTemplates[0]?.id ?? null);
   const [category, setCategory] = useState<TemplateCategory>("all");
+  const [folders, setFolders] = useState(initialFolders);
+  const [folder, setFolder] = useState(ALL_TEMPLATE_FOLDERS);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [mode, setMode] = useState<Mode>("preview");
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
@@ -56,7 +64,7 @@ export function ProjectTemplateManager({ initialTemplates, studioId, checklistTe
   const [pendingTask, setPendingTask] = useState<PendingTask | null>(null);
   const activeTemplates = useMemo(() => getActiveProjectTemplates(templates), [templates]);
   const categoryCounts = useMemo(() => new Map(PROJECT_TYPE_KEYS.map((projectType) => [projectType, activeTemplates.filter((template) => template.projectType === projectType).length])), [activeTemplates]);
-  const visibleTemplates = useMemo(() => category === "all" ? activeTemplates : activeTemplates.filter((template) => template.projectType === category), [activeTemplates, category]);
+  const visibleTemplates = filterTemplatesByFolder(templatesOfType(activeTemplates, category), folder);
   const selected = useMemo(() => activeTemplates.find((template) => template.id === selectedId) ?? null, [activeTemplates, selectedId]);
 
   useLayoutEffect(() => {
@@ -78,10 +86,30 @@ export function ProjectTemplateManager({ initialTemplates, studioId, checklistTe
     setSelectedId(templateId); setDraft(null); setPendingTask(null); setError(""); setMode("preview");
     openMobilePreview(trigger);
   }
-  function selectCategory(nextCategory: TemplateCategory) { const nextTemplates = nextCategory === "all" ? activeTemplates : activeTemplates.filter((template) => template.projectType === nextCategory); setCategory(nextCategory); setSelectedId(nextTemplates[0]?.id ?? null); setDraft(null); setError(""); setMode("preview"); }
+  function selectCategory(nextCategory: TemplateCategory) {
+    setCategory(nextCategory);
+    setSelectedId(filterTemplatesByFolder(templatesOfType(activeTemplates, nextCategory), folder)[0]?.id ?? null);
+    setDraft(null); setError(""); setMode("preview");
+  }
+  function selectFolder(nextFolder: string) {
+    setFolder(nextFolder);
+    setSelectedId(filterTemplatesByFolder(templatesOfType(activeTemplates, category), nextFolder)[0]?.id ?? null);
+    setError("");
+    return true;
+  }
+  function applyFolderMove(ids: string[], folderId: string | null, nextFolder = folder) {
+    const next = moveTemplatesInCatalog(templates, ids, folderId);
+    const visible = filterTemplatesByFolder(templatesOfType(getActiveProjectTemplates(next), category), nextFolder);
+    setTemplates(next);
+    setFolder(nextFolder);
+    if (!visible.some(template => template.id === selectedId)) setSelectedId(visible[0]?.id ?? null);
+  }
+  function removeFolder(folderId: string) {
+    applyFolderMove(templates.filter(template => template.folderId === folderId).map(template => template.id), null, ALL_TEMPLATE_FOLDERS);
+  }
   function beginEdit() { if (selected) { setDraft(draftFrom(selected)); setPendingTask(null); setError(""); setMode("edit"); } }
   function beginCreate(trigger: HTMLButtonElement) {
-    setSelectedId(null); setDraft(draftFrom(null)); setPendingTask(null); setError(""); setMode("create");
+    setSelectedId(null); setDraft({ ...draftFrom(null), folderId: getNewTemplateFolderId(folder) }); setPendingTask(null); setError(""); setMode("create");
     openMobilePreview(trigger);
   }
   function beginDuplicate() {
@@ -162,9 +190,9 @@ export function ProjectTemplateManager({ initialTemplates, studioId, checklistTe
       setError(`${taskTitle}: ${explanation}`); setSaving(false); return;
     }
     const stageNames = Object.fromEntries(Object.entries(draft.stageNames ?? {}).map(([stage, name]) => [stage, name.trim()]).filter(([, name]) => name));
-    const { data, error: saveError } = await createClient().rpc("save_project_template", { p_studio_id: studioId, p_name: draft.name.trim(), p_project_type: draft.projectType, p_is_active: draft.isActive, p_is_default: draft.isDefault, p_stage_progress_methods: draft.stageProgressMethods ?? {}, p_stage_names: stageNames, p_tasks: orderedTasks.map((task) => ({ stage: task.stage, title: task.title, priority: "normal", checklist_template_id: task.checklistTemplateId, expected_workdays: task.expectedWorkdays, dependency_mode: task.dependencyMode, depends_on_positions: getTemplateTaskDirectDependencies(orderedTasks, task.id).map((dependencyId) => orderedTasks.findIndex((candidate) => candidate.id === dependencyId)) })), ...(draft.id === null ? {} : { p_template_id: draft.id }) });
+    const { data, error: saveError } = await createClient().rpc("save_project_template", { p_studio_id: studioId, p_name: draft.name.trim(), p_project_type: draft.projectType, p_is_active: draft.isActive, p_is_default: draft.isDefault, p_stage_progress_methods: draft.stageProgressMethods ?? {}, p_stage_names: stageNames, p_tasks: orderedTasks.map((task) => ({ stage: task.stage, title: task.title, priority: "normal", checklist_template_id: task.checklistTemplateId, expected_workdays: task.expectedWorkdays, dependency_mode: task.dependencyMode, depends_on_positions: getTemplateTaskDirectDependencies(orderedTasks, task.id).map((dependencyId) => orderedTasks.findIndex((candidate) => candidate.id === dependencyId)) })), ...(draft.id === null ? { p_folder_id: draft.folderId ?? undefined } : { p_template_id: draft.id }) });
     if (saveError || !data) { setError(saveError?.message ?? "Не вдалося зберегти шаблон."); setSaving(false); return; }
-    const next: ProjectTemplate = { id: data, name: draft.name.trim(), projectType: draft.projectType, isActive: draft.isActive, isDefault: draft.isDefault, stageNames, stageProgressMethods: draft.stageProgressMethods, tasks: orderedTasks.map((task, position) => ({ ...task, priority: "normal", position })) };
+    const next: ProjectTemplate = { id: data, name: draft.name.trim(), folderId: draft.folderId, projectType: draft.projectType, isActive: draft.isActive, isDefault: draft.isDefault, stageNames, stageProgressMethods: draft.stageProgressMethods, tasks: orderedTasks.map((task, position) => ({ ...task, priority: "normal", position })) };
     setTemplates((current) => mergeSavedProjectTemplate(current, next));
     setSelectedId(data); setDraft(null); setPendingTask(null); setMode("preview"); setSaving(false);
   }
@@ -174,7 +202,7 @@ export function ProjectTemplateManager({ initialTemplates, studioId, checklistTe
     const { error: deleteError } = await createClient().rpc("delete_project_template", { p_template_id: template.id });
     if (deleteError) { setError(deleteError.message); return; }
     const next = templates.filter((item) => item.id !== template.id);
-    setTemplates(next); setSelectedId(next[0]?.id ?? null); setDraft(null); setMode("preview");
+    setTemplates(next); setSelectedId(visibleTemplates.find(item => item.id !== template.id)?.id ?? null); setDraft(null); setMode("preview");
   }
 
   return <div className={cn("grid min-w-0 grid-cols-1 gap-5 transition-[grid-template-columns,gap] duration-200 ease-out motion-reduce:transition-none xl:grid-cols-[19rem_minmax(0,1fr)]", sidebarHidden && "gap-0 xl:grid-cols-[0rem_minmax(0,1fr)]")}>
@@ -185,7 +213,14 @@ export function ProjectTemplateManager({ initialTemplates, studioId, checklistTe
             <div className="flex items-center justify-between gap-2 px-1 pb-2"><h2 className="text-sm font-semibold text-[var(--ui-text)]">Шаблони</h2><Tooltip content="Створити шаблон"><Button type="button" size="sm" className="size-11 p-0 sm:size-9" onClick={event => beginCreate(event.currentTarget)} aria-label="Створити шаблон"><Plus className="size-4" aria-hidden="true" /></Button></Tooltip></div>
             <div><div className="border-b border-[var(--ui-border)] px-1 pb-2"><label htmlFor="project-template-type-filter" className="mb-1 block text-xs font-medium text-[var(--ui-text-muted)]">Тип проєкту</label><Select id="project-template-type-filter" value={category} onValueChange={(value) => { if (value === "all" || isProjectTypeKey(value)) selectCategory(value); }}><SelectItem value="all">Усі ({activeTemplates.length})</SelectItem>{PROJECT_TYPE_KEYS.map((projectType) => <SelectItem key={projectType} value={projectType}>{projectTypes(projectType)} ({categoryCounts.get(projectType) ?? 0})</SelectItem>)}</Select></div>
               {error ? <p role="alert" className="mb-2 mt-3 rounded-[var(--ui-radius-control)] bg-[var(--ui-danger-surface)] px-2 py-2 text-xs text-[var(--ui-danger-text)]">{error}</p> : null}
-              {visibleTemplates.length ? <ul className="mt-1 space-y-1">{visibleTemplates.map((template) => <li key={template.id}><button type="button" onClick={event => select(template.id, event.currentTarget)} aria-current={selectedId === template.id ? "true" : undefined} className={`w-full rounded-[var(--ui-radius-control)] px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${selectedId === template.id && mode !== "create" ? "bg-[var(--ui-surface-muted)] text-[var(--ui-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-subtle)]"}`}><span className="flex min-w-0 items-start justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold text-[var(--ui-text)] sm:truncate">{template.name}</span>{template.isDefault ? <span className="shrink-0 rounded-full bg-[var(--ui-success-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-success-text)]">За замовчуванням</span> : null}</span><span className="mt-1 block text-sm text-[var(--ui-text-secondary)]">{projectTypes(template.projectType)}</span><span className="mt-1 block ui-numeric text-xs text-[var(--ui-text-muted)]">{template.tasks.length} задач</span></button></li>)}</ul> : <p className="px-2 py-5 text-sm text-[var(--ui-text-muted)]">У цій категорії ще немає активних шаблонів.</p>}
+              <TemplateCatalog key={category} kind="project" studioId={studioId} folders={folders} onFoldersChange={setFolders} folder={folder} onFolderChange={selectFolder}
+                templates={visibleTemplates} selectedId={selectedId} onOpen={select} onMove={applyFolderMove} onDeleteFolder={removeFolder}
+                emptyLabel={checklistCopy(folder === ALL_TEMPLATE_FOLDERS ? "noTemplates" : "folders.empty")} saving={saving} editing={sidebarHidden}
+                renderTemplate={template => <>
+                  <span className="flex min-w-0 items-start justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold text-[var(--ui-text)] sm:truncate">{template.name}</span>{template.isDefault ? <span className="shrink-0 rounded-full bg-[var(--ui-success-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-success-text)]">За замовчуванням</span> : null}</span>
+                  <span className="mt-1 block text-sm text-[var(--ui-text-secondary)]">{projectTypes(template.projectType)}</span>
+                  <span className="mt-1 block ui-numeric text-xs text-[var(--ui-text-muted)]">{template.tasks.length} задач</span>
+                </>} />
             </div>
           </aside>
         </div>

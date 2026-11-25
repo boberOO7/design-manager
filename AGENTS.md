@@ -106,8 +106,10 @@ unless the task genuinely requires them.
 Do not write tests for reversible, low-impact changes when those tests would
 merely mirror the implementation.
 
-Once relevant checks pass, do not broaden or repeat validation unless a new
-change, failure, or unresolved concern justifies it.
+Carry forward each check's command, result, and relevant working-tree and
+environment state, including dependencies, configuration, or services that
+affect it. Use changes to those inputs to identify which checks need to be
+rerun. Broaden validation only for a concrete risk or unresolved question.
 
 Browser automation is opt-in validation.
 
@@ -321,8 +323,12 @@ Good uses include:
 Do not use `code_mapper` for small, obvious, local changes where the relevant
 file and implementation are already clear.
 
-`code_mapper` is for investigation only. Use its findings in the main thread
-and make implementation decisions there.
+Give each agent a distinct question or phase. Parallelize delegation when the
+work is independent. Use the `code_mapper` map in the main thread. Verify
+critical claims and inspect the code you will change before making implementation
+decisions. Read further where ownership or an invariant is unclear. In
+independent reviews, inspect the actual diff and verify critical invariants
+directly.
 
 Keep delegation proportional to the task. Do not spawn subagents when the main
 agent can resolve the task quickly.

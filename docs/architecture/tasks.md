@@ -113,6 +113,10 @@ Project aggregation and attribution are described in
   may reassign the pending sequence with an expected round/current reviewer;
   approved steps and their positions remain fixed. Reassignment records history
   and checkpoints the outgoing reviewer's timer without changing task status.
+  The current reviewer can hand off their step to an eligible colleague. An
+  eligible project member or studio administrator can also take it over. The
+  round keeps its approved and later steps, and the configured sequence applies
+  again on resubmission. A reviewer with a step in that round keeps their own slot.
   Main Edit/Save performs this reassignment atomically with metadata, before taking
   task locks. Single-task Board assignment uses the same guarded reassignment RPC.
   Review cannot be disabled and the stage cannot change during an active round.
@@ -142,10 +146,11 @@ Project aggregation and attribution are described in
   allocation (UUID order resolves remainders). Precision carried between membership
   shapes is separate from the group's own minutes and is never posted twice.
 - Round submission and sequential reviewer handoff atomically create a private
-  `task_review_requested` notification for the current reviewer through the existing
-  notification helper (active recipients only; no self-notifications). The bell
-  links directly to the task. My Tasks also shows the pending queue count and a
-  queue link independently of notification read state.
+  `task_review_requested` notification for the current reviewer (active recipients
+  only; no self-notifications). A board bulk submission sends one request per
+  reviewer, project and stage with the number of tasks assigned to that reviewer.
+  Requests for multiple tasks link to the project/stage group in My Tasks; single
+  requests link to the task. My Tasks shows pending work independently of read state.
 - Each reviewer approval and return for rework notifies the task's executor and
   collaborators who still have project access. Client-review returns and task
   completion also notify them; actors and inactive recipients are excluded.

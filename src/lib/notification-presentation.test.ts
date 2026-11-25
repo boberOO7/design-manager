@@ -167,6 +167,12 @@ describe("notification panel localization", () => {
     expect(presentation("uk", { ...notification, metadata: {} }).body).toBe(notification.body);
   });
 
+  it("localizes the number of tasks in a grouped review request", () => {
+    const notification = item({ notification_type: "task_review_requested", metadata: { projectName: "River House", taskCount: 30 } });
+    expect(presentation("en", notification)).toEqual({ title: "Tasks ready for your review", body: "30 tasks in River House are waiting for your review." });
+    expect(presentation("uk", notification)).toEqual({ title: "Задачі на перевірку", body: "У проєкті «River House» на перевірку надійшло 30 завдань." });
+  });
+
   it.each([
     { type: "task_review_approved", metadata: { subject: "Concept design", projectName: "River House", isFinal: false, comment: "Do not show an approval comment" }, en: { title: "Review step approved", body: "A reviewer approved a step for “Concept design” in River House." }, uk: { title: "Проміжне схвалення завдання", body: "Перевіряючий схвалив один з етапів для завдання «Concept design» у проєкті River House." } },
     { type: "task_review_approved", metadata: { subject: "Concept design", projectName: "River House", isFinal: true }, en: { title: "Task review approved", body: "Review of “Concept design” in River House was approved." }, uk: { title: "Завдання схвалено після перевірки", body: "Перевірку завдання «Concept design» у проєкті River House схвалено." } },

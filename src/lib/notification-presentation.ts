@@ -69,6 +69,8 @@ export type NotificationMessageKey =
   | "taskCorrectionReviewStepApprovedBody"
   | "taskReviewRequestedTitle"
   | "taskReviewRequestedBody"
+  | "taskReviewBatchRequestedTitle"
+  | "taskReviewBatchRequestedBody"
   | "taskCorrectionReviewRequestedTitle"
   | "taskCorrectionReviewRequestedBody"
   | "taskReworkRequestedTitle"
@@ -261,6 +263,10 @@ export function getNotificationPresentation(item: NotificationItem, locale: stri
     }
     case "task_review_requested": {
       const project = metadataString(metadata, "projectName");
+      const count = metadata.taskCount;
+      if (project && typeof count === "number" && count > 1) {
+        return { title: t("taskReviewBatchRequestedTitle"), body: t("taskReviewBatchRequestedBody", { project, count }) };
+      }
       const round = metadata.roundNumber;
       const correction = metadataString(metadata, "correctionId") !== null;
       return {

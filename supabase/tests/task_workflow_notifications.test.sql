@@ -162,6 +162,114 @@ select is(pg_temp.notices('task_review_approved',14),5::bigint,'approval without
 update public.tasks set status='todo' where id=pg_temp.id(32);
 select is(pg_temp.notices('task_rework_requested',14),4::bigint,'returning client review to the backlog also reaches executor');
 reset role;
+
+-- Moving a board selection writes individual rounds and one request per reviewer.
+update public.project_members set is_active=true where project_id=pg_temp.id(20) and user_id=pg_temp.id(12);
+create function pg_temp.batch(first_id integer, last_id integer) returns uuid[] language sql as $$
+  select array_agg(pg_temp.id(n) order by n) from generate_series(first_id,last_id) n;
+$$;
+insert into public.tasks(id,project_id,title,stage,status,assignee_id,created_by)
+  select pg_temp.id(n),pg_temp.id(20),'Drawing '||n,'stage_3','in_progress',pg_temp.id(14),pg_temp.id(10)
+  from generate_series(200,232) n;
+set local role authenticated;
+select pg_temp.actor(10);
+select public.bulk_configure_task_review(pg_temp.id(20),'stage_3',pg_temp.batch(200,229),array[pg_temp.id(10),pg_temp.id(12)]);
+select public.bulk_configure_task_review(pg_temp.id(20),'stage_3',pg_temp.batch(230,231),array[pg_temp.id(12)]);
+select public.update_task_review(pg_temp.id(232),'configure',p_reviewer_ids=>array[pg_temp.id(10)]);
+select pg_temp.actor(14);
+select throws_ok($$do $test$ begin
+  perform public.bulk_move_project_tasks(pg_temp.id(20),'stage_3',array['in_progress'],'internal_review',pg_temp.batch(200,231));
+  raise exception 'Rollback this submission';
+end $test$;$$,'P0001','Rollback this submission','the whole batch can be rolled back');
+select is((select count(*) from public.task_review_rounds where task_id=any(pg_temp.batch(200,231))),0::bigint,'rolled-back move leaves no review rounds');
+select is((select count(*) from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),0::bigint,'rolled-back move leaves no group request');
+select is((select count(*) from public.bulk_move_project_tasks(pg_temp.id(20),'stage_3',array['in_progress'],'internal_review',pg_temp.batch(200,231))),32::bigint,'all selected drawings move');
+select throws_ok($$select public.bulk_move_project_tasks(pg_temp.id(20),'stage_3',array['in_progress'],'internal_review',pg_temp.batch(200,231))$$,
+  'P0001',null,'a stale retry cannot submit the same tasks again');
+select pg_temp.actor(10);
+select is((select count(*) from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),1::bigint,'30 drawings create one request for their reviewer');
+select is((select metadata->>'taskCount' from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),'30','the request counts only this reviewer’s tasks');
+select is((select href from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),
+  '/my-tasks?view=review&reviewGroup='||pg_temp.id(20)||':stage_3','the request opens the review group');
+select is((select count(*) from public.task_review_rounds where task_id=any(pg_temp.batch(200,231)) and completed_at is null),32::bigint,'each task still has its own open review round');
+select is((select count(*) from public.task_review_round_reviewers step join public.task_review_rounds round on round.id=step.round_id
+  where round.task_id=any(pg_temp.batch(200,231))),62::bigint,'each round retains its full reviewer sequence');
+select pg_temp.actor(12);
+select is((select count(*) from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),1::bigint,'the second reviewer receives a separate request');
+select is((select metadata->>'taskCount' from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),'2','later reviewer steps do not count as pending requests');
+select pg_temp.actor(13);
+select is((select count(*) from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(20)),0::bigint,'an outsider cannot see the grouped requests');
+select pg_temp.actor(14);
+select public.update_task_review(pg_temp.id(232),'submit');
+select pg_temp.actor(10);
+select is((select href from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(232)),
+  '/projects/'||pg_temp.id(20)||'?task='||pg_temp.id(232),'a separate single submission still opens the task');
+reset role;
+select is((select count(*) from public.notifications where notification_type='task_review_requested' and entity_id=any(pg_temp.batch(200,231))),
+  0::bigint,'the group requests replace all individual task requests from that move');
+select is((select count(*) from public.web_push_deliveries d join public.notifications n on n.id=d.notification_id
+  where n.notification_type='task_review_requested' and n.entity_id=pg_temp.id(20)),2::bigint,'each subscribed reviewer gets one system push');
+
+-- A colleague can take over one pending step, and the current reviewer can hand it off.
+update public.profiles set is_active=true where id=pg_temp.id(11);
+insert into public.tasks(id,project_id,title,stage,status,assignee_id,created_by)
+  values (pg_temp.id(240),pg_temp.id(20),'Review handoff','stage_3','in_progress',pg_temp.id(14),pg_temp.id(10));
+create function pg_temp.handoff_round() returns uuid language sql as $$
+  select id from public.task_review_rounds where task_id=pg_temp.id(240) and completed_at is null;
+$$;
+create function pg_temp.transfer_review(previous integer, incoming integer) returns void language sql as $$
+  select public.update_task_review(pg_temp.id(240),'transfer',p_round_id=>pg_temp.handoff_round(),
+    p_expected_reviewer_id=>pg_temp.id(previous),p_reviewer_id=>pg_temp.id(incoming));
+$$;
+set local role authenticated;
+select pg_temp.actor(10);
+select public.update_task_review(pg_temp.id(240),'configure',p_reviewer_ids=>array[pg_temp.id(10),pg_temp.id(12),pg_temp.id(14)]);
+select pg_temp.actor(14);
+select public.update_task_review(pg_temp.id(240),'submit');
+select pg_temp.actor(10);
+select public.update_task_review(pg_temp.id(240),'approved',p_round_id=>pg_temp.handoff_round(),p_expected_reviewer_id=>pg_temp.id(10));
+select pg_temp.actor(13);
+select throws_ok($$select pg_temp.transfer_review(12,13)$$,'P0001',null,'a studio colleague without project access cannot claim a review');
+select pg_temp.actor(14);
+select throws_ok($$select pg_temp.transfer_review(12,11)$$,'P0001',null,'a third party cannot assign a colleague’s step to someone else');
+select throws_ok($$select pg_temp.transfer_review(12,14)$$,'P0001',null,'claiming a step cannot remove the claimant’s existing step');
+select pg_temp.actor(12);
+select throws_ok($$select pg_temp.transfer_review(12,13)$$,'P0001',null,'the reviewer cannot transfer a step outside the project');
+select public.control_review_timer('start',pg_temp.id(241),array[pg_temp.handoff_round()]);
+reset role;
+update public.review_timer_sessions set accounted_at=clock_timestamp()-interval '2 minutes' where id=pg_temp.id(241);
+set local role authenticated;
+select pg_temp.actor(11);
+select lives_ok($$select pg_temp.transfer_review(12,11)$$,'an active project member can claim the current step');
+select is((select reviewer_id from public.task_review_rounds where id=pg_temp.handoff_round()),pg_temp.id(11),'the same round now appears in the incoming reviewer queue');
+select is((select count(*) from public.task_review_round_reviewers where round_id=pg_temp.handoff_round() and reviewer_id=pg_temp.id(10) and approved_at is not null),
+  1::bigint,'the previous approval survives the transfer');
+select is((select array_agg(reviewer_id order by position) from public.task_review_round_reviewers where round_id=pg_temp.handoff_round()),
+  array[pg_temp.id(10),pg_temp.id(11),pg_temp.id(14)],'only the current step is replaced');
+select is((select array_agg(reviewer_id order by position) from public.task_reviewers where task_id=pg_temp.id(240)),
+  array[pg_temp.id(10),pg_temp.id(12),pg_temp.id(14)],'the default sequence is retained for later rounds');
+select pg_temp.actor(12);
+select is((select state from public.review_timer_sessions where id=pg_temp.id(241)),'completed','the outgoing timer is stopped');
+select is((select sum(minutes) from public.work_log_entries where review_round_id=pg_temp.handoff_round()),2::bigint,'recorded time stays with the outgoing reviewer');
+select throws_ok($$select pg_temp.transfer_review(12,12)$$,'P0001','This review step is no longer active','a stale transfer cannot overwrite a newer reviewer');
+select pg_temp.actor(10);
+select public.update_task_review(pg_temp.id(240),'configure',p_round_id=>pg_temp.handoff_round(),p_expected_reviewer_id=>pg_temp.id(11),
+  p_reviewer_ids=>array[pg_temp.id(10),pg_temp.id(12),pg_temp.id(14)]);
+select is((select reviewer_id from public.task_review_rounds where id=pg_temp.handoff_round()),pg_temp.id(11),'saving the task with the unchanged defaults keeps the active transfer');
+select pg_temp.actor(11);
+select lives_ok($$select pg_temp.transfer_review(11,12)$$,'the current employee reviewer can hand off to a colleague');
+select pg_temp.actor(12);
+select is((select count(*) from public.notifications where notification_type='task_review_requested' and entity_id=pg_temp.id(240) and actor_id=pg_temp.id(11)),
+  1::bigint,'the incoming reviewer receives a request from the colleague who handed it off');
+select public.update_task_review(pg_temp.id(240),'approved',p_round_id=>pg_temp.handoff_round(),p_expected_reviewer_id=>pg_temp.id(12));
+select is((select reviewer_id from public.task_review_rounds where id=pg_temp.handoff_round()),pg_temp.id(14),'approval after handoff continues to the next configured step');
+select public.update_task_correction(pg_temp.id(30),'submit',p_correction_id=>(select id from public.task_corrections where task_id=pg_temp.id(30) and status='in_progress'));
+select pg_temp.actor(11);
+select lives_ok($$select public.update_task_review(pg_temp.id(30),'transfer',p_round_id=>pg_temp.round_id(),
+  p_expected_reviewer_id=>pg_temp.id(10),p_reviewer_id=>pg_temp.id(11))$$,'a project member can also claim an active correction review');
+select is((select status from public.tasks where id=pg_temp.id(30)),'completed','claiming a correction keeps the original task completed');
+reset role;
+
 select is((select count(*) from public.notifications n join public.web_push_subscriptions s on s.user_id=n.recipient_id
   left join public.web_push_deliveries d on d.notification_id=n.id and d.subscription_id=s.id
   where n.studio_id=pg_temp.id(1) and n.notification_type in ('task_review_requested','task_review_approved','task_rework_requested','task_completed') and d.id is null),

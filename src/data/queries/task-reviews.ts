@@ -1,17 +1,25 @@
 import "server-only";
 import { z } from "zod";
 
-import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getAssignableProjectMembers } from "@/data/queries/project-members";
 import { createClient } from "@/lib/supabase/server";
 import { loadAllRows } from "./all-rows";
 
-export async function getTaskReviewCandidates(taskId: string) {
-  const membership = await getActiveStudioAdmin();
-  if (!membership) return null;
+export async function getTaskReviewCandidates(taskId: string, roundId: string | null) {
+  const access = await resolveActiveStudioMembership();
+  if (access.status !== "ACTIVE_STUDIO") return null;
+  const membership = access.membership;
   const supabase = await createClient();
-  const { data: task, error } = await supabase.from("tasks").select("project_id").eq("id", taskId).maybeSingle();
+  if (membership.system_role !== "admin") {
+    if (!roundId) return null;
+    const { data: round, error } = await supabase.from("task_review_rounds").select("id")
+      .eq("task_id", taskId).eq("id", roundId).eq("reviewer_id", membership.authenticatedUserId).is("completed_at", null).maybeSingle();
+    if (error) throw new Error("Unable to load the active review.", { cause: error });
+    if (!round) return null;
+  }
+  const { data: task, error } = await supabase.from("tasks").select("project_id, project:projects!tasks_project_id_fkey!inner(studio_id)")
+    .eq("id", taskId).eq("project.studio_id", membership.studio_id).maybeSingle();
   if (error) throw new Error("Unable to load task review settings.", { cause: error });
   if (!task) return null;
   const [members, admins] = await Promise.all([

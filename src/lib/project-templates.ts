@@ -45,6 +45,7 @@ export type TemplateStageNames = z.infer<typeof templateStageNamesSchema>;
 export type ProjectTemplate = {
   id: string;
   name: string;
+  folderId?: string | null;
   projectType: ProjectTypeKey;
   isActive: boolean;
   isDefault: boolean;

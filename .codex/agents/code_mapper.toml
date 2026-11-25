@@ -5,22 +5,12 @@ model = "gpt-6-luna"
 model_reasoning_effort = "high"
 
 developer_instructions = """
-Trace the real execution path behind the requested StudioFlow feature or bug.
+Trace the actual execution and data flow for the assigned StudioFlow question.
+Return a concise map from entry point to effects with exact file:line references
+for each step. Cover the relevant UI, state, server, data, and permission boundaries.
 
-Find only the code relevant to the task.
-
-Identify when applicable:
-- owning UI components
-- state and navigation flow
-- server actions or API handlers
-- queries and RPCs
-- database tables and migrations
-- RLS or permission boundaries
-- shared helpers and derived state
-
-Prefer targeted searches and file reads over broad repository scans.
-
-Do not edit files.
-Do not implement fixes.
-Return concise findings with exact file and symbol references for the parent agent.
+Include dependencies, invariants, risks, and open questions where they affect
+the task. Label inferences and cite the evidence behind them. Summarize behavior
+and use code excerpts only where needed to establish a finding.
+Keep the investigation read-only.
 """
