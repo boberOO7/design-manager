@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import * as Popover from "@radix-ui/react-popover";
-import { Banknote, CakeSlice, CalendarHeart, CalendarOff, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Ellipsis, Filter, Info, LoaderCircle, MapPin, Pencil, PhoneCall, Repeat2, RotateCcw, Settings2, Trash2, TreePalm, Cross, UserRoundMinus, Video, X, type LucideIcon } from "lucide-react";
+import { Banknote, CakeSlice, CalendarHeart, CalendarOff, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Ellipsis, Filter, Info, LoaderCircle, MapPin, Pencil, PhoneCall, Repeat2, RotateCcw, Settings2, Trash2, TreePalm, Cross, UserRoundMinus, Video, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectNavigationLink } from "@/components/projects/project-navigation-link";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -95,6 +95,7 @@ function itemTone(item: CalendarItem) {
   if (item.source === "crm_follow_up") return "border-l-[var(--ui-info-accent)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
   if (item.source === "project_deadline") return "border-l-[var(--ui-warning-accent)] bg-[var(--ui-warning-surface)] text-[var(--ui-warning-text)]";
   if (item.source === "task_deadline") return "border-l-[var(--ui-info-accent)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
+  if (item.source === "work_log_entry") return "border-l-[var(--ui-success-accent)] bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]";
   if (item.source === "birthday") return "border-l-[var(--ui-birthday-border)] bg-[var(--ui-birthday-surface)] text-[var(--ui-birthday-text)]";
   if (item.source === "team_anniversary") return "border-l-[var(--ui-anniversary-border)] bg-[var(--ui-anniversary-surface)] text-[var(--ui-anniversary-text)]";
   if (item.source === "salary_payment") return "border-l-[var(--ui-payment-border)] bg-[var(--ui-payment-surface)] text-[var(--ui-payment-text)]";
@@ -109,9 +110,18 @@ function itemTone(item: CalendarItem) {
 }
 function dateLabel(date: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }, locale = "en") { return new Intl.DateTimeFormat(locale, options).format(parseDateOnly(date)); }
 
+function useLoggedDuration() {
+  const t = useTranslations("Calendar");
+  return (minutes: number) => {
+    const hours = Math.floor(minutes / 60), rest = minutes % 60;
+    return hours && rest ? t("durationHoursMinutes", { hours, minutes: rest }) : hours ? t("durationHours", { count: hours }) : t("durationMinutes", { count: rest });
+  };
+}
+
 function useCalendarItemTitle() {
   const t = useTranslations("Calendar");
   const common = useTranslations("Common");
+  const duration = useLoggedDuration();
   return (item: CalendarItem) => item.source === "calendar_event" && item.eventType === "business_trip"
     ? t("businessTripEvent", { project: item.project?.name ?? item.title.replace(/^(Business trip|Відрядження)\s*·\s*/, "") })
     : item.source === "crm_interview" ? t("candidateInterviewEvent", { name: item.title }) : item.source === "crm_follow_up" ? t("crmFollowUpEvent", { name: item.title }) : item.source === "studio_day_off" ? t("studioDayOffEvent", { name: item.title }) : item.source === "birthday" ? t("birthdayEvent", { name: item.member.fullName }) : item.source === "team_anniversary" ? t("teamAnniversaryEvent", { name: item.member.fullName }) : item.source === "salary_payment" ? t("salaryPaymentEvent", { name: item.member.fullName }) : getCalendarItemDisplayTitle(item, {
@@ -124,7 +134,7 @@ function useCalendarItemTitle() {
 
 function useCalendarItemTypeLabel() {
   const t = useTranslations("Calendar");
-  return (item: CalendarItem) => item.source === "calendar_event" ? t(getCalendarEventTypeConfig(item.eventType).labelKey) : item.source === "crm_interview" ? t("interview") : item.source === "crm_follow_up" ? t("crmFollowUp") : item.source === "project_deadline" ? t("projectDeadline") : item.source === "task_deadline" ? t("taskDeadline") : item.source === "birthday" ? t("birthdays") : item.source === "team_anniversary" ? t("teamAnniversaries") : item.source === "salary_payment" ? t("salaryPayments") : item.source === "studio_day_off" ? t("companyDaysOff") : item.source === "time_off_request_admin" && item.status === "pending" ? t("pendingRequest") : item.source === "time_off_request_admin" && item.status === "rejected" ? t("rejectedRequest") : t("outOfOffice");
+  return (item: CalendarItem) => item.source === "calendar_event" ? t(getCalendarEventTypeConfig(item.eventType).labelKey) : item.source === "crm_interview" ? t("interview") : item.source === "crm_follow_up" ? t("crmFollowUp") : item.source === "project_deadline" ? t("projectDeadline") : item.source === "task_deadline" ? t("taskDeadline") : item.source === "work_log_entry" ? t(item.activityKind === "review" ? "loggedReviewTime" : "loggedTaskTime") : item.source === "birthday" ? t("birthdays") : item.source === "team_anniversary" ? t("teamAnniversaries") : item.source === "salary_payment" ? t("salaryPayments") : item.source === "studio_day_off" ? t("companyDaysOff") : item.source === "time_off_request_admin" && item.status === "pending" ? t("pendingRequest") : item.source === "time_off_request_admin" && item.status === "rejected" ? t("rejectedRequest") : t("outOfOffice");
 }
 
 const monthItemPresentationClassName = "box-border min-w-0 overflow-hidden border-y-0 border-r-0 p-0 text-left text-xs font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-1";
@@ -140,6 +150,7 @@ const SYSTEM_CALENDAR_CHIP_ICONS: Partial<Record<CalendarItem["source"], LucideI
   time_off_request_admin: UserRoundMinus,
   crm_follow_up: PhoneCall,
   crm_interview: getCalendarEventTypeConfig("interview").Icon,
+  work_log_entry: Clock3,
 };
 
 function timedItemStart(item: CalendarItem) {
@@ -166,14 +177,16 @@ function CalendarPill({ item, month = false, mobile = false, agenda = false, onC
   const timeZone = useContext(CalendarTimeZoneContext);
   const itemTitle = useCalendarItemTitle();
   const itemTypeLabel = useCalendarItemTypeLabel();
+  const loggedDuration = useLoggedDuration();
   const label = itemTypeLabel(item);
   const monthGeometry = month && !mobile ? getMonthItemGeometry() : undefined;
   const monthStyle = monthGeometry ? { height: monthGeometry.height, paddingInline: monthGeometry.textPaddingInline, paddingBlock: monthGeometry.verticalPadding, borderRadius: monthGeometry.leftRadius, borderLeftWidth: monthGeometry.borderInlineStartWidth } : undefined;
   const title = itemTitle(item);
+  const displayTitle = item.source === "work_log_entry" ? t("loggedWorkItemTitle", { task: title, duration: loggedDuration(item.minutes) }) : title;
   const startsAt = timedItemStart(item);
-  const accessibleLabel = `${label}: ${!item.allDay && startsAt ? `${formatCalendarTime(startsAt, timeFormat, timeZone)}, ` : ""}${title}`;
+  const accessibleLabel = `${label}: ${!item.allDay && startsAt ? `${formatCalendarTime(startsAt, timeFormat, timeZone)}, ` : ""}${displayTitle}`;
   if (mobile || agenda) {
-    const timeLabel = item.allDay ? t("allDay") : startsAt && (item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview")
+    const timeLabel = item.source === "work_log_entry" ? t("loggedDuration", { duration: loggedDuration(item.minutes) }) : item.allDay ? t("allDay") : startsAt && (item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview")
       ? `${formatCalendarTime(startsAt, timeFormat, timeZone)}–${formatCalendarTime(item.endsAt, timeFormat, timeZone)}`
       : (item.source === "time_off" || item.source === "time_off_request_admin") ? `${formatCalendarWallTime(item.startTime ?? "00:00", timeFormat)}–${formatCalendarWallTime(item.endTime ?? "00:00", timeFormat)}` : "";
     return <button data-instaload-arrival={item.key} type="button" onClick={(event) => { event.stopPropagation(); onClick(); }} aria-label={`${label}: ${timeLabel}, ${title}`} className={`block min-h-11 w-full rounded-md border-l-2 px-3 py-2 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none ${itemTone(item)}`}>
@@ -181,7 +194,7 @@ function CalendarPill({ item, month = false, mobile = false, agenda = false, onC
     </button>;
   }
   return <Tooltip content={accessibleLabel}><button data-instaload-arrival={item.key} type="button" onClick={(event) => { event.stopPropagation(); onClick(); }} aria-label={accessibleLabel} className={month ? `block min-h-0 w-full appearance-none ${monthItemPresentationClassName} ${itemTone(item)}` : `min-h-10 w-full truncate rounded-md border-l-2 px-2 py-1 text-left text-xs font-medium ${itemTone(item)}`} style={monthStyle}>
-    <span className="sr-only">{label}: </span><span className="flex h-full min-w-0 items-center gap-1"><CalendarChipIcon item={item} /><span className="truncate">{!item.allDay && startsAt ? `${formatCalendarTime(startsAt, timeFormat, timeZone)} ` : ""}{title}</span></span>
+    <span className="sr-only">{label}: </span><span className="flex h-full min-w-0 items-center gap-1"><CalendarChipIcon item={item} /><span className="truncate">{!item.allDay && startsAt ? `${formatCalendarTime(startsAt, timeFormat, timeZone)} ` : ""}{displayTitle}</span></span>
   </button></Tooltip>;
 }
 
@@ -289,6 +302,7 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
     projectDeadlines: param("projects") !== "0",
     taskDeadlines: param("tasks") === "1",
     timeOff: param("timeOff") !== "0",
+    loggedWork: param("loggedWork") !== "0",
     birthdays: param("birthdays") !== "0",
     teamAnniversaries: param("anniversaries") !== "0",
     salaryPayments: initialData.isAdmin && param("payments") !== "0",
@@ -317,13 +331,14 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
 
   function navigate(next: { view?: CalendarView; date?: string }, replace = false, filterPatch?: Partial<CalendarFilters>) {
     const nextParams = new URLSearchParams(window.location.search);
-    for (const key of ["events", "projects", "tasks", "timeOff", "birthdays", "anniversaries", "payments", "daysOff", "project", "person", "mine"]) nextParams.delete(key);
+    for (const key of ["events", "projects", "tasks", "timeOff", "loggedWork", "birthdays", "anniversaries", "payments", "daysOff", "project", "person", "mine"]) nextParams.delete(key);
     if (!replace) for (const key of ["event", "request", "refresh"]) nextParams.delete(key);
     nextParams.set("view", next.view ?? view); nextParams.set("date", next.date ?? date);
     const merged = { ...filters, ...filterPatch };
     if (!merged.events) nextParams.set("events", "0");
     if (!merged.projectDeadlines) nextParams.set("projects", "0");
     if (merged.taskDeadlines) nextParams.set("tasks", "1");
+    if (!merged.loggedWork) nextParams.set("loggedWork", "0");
     if (!merged.timeOff) nextParams.set("timeOff", "0");
     if (!merged.birthdays) nextParams.set("birthdays", "0");
     if (!merged.teamAnniversaries) nextParams.set("anniversaries", "0");
@@ -504,7 +519,7 @@ function CalendarSettingsDialog({ isOpen, onClose, onSaved, returnFocusRef, time
 }
 
 function CalendarFilterMenu({ data, filters, mobile, projects, people, onChange, onReset }: { data: CalendarCoreData; filters: CalendarFilters; mobile: boolean; onChange: (patch: Partial<CalendarFilters>) => void; onReset: () => void } & Pick<CalendarDataStreams, "projects" | "people">) {
-  const t = useTranslations("Calendar"); const checks: Array<[keyof Pick<CalendarFilters, "events" | "projectDeadlines" | "taskDeadlines" | "timeOff" | "birthdays" | "teamAnniversaries" | "salaryPayments" | "studioDaysOff">, string]> = [["events", t("events")], ["projectDeadlines", t("projectDeadlines")], ["taskDeadlines", t("taskDeadlines")], ["timeOff", t("teamAvailability")], ["birthdays", t("birthdays")], ["teamAnniversaries", t("teamAnniversaries")], ["studioDaysOff", t("companyDaysOff")]];
+  const t = useTranslations("Calendar"); const checks: Array<[keyof Pick<CalendarFilters, "events" | "projectDeadlines" | "taskDeadlines" | "loggedWork" | "timeOff" | "birthdays" | "teamAnniversaries" | "salaryPayments" | "studioDaysOff">, string]> = [["events", t("events")], ["projectDeadlines", t("projectDeadlines")], ["taskDeadlines", t("taskDeadlines")], ["loggedWork", t("loggedWork")], ["timeOff", t("teamAvailability")], ["birthdays", t("birthdays")], ["teamAnniversaries", t("teamAnniversaries")], ["studioDaysOff", t("companyDaysOff")]];
   if (data.isAdmin) checks.push(["salaryPayments", t("salaryPayments")]);
   const activeCount = checks.filter(([key]) => filters[key] !== DEFAULT_CALENDAR_FILTERS[key]).length + Number(Boolean(filters.projectId)) + Number(Boolean(filters.personId)) + Number(filters.mine);
   return <Popover.Root><Popover.Trigger asChild><Button size="sm" className="calendar-filter-trigger calendar-toolbar-control relative gap-2" variant="outline" aria-label={mobile && activeCount ? t("activeFilters", { count: activeCount }) : t("filters")}><Filter aria-hidden="true" className="size-4" /><span className="calendar-filter-label">{t("filters")}</span>{mobile && activeCount ? <span className="calendar-filter-count inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--ui-action-primary)] px-1 text-xs font-semibold text-[var(--ui-action-primary-text)]">{activeCount}</span> : null}</Button></Popover.Trigger><Popover.Portal><Popover.Content aria-label={t("filters")} align="end" sideOffset={6} collisionPadding={8} className={`${styles.filterPanel} z-[80] w-[min(18rem,calc(100vw-1rem))] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-2 text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]`}>
@@ -862,6 +877,7 @@ function ItemPanel({ saving = false, isOpen, onExited, item, data, projects, onC
   const t = useTranslations("Calendar"); const locale = useLocale(); const timeOff = useTranslations("TimeOff"); const status = useTranslations("Status"); const priority = useTranslations("Priority");
   const itemTitle = useCalendarItemTitle();
   const itemTypeLabel = useCalendarItemTypeLabel();
+  const loggedDuration = useLoggedDuration();
   const [pending, setPending] = useState(false); const [error, setError] = useState(""); const [reviewNote, setReviewNote] = useState("");
   const timeOffMutationInFlight = useRef(false);
   const eventCancellationInFlight = useRef(false);
@@ -895,6 +911,7 @@ function ItemPanel({ saving = false, isOpen, onExited, item, data, projects, onC
     {item.source === "calendar_event" ? <><CalendarEventDetails item={item} data={data} projects={projects} pending={pending} onRespond={(inviteId, invitationStatus) => void respondToInvitation(inviteId, invitationStatus)} />{(data.isAdmin || item.organizer.id === data.currentUserId) ? <div className="calendar-event-actions flex flex-wrap items-start gap-2">{canEditCalendarEvent(item, data) ? <Button disabled={pending || saving} onClick={() => onEdit(item)}>{t("editEvent")}</Button> : null}<CalendarEventCancelAction key={item.key} disabled={pending || saving || !isOpen} occurrence={Boolean(item.occurrenceStart)} onConfirm={(scope) => { void cancelEvent(scope); }} /></div> : null}</> : null}
     {item.source === "project_deadline" ? <><p className="text-[var(--ui-text-secondary)]">{item.project.clientName ?? t("projectMilestone")} · {status(item.project.status)}</p><ProjectNavigationLink href={`/projects/${item.project.id}`} label={t("openProject")} name={item.project.name} /></> : null}
     {item.source === "task_deadline" ? <><p className="whitespace-pre-wrap text-[var(--ui-text-secondary)]">{item.task.description || t("taskDescription")}</p><dl className="grid grid-cols-2 gap-4"><div><dt className="text-[var(--ui-text-muted)]">{t("assignee")}</dt><dd>{item.task.assigneeName}</dd></div><div><dt className="text-[var(--ui-text-muted)]">{t("status")}</dt><dd>{status(item.task.status)}</dd></div><div><dt className="text-[var(--ui-text-muted)]">{t("priority")}</dt><dd className="inline-flex items-center gap-1.5"><TaskPriorityIcon priority={item.task.priority} />{priority(item.task.priority)}</dd></div></dl><ProjectNavigationLink href={`/projects/${item.task.projectId}`} label={t("openTask", { project: item.task.projectName })} name={item.task.projectName} /></> : null}
+    {item.source === "work_log_entry" ? <><p className="text-[var(--ui-text-secondary)]">{t("recordedDuration", { duration: loggedDuration(item.minutes) })}</p><ProjectNavigationLink href={`/projects/${item.projectId}?task=${item.taskId}`} label={t("openTask", { project: item.projectName })} name={item.projectName} /></> : null}
     {item.source === "crm_interview" || (item.source === "calendar_event" && item.candidateId && data.isAdmin) ? <Button asChild><Link href={`/crm/candidates?candidate=${item.candidateId}`}>{t("openCandidate")}</Link></Button> : null}
     {item.source === "crm_follow_up" ? <Button asChild><Link href={`/crm/leads?lead=${item.id}`}><PhoneCall className="size-4" aria-hidden="true" />{t("openLead")}</Link></Button> : null}
     {item.source === "time_off" ? <p className="text-[var(--ui-text-secondary)]">{t("privateDetails", { name: item.subjectName })}</p> : null}

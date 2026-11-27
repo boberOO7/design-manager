@@ -4,6 +4,7 @@ export const DEFAULT_CALENDAR_FILTERS: CalendarFilters = {
   events: true,
   projectDeadlines: true,
   taskDeadlines: false,
+  loggedWork: true,
   timeOff: true,
   birthdays: true,
   teamAnniversaries: true,
@@ -224,6 +225,8 @@ export function isCalendarItemRelevantToUser(item: CalendarItem, userId: string)
       return item.personIds.includes(userId);
     case "task_deadline":
       return item.task.assigneeId === userId;
+    case "work_log_entry":
+      return item.userId === userId;
     case "crm_interview":
     case "crm_follow_up":
       return item.responsibleAdminId === userId;
@@ -250,6 +253,7 @@ export function filterCalendarItems(items: CalendarItem[], filters: CalendarFilt
     if ((item.source === "crm_follow_up" || item.source === "crm_interview") && !filters.events) return false;
     if (item.source === "project_deadline" && !filters.projectDeadlines) return false;
     if (item.source === "task_deadline" && !filters.taskDeadlines) return false;
+    if (item.source === "work_log_entry" && !filters.loggedWork) return false;
     if ((item.source === "time_off" || item.source === "time_off_request_admin") && !filters.timeOff) return false;
     if (item.source === "birthday" && !filters.birthdays) return false;
     if (item.source === "team_anniversary" && !filters.teamAnniversaries) return false;

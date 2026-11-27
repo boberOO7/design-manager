@@ -27,6 +27,9 @@ function deadline(overrides: Partial<Extract<CalendarItem, { source: "project_de
 function task(overrides: Partial<Extract<CalendarItem, { source: "task_deadline" }>> = {}): Extract<CalendarItem, { source: "task_deadline" }> {
   return { source: "task_deadline", key: "task_deadline:t1", id: "t1", title: "Task", startDate: "2026-07-28", endDate: "2026-07-28", allDay: true, projectId: "p1", personIds: ["u2"], task: { id: "t1", projectId: "p1", projectName: "Project", description: null, status: "todo", priority: "normal", assigneeId: "u2", assigneeName: "Taylor" }, ...overrides };
 }
+function loggedWork(overrides: Partial<Extract<CalendarItem, { source: "work_log_entry" }>> = {}): Extract<CalendarItem, { source: "work_log_entry" }> {
+  return { source: "work_log_entry", key: "work_log_entry:w1", id: "w1", title: "Task", startDate: "2026-07-28", endDate: "2026-07-28", allDay: true, projectId: "p1", personIds: ["u1"], activityKind: "task", minutes: 90, taskId: "t1", projectName: "Project", userId: "u1", ...overrides };
+}
 
 function absence(id: string, userId: string, startDate: string, endDate: string): Extract<CalendarItem, { source: "time_off" }> {
   const item = normalizeCoworkerTimeOff({ id, userId, employeeName: userId, startDate, endDate, startTime: null, endTime: null, allDay: true, status: "approved" });
@@ -424,6 +427,15 @@ describe("Hourly Week layout", () => {
 
 describe("Calendar filtering and identity", () => {
   it("keeps task deadlines off by default", () => { expect(DEFAULT_CALENDAR_FILTERS.taskDeadlines).toBe(false); expect(filterCalendarItems([task()], DEFAULT_CALENDAR_FILTERS, "u1")).toEqual([]); });
+  it("shows logged duration by date, and filters it by source, project, person, and owner", () => {
+    const entry = loggedWork();
+    expect(DEFAULT_CALENDAR_FILTERS.loggedWork).toBe(true);
+    expect(entry.allDay).toBe(true);
+    expect(filterCalendarItems([entry], DEFAULT_CALENDAR_FILTERS, "u1")).toEqual([entry]);
+    expect(filterCalendarItems([entry], { ...DEFAULT_CALENDAR_FILTERS, mine: true }, "u2")).toEqual([]);
+    expect(filterCalendarItems([entry], { ...DEFAULT_CALENDAR_FILTERS, loggedWork: false }, "u1")).toEqual([]);
+    expect(filterCalendarItems([entry], { ...DEFAULT_CALENDAR_FILTERS, projectId: "other" }, "u1")).toEqual([]);
+  });
   it("filters by category, project, person, and relevance", () => {
     const items = [deadline(), task()];
     expect(filterCalendarItems(items, { ...DEFAULT_CALENDAR_FILTERS, taskDeadlines: true, projectId: "p1", personId: "u2", mine: true }, "u2").map((item) => item.key)).toEqual(["task_deadline:t1"]);

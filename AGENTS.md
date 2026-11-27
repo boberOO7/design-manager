@@ -192,11 +192,14 @@ Use specialized skills when their guidance materially helps.
 
 | Skill | Use when |
 | --- | --- |
-| [Supabase](.agents/skills/supabase/SKILL.md) | Schema, migrations, RLS, RPCs, or Supabase/Postgres diagnostics |
-| [Impeccable](.agents/skills/impeccable/SKILL.md) | Intentional UI design or a targeted design, critique, audit, or polish pass. Use the relevant playbook and keep automatic detector hooks off. |
-| [GSAP](.agents/skills/gsap-core/SKILL.md) | Implementing or debugging GSAP motion |
+| `$supabase` (user skill) | Schema, migrations, RLS, RPCs, or Supabase/Postgres diagnostics |
+| `$impeccable` (user skill) | Intentional UI design or a targeted design, critique, audit, or polish pass. Use the relevant playbook and keep automatic detector hooks off. |
+| `$gsap-core` (user skill) | Implementing or debugging GSAP motion |
 | [Brand](.agents/skills/brand/SKILL.md) | Brand identity, voice, or brand-system work |
 | [Slides](.agents/skills/slides/SKILL.md) | Presentation work |
+
+When using `$autopilot-lite` in StudioFlow, apply the project-specific review
+triggers and capture adapter from [StudioFlow Autopilot](.codex/skills/studioflow-autopilot/SKILL.md).
 
 Use CSS/native transitions for simple motion.
 

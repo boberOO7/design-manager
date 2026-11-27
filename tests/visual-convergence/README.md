@@ -1,6 +1,8 @@
 # Visual Convergence V1
 
-Use for requested visual acceptance or a redesign that needs rendered evidence.
+This adapter implements the shared Visual Convergence workflow at
+`~/.codex/workflows/visual-convergence.md` for StudioFlow's Sidebar pilot. Use it
+for requested visual acceptance or a redesign that needs rendered evidence.
 The capture command reuses the local Playwright configuration and the Sidebar
 spec's fixture, sign-in, and route readiness. It needs a running StudioFlow app
 pointing at the same disposable local Supabase. Run sequentially with other E2E

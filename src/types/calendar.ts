@@ -89,6 +89,14 @@ export type CalendarItem =
       };
     })
   | (CalendarBase & {
+      source: "work_log_entry";
+      activityKind: "task" | "review";
+      minutes: number;
+      taskId: string;
+      projectName: string;
+      userId: string;
+    })
+  | (CalendarBase & {
       source: "crm_interview";
       startsAt: string;
       endsAt: string;
@@ -141,6 +149,7 @@ export type CalendarFilters = {
   events: boolean;
   projectDeadlines: boolean;
   taskDeadlines: boolean;
+  loggedWork: boolean;
   timeOff: boolean;
   birthdays: boolean;
   teamAnniversaries: boolean;

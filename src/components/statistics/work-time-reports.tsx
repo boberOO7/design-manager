@@ -62,6 +62,15 @@ export function WorkTimeReports({ report, monthlyChart }: { report: ReturnType<t
   const [layout, setLayout] = useState<"list" | "grid">("list");
   const { showFormer } = useStatisticsPeopleScope();
   const employees = report.employees.filter(person => showFormer || person.active);
+  const projectStageTime = new Map<string, Map<string, { label: string; minutes: number }>>();
+  for (const task of report.tasks) {
+    const projectStages = projectStageTime.get(task.project_id) ?? new Map<string, { label: string; minutes: number }>();
+    const stageKey = `${task.directionId ?? ""}:${task.stage}`;
+    const stage = projectStages.get(stageKey) ?? { label: task.directionName ? `${task.directionName} · ${task.stageName}` : task.stageName, minutes: 0 };
+    stage.minutes += task.totalMinutes;
+    projectStages.set(stageKey, stage);
+    projectStageTime.set(task.project_id, projectStages);
+  }
   const projectSeries = [workSeries[0], workSeries[1]];
   const maximum = Math.max(1, ...(view === "employees" ? employees : report.projects).map(row => row.totalMinutes));
   const metric = (label: string, value: string, amount: number, color = "var(--ui-text)") => <div key={label}><dt className="leading-5 text-[var(--ui-text-secondary)]">{label}</dt><dd data-work-metric className="mt-1 font-semibold tabular-nums" style={{ color: amount ? color : "var(--ui-text-muted)" }}>{value}</dd></div>;
@@ -92,6 +101,15 @@ export function WorkTimeReports({ report, monthlyChart }: { report: ReturnType<t
           href={project.id && project.name ? `/projects/${project.id}` : undefined} totalMinutes={project.totalMinutes} maximum={maximum}
           segments={projectSeries.map(item => ({ key: item.key, minutes: project[item.key], color: item.color }))}>
           {projectSeries.map(item => metric(t(item.label), hours(project[item.key]), project[item.key], item.color))}
+          {project.id && projectStageTime.has(project.id) ? <div className="col-span-full border-t border-[var(--ui-border-subtle)] pt-3">
+            <h4 className="text-xs font-medium text-[var(--ui-text-secondary)]">{t("projectStageWork")}</h4>
+            <ul className="mt-2 grid grid-cols-1 gap-x-5 gap-y-1.5 text-xs sm:grid-cols-2 xl:grid-cols-3">
+              {[...(projectStageTime.get(project.id) ?? [])].map(([stageId, stage]) => ({ id: stageId, ...stage })).sort((a, b) => a.label.localeCompare(b.label)).map(stage => <li key={stage.id} className="flex min-w-0 items-baseline justify-between gap-3">
+                <span className="truncate text-[var(--ui-text-muted)]" title={stage.label}>{stage.label}</span>
+                <span className="shrink-0 font-medium tabular-nums text-[var(--ui-text)]">{hours(stage.minutes)} <span className="font-normal text-[var(--ui-text-muted)]">{t("durationUnit")}</span></span>
+              </li>)}
+            </ul>
+          </div> : null}
         </WorkTimeRow>)}
       </ul>
       {view === "employees" && !employees.length ? <p className="px-5 pb-4 text-xs text-[var(--ui-text-muted)]">{t("noEmployeesInScope")}</p> : null}
