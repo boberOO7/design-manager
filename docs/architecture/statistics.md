@@ -30,6 +30,16 @@ filtering sums that employee's contribution. Task detail drawers load all retain
 visible time with employee/day breakdowns through `/api/tasks/[taskId]/time`;
 non-admins see their own time only. Both views sum task/review entries once by ID,
 without adding timer sessions, review decisions or unlinked/internal time.
+Optional task intervals on each Work Log entry locate a subset of its canonical
+minutes within its Kyiv work date. Intervals on the same entry cannot overlap.
+Older duration-only records remain valid, and intervals add no extra minutes to
+totals or labor attribution. The task report shows intervals with its existing
+project, stage, period, and employee filters. Lunch intervals are stored
+separately as day metadata and saved with the usual journal submission. They
+contribute no worked minutes to daily or weekly totals, labor, or reports.
+The Work Log timeline also shows studio-wide Kyiv workday markers, defaulting
+to 09:00–18:00. Administrators configure the markers independently of capacity.
+The markers do not restrict logging or change worked minutes.
 
 The header Work Log keeps the daily editor under one week navigator, with saved
 daily totals and submission statuses. The UI, Work Log API and authenticated save RPC accept only today

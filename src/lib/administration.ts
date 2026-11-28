@@ -1,3 +1,4 @@
+import type { WorkdayGuide } from "@/lib/workday-guide";
 import { addCalendarDays, parseDateOnly } from "@/lib/calendar";
 import type { TimeOffRequestType, TimeOffStatus } from "@/types/calendar";
 import { timeOffRequestTypeKey } from "@/lib/time-off-labels";
@@ -32,6 +33,7 @@ export type VacationPolicy = { annualDays: number; carryRule: "carry_all" | "cap
 export type AdministrationModel = {
   studioId: string;
   standardWorkdayMinutes: number;
+  workdayGuide: WorkdayGuide;
   vacationPolicy: VacationPolicy;
   vacationVisibleToEmployees: boolean;
   leaderboardBonusConfig: LeaderboardBonusConfig;

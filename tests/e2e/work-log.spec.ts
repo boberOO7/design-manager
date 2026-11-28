@@ -102,6 +102,14 @@ test("manual work defaults to personal tasks, searches other studio tasks, and k
   await expect(log.getByRole("button", { name: uk.WorkLog.otherStudioTasks, exact: true })).toBeVisible();
   await add.click();
 
+  await log.getByRole("button", { name: uk.WorkLog.timelineView, exact: true }).click();
+  await log.getByRole("combobox", { name: uk.WorkLog.timelineTask, exact: true }).click();
+  await expect(log.getByRole("option", { name: /Manual assigned work/ })).toBeVisible();
+  await expect(log.getByRole("option", { name: /Manual collaborating work/ })).toBeVisible();
+  await expect(log.getByRole("option", { name: /Manual colleague work/ })).toHaveCount(0);
+  await log.getByRole("option", { name: /Manual assigned work/ }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
+
   const date = log.getByLabel(uk.WorkLog.date, { exact: true });
   const originalDatePosition = await date.boundingBox();
   if (!originalDatePosition) throw new Error("Date must be visible");

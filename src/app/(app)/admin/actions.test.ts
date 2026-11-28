@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ admin: vi.fn(), client: vi.fn(), rpc: vi.fn(),
 vi.mock("@/data/queries/active-studio-admin", () => ({ getActiveStudioAdmin: mocks.admin }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 vi.mock("@/lib/finance-automatic-labor", () => ({ scheduleAutomaticLabor: mocks.schedule }));
-import { saveStandardWorkday } from "./actions";
+import { saveStandardWorkday, saveWorkdayGuide } from "./actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -31,4 +31,22 @@ it("does not schedule attribution after a failed capacity save", async () => {
   mocks.rpc.mockResolvedValue({ error: { message: "denied" } });
   expect(await saveStandardWorkday(360)).toBe(false);
   expect(mocks.schedule).not.toHaveBeenCalled();
+});
+
+it("saves a workday guide for the verified studio without scheduling labor", async () => {
+  expect(await saveWorkdayGuide({ startMinute: 570, endMinute: 1110 })).toBe(true);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_studio_workday_guide", {
+    p_studio_id: "verified", p_start_minute: 570, p_end_minute: 1110,
+  });
+  expect(mocks.schedule).not.toHaveBeenCalled();
+});
+
+it("rejects invalid workday guide ranges and requires an active administrator", async () => {
+  for (const guide of [{ startMinute: -1, endMinute: 1080 }, { startMinute: 540, endMinute: 539 },
+    { startMinute: 540, endMinute: 540 }, { startMinute: 540, endMinute: 1441 }]) {
+    expect(await saveWorkdayGuide(guide)).toBe(false);
+  }
+  mocks.admin.mockResolvedValue(null);
+  expect(await saveWorkdayGuide({ startMinute: 540, endMinute: 1080 })).toBe(false);
+  expect(mocks.client).not.toHaveBeenCalled();
 });

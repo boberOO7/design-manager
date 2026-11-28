@@ -4,6 +4,7 @@ import { resolveActiveStudioMembership } from "@/data/queries/active-studio-memb
 import { loadAllRows } from "@/data/queries/all-rows";
 import { createClient } from "@/lib/supabase/server";
 import { getKyivDateOnly } from "@/lib/validation/project";
+import { taskTimeBlocksSchema } from "@/lib/task-work-timeline";
 import { summarizeTaskTime } from "@/lib/work-log";
 
 export async function getTaskWorkTime(taskId: string) {
@@ -17,11 +18,11 @@ export async function getTaskWorkTime(taskId: string) {
   if (task.error) throw new Error("Unable to load task.", { cause: task.error });
   if (!task.data) return null;
   const entries = await loadAllRows((from, to) => client.from("work_log_entries")
-    .select("correction_id,id,user_id,work_date,activity_kind,task_id,review_round_id,minutes,correction:task_corrections!work_log_entries_correction_task_fkey(description,created_at),person:profiles!work_log_entries_user_id_fkey(full_name,avatar_url)")
+    .select("correction_id,id,user_id,work_date,activity_kind,task_id,review_round_id,minutes,time_blocks,correction:task_corrections!work_log_entries_correction_task_fkey(description,created_at),person:profiles!work_log_entries_user_id_fkey(full_name,avatar_url)")
     .eq("studio_id", membership.studio_id).eq("task_id", taskId).lte("work_date", getKyivDateOnly())
     .order("id").range(from, to));
   if (entries.error) throw new Error("Unable to load task time.", { cause: entries.error });
-  const rows = entries.data ?? [];
+  const rows = (entries.data ?? []).map(row => ({ ...row, time_blocks: taskTimeBlocksSchema.parse(row.time_blocks ?? []) }));
   const people = new Map(rows.map(row => [row.user_id, row.person]));
   const summary = summarizeTaskTime(rows);
   const correctionMinutes = rows.filter(row => row.correction_id).reduce((sum,row) => sum + row.minutes,0);

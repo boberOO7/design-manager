@@ -53,7 +53,7 @@ export async function getDailyWorkLog(date: string) {
   if (persisted.error) throw new Error("Unable to synchronize review time.", { cause: persisted.error });
   const logSnapshot = workLogTimerSnapshotSchema.parse(persisted.data);
   const { start, end } = workLogDayBounds(date);
-  const [saved, activities, tasks, rounds, events, submission, statusPeriods] = await Promise.all([
+  const [saved, activities, tasks, rounds, events, submission, statusPeriods, studio] = await Promise.all([
     loadAllRows((from, to) => client.from("work_log_entries")
       .select("correction_id,internal_activity_type,activity_kind,task_id,review_round_id,minutes,correction:task_corrections!work_log_entries_correction_task_fkey(description),task:tasks(title,project_id,stage,project:projects(name)),round:task_review_rounds!work_log_entries_review_round_id_task_id_fkey(round_number)")
       .eq("studio_id", studioId).eq("user_id", userId).eq("work_date", date).order("id").range(from, to)),
@@ -68,11 +68,13 @@ export async function getDailyWorkLog(date: string) {
       .eq("task.project.studio_id", studioId).lt("submitted_at", end)
       .order("id").range(from, to)),
     loadWorkLogCalendar(client, studioId),
-    client.from("work_log_days").select("submitted_at").eq("studio_id", studioId).eq("user_id", userId).eq("work_date", date).maybeSingle(),
+    client.from("work_log_days").select("submitted_at,lunch:work_log_lunch_breaks(intervals)").eq("studio_id", studioId).eq("user_id", userId).eq("work_date", date).maybeSingle(),
     loadAllRows((from, to) => client.from("task_status_periods").select("task_id,entered_at,exited_at")
       .eq("studio_id", studioId).eq("status", "in_progress").lt("entered_at", end)
       .or(`exited_at.is.null,exited_at.gt.${start}`).order("id").range(from, to)),
+    client.from("studios").select("workday_guide_start_minute,workday_guide_end_minute").eq("id", studioId).single(),
   ]);
+  if (studio.error) throw new Error("Unable to load the workday guide.", { cause: studio.error });
   if (submission.error) throw new Error("Unable to load work log submission.", { cause: submission.error });
   for (const result of [saved, activities, tasks, rounds, events, statusPeriods]) {
     if (result.error || !result.data) throw new Error("Unable to load daily work log.", { cause: result.error });
@@ -146,7 +148,9 @@ export async function getDailyWorkLog(date: string) {
     calendarEvents.flatMap(row => row.participants), userId, date, new Date().toISOString(), eligibility);
   // Explicit manual choices include closed/historical work; suggestions above
   // remain conservative. Saved rows are always retained independently.
-  return dailyWorkLogSchema.parse({ date, canLogInternalWork: access.membership.system_role === "admin", timerSnapshot: logSnapshot.timerSnapshot, submittedAt: submission.data?.submitted_at ?? null, rows: uniqueRows.map(withStageName), additionalReviews: additionalReviews.map(withStageName), additionalCorrections: correctionRows.map(withStageName), activeTasks: taskRows.filter(task => !correctionRows.some(row => row.task_id === task.id)).map(task => withStageName({
+  return dailyWorkLogSchema.parse({ date, workdayGuide: studio.data && {
+    startMinute: studio.data.workday_guide_start_minute, endMinute: studio.data.workday_guide_end_minute,
+  }, canLogInternalWork: access.membership.system_role === "admin", timerSnapshot: logSnapshot.timerSnapshot, submittedAt: submission.data?.submitted_at ?? null, lunchBreaks: submission.data?.lunch?.intervals ?? [], rows: uniqueRows.map(withStageName), additionalReviews: additionalReviews.map(withStageName), additionalCorrections: correctionRows.map(withStageName), activeTasks: taskRows.filter(task => !correctionRows.some(row => row.task_id === task.id)).map(task => withStageName({
     id: task.id, projectId: task.project_id, stage: task.stage, title: task.title, projectName: task.project.name, isParticipating: participating.has(task.id),
   })), calendar });
 }

@@ -7337,6 +7337,8 @@ export type Database = {
           updated_at: string
           vacation_visible_to_employees: boolean
           website: string | null
+          workday_guide_end_minute: number
+          workday_guide_start_minute: number
         }
         Insert: {
           business_address?: string | null
@@ -7353,6 +7355,8 @@ export type Database = {
           updated_at?: string
           vacation_visible_to_employees?: boolean
           website?: string | null
+          workday_guide_end_minute?: number
+          workday_guide_start_minute?: number
         }
         Update: {
           business_address?: string | null
@@ -7369,6 +7373,8 @@ export type Database = {
           updated_at?: string
           vacation_visible_to_employees?: boolean
           website?: string | null
+          workday_guide_end_minute?: number
+          workday_guide_start_minute?: number
         }
         Relationships: []
       }
@@ -7816,6 +7822,55 @@ export type Database = {
             columns: ["task_id"]
             isOneToOne: false
             referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_plan_slots: {
+        Row: {
+          ends_at: string
+          id: string
+          starts_at: string
+          studio_id: string
+          task_id: string
+          user_id: string
+        }
+        Insert: {
+          ends_at: string
+          id?: string
+          starts_at: string
+          studio_id: string
+          task_id: string
+          user_id?: string
+        }
+        Update: {
+          ends_at?: string
+          id?: string
+          starts_at?: string
+          studio_id?: string
+          task_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_plan_slots_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_plan_slots_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_plan_slots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -8571,6 +8626,7 @@ export type Database = {
           review_round_id: string | null
           studio_id: string
           task_id: string | null
+          time_blocks: Json
           updated_at: string
           user_id: string
           work_date: string
@@ -8585,6 +8641,7 @@ export type Database = {
           review_round_id?: string | null
           studio_id: string
           task_id?: string | null
+          time_blocks?: Json
           updated_at?: string
           user_id: string
           work_date: string
@@ -8599,6 +8656,7 @@ export type Database = {
           review_round_id?: string | null
           studio_id?: string
           task_id?: string | null
+          time_blocks?: Json
           updated_at?: string
           user_id?: string
           work_date?: string
@@ -8638,6 +8696,35 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_log_lunch_breaks: {
+        Row: {
+          intervals: Json
+          studio_id: string
+          user_id: string
+          work_date: string
+        }
+        Insert: {
+          intervals: Json
+          studio_id: string
+          user_id: string
+          work_date: string
+        }
+        Update: {
+          intervals?: Json
+          studio_id?: string
+          user_id?: string
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_log_lunch_breaks_studio_id_user_id_work_date_fkey"
+            columns: ["studio_id", "user_id", "work_date"]
+            isOneToOne: true
+            referencedRelation: "work_log_days"
+            referencedColumns: ["studio_id", "user_id", "work_date"]
           },
         ]
       }
@@ -11922,6 +12009,15 @@ export type Database = {
         Args: { p_entries: Json; p_timer_snapshot?: Json; p_work_date: string }
         Returns: undefined
       }
+      save_daily_work_log_with_lunch: {
+        Args: {
+          p_entries: Json
+          p_lunch_breaks: Json
+          p_timer_snapshot?: Json
+          p_work_date: string
+        }
+        Returns: undefined
+      }
       save_feedback_template: {
         Args: {
           p_config: Json
@@ -12224,6 +12320,14 @@ export type Database = {
       }
       set_standard_workday_minutes: {
         Args: { p_minutes: number; p_studio_id: string }
+        Returns: undefined
+      }
+      set_studio_workday_guide: {
+        Args: {
+          p_end_minute: number
+          p_start_minute: number
+          p_studio_id: string
+        }
         Returns: undefined
       }
       set_task_checklist_template: {

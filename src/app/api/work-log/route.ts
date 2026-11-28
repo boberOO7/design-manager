@@ -27,10 +27,14 @@ export async function PUT(request: Request) {
     return NextResponse.json({ success: false }, { status: 403 });
   }
   const client = await createClient();
-  const { error } = await client.rpc("save_daily_work_log", { p_work_date: input.data.date, p_entries: input.data.entries, p_timer_snapshot: input.data.timerSnapshot });
+  const args = { p_work_date: input.data.date, p_entries: input.data.entries, p_timer_snapshot: input.data.timerSnapshot };
+  const { error } = input.data.lunchBreaks === undefined
+    ? await client.rpc("save_daily_work_log", args)
+    : await client.rpc("save_daily_work_log_with_lunch", { ...args, p_lunch_breaks: input.data.lunchBreaks });
   if (error) return NextResponse.json({ success: false }, { status: 400 });
   scheduleAutomaticLabor(access.membership.studio_id);
   revalidatePath(`/team/${access.membership.authenticatedUserId}`);
   revalidatePath("/statistics");
+  revalidatePath("/calendar");
   return NextResponse.json({ success: true });
 }

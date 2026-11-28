@@ -8,8 +8,8 @@ export function canStartWeekPointerGesture(event: Pick<PointerEvent, "pointerTyp
   return event.pointerType === "mouse" && event.button === 0 && event.isPrimary;
 }
 
-export function getWeekPointerMinute(offsetY: number): number {
-  return Math.max(0, Math.min(DAY_MINUTES, offsetY / WEEK_PIXELS_PER_MINUTE));
+export function getWeekPointerMinute(offsetY: number, pixelsPerMinute = WEEK_PIXELS_PER_MINUTE): number {
+  return Math.max(0, Math.min(DAY_MINUTES, offsetY / pixelsPerMinute));
 }
 
 function snapMinute(minute: number): number {

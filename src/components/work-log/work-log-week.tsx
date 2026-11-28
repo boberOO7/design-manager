@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { parseDateOnly } from "@/lib/calendar";
 import { isWorkLogDateEditable, type WeeklyWorkLog } from "@/lib/work-log";
 import { Tooltip } from "@/components/ui/tooltip";
+import styles from "./work-log-dialog.module.css";
 
 export function WorkLogWeek({ week, today, onSelect, activeDate, disabled = false }: {
   week: WeeklyWorkLog; today: string; onSelect: (date: string) => void; activeDate: string; disabled?: boolean;
@@ -14,21 +15,26 @@ export function WorkLogWeek({ week, today, onSelect, activeDate, disabled = fals
   const duration = (minutes: number) => t("duration", { hours: Math.floor(Math.round(minutes) / 60), minutes: Math.round(minutes) % 60 });
   const format = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
-  return <ul className="grid grid-cols-7" aria-label={t("week")}>
+  return <ul className={styles.weekDays} aria-label={t("week")}>
     {week.days.map(day => {
+      const date = parseDateOnly(day.date);
       const future = !isWorkLogDateEditable(day.date, today);
       const dayDisabled = disabled || future;
       const status = t(day.submittedAt ? "completed" : day.kind === "day" || day.missing ? "notFilled" : `day_${day.kind}`);
-      const description = `${format.format(parseDateOnly(day.date))}: ${status} · ${duration(day.totalMinutes)}`;
+      const description = `${format.format(date)}: ${status} · ${duration(day.totalMinutes)}`;
       const breakdown = `${t("tasks")}: ${duration(day.taskMinutes)} · ${t("reviews")}: ${duration(day.reviewMinutes)}${day.internalMinutes ? ` · ${t("internalWork")}: ${duration(day.internalMinutes)}` : ""}${day.calendarMinutes ? ` · ${t("calendarShort")}: ${duration(day.calendarMinutes)}` : ""}`;
-      return <li key={day.date} className={`px-0.5 ${dayDisabled ? "cursor-not-allowed" : ""}`}>
+      return <li key={day.date} className="min-w-0">
         <Tooltip content={`${description}\n${breakdown}`}><button type="button" data-work-log-day={day.date} disabled={dayDisabled}
-          aria-pressed={activeDate === day.date} aria-label={description} onClick={() => onSelect(day.date)}
-          className={`flex w-full flex-col items-center gap-1 rounded-[var(--ui-radius-control)] py-2 text-xs transition-colors duration-200 enabled:hover:bg-[var(--ui-surface-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] disabled:cursor-not-allowed ${future ? "opacity-40" : ""} ${activeDate === day.date ? "bg-[var(--ui-surface-muted)] ring-1 ring-[var(--ui-border-strong)]" : "text-[var(--ui-text-secondary)]"}`}>
-          <span>{weekday.format(parseDateOnly(day.date))}</span>
-          <span className="font-semibold">{parseDateOnly(day.date).getDate()}</span>
-          <span className="tabular-nums text-[10px] text-[var(--ui-text-muted)]" data-work-log-day-total>{Math.floor(Math.round(day.totalMinutes) / 60)}:{String(Math.round(day.totalMinutes) % 60).padStart(2, "0")}</span>
-          <span className="flex h-3 items-center">{day.submittedAt ? <Check aria-hidden className="size-3 text-[var(--ui-success-text)]" /> : day.missing ? <span aria-hidden className="size-1 rounded-full bg-[var(--ui-text-muted)]" /> : null}</span>
+          aria-pressed={activeDate === day.date} aria-current={day.date === today ? "date" : undefined} aria-label={description}
+          data-future={future || undefined} className={styles.weekDay} onClick={() => onSelect(day.date)}>
+          <span className={styles.weekday}>{weekday.format(date)}</span>
+          <span className={styles.dayNumber}>{date.getDate()}</span>
+          <span className={styles.dayMeta}>
+            <span data-work-log-day-total>{Math.floor(Math.round(day.totalMinutes) / 60)}:{String(Math.round(day.totalMinutes) % 60).padStart(2, "0")}</span>
+            <span className="grid size-2.5 shrink-0 place-items-center" aria-hidden="true">
+              {day.submittedAt ? <Check className="size-2.5 text-[var(--ui-success-text)]" strokeWidth={2.5} /> : day.missing ? <span className="size-1 rounded-full bg-[var(--ui-warning-accent)]" /> : null}
+            </span>
+          </span>
         </button></Tooltip>
       </li>;
     })}

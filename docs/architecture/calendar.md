@@ -14,6 +14,8 @@ events retain their own canonical sources.
 | Real event | `calendar_events` plus invites/participants | RLS plus semantic event roles |
 | Project deadline | `projects.due_date` | Accessible assigned project or admin scope |
 | Task deadline | `task_deadlines` | Accessible project; “mine” uses task assignee |
+| Actual task/review time | `work_log_entries` | Owner or active studio admin, with task/project visibility |
+| Planned task time | `task_plan_slots` | Owner or active studio admin, with task/project visibility. Only the owner can change a slot. |
 | Private time-off request | `time_off_requests` | Requester and active administrators |
 | Coworker availability | Privacy-safe RPC projection | Approved intervals and generic label only |
 | Birthday/anniversary | Profile and studio membership dates | Active studio membership rules |
@@ -26,9 +28,12 @@ Salary reminders project created Finance obligations through `finance_payroll_ca
 joined-at dates never generate pay schedules. Changing expected payment timing
 updates the reminder without changing its source identity or implying payment.
 
-Views are Month, Week, and Agenda. Task deadlines are hidden by default in dense
-views. Timed values are absolute `timestamptz` displayed in `Europe/Kyiv`;
-project/task deadlines and full-day time off preserve date-only semantics.
+Views are Month, Week, Day, and Agenda. Task deadlines are hidden by default in
+dense views. Timed values use the Calendar timezone preference, with Kyiv as the
+fallback. Project/task deadlines and full-day time off preserve date-only
+semantics. Timed work intervals and planned slots share the Week and Day grid.
+An entry's unplaced minutes appear in the day-level lane. Actual and planned
+duration are summed separately. Plans never feed Work Log or labor totals.
 The authenticated user's calendar time-format preference is stored in Supabase
 Auth user metadata and normalized to 24-hour time when absent or invalid. It is
 presentation-only and does not alter stored timestamps or Kyiv timezone rules.
@@ -36,7 +41,7 @@ presentation-only and does not alter stored timestamps or Kyiv timezone rules.
 ## URL state and refresh ownership
 
 Each date anchor loads one authorized snapshot covering the union of the 42-day
-Month grid and the 30-day Agenda. This also covers Week, including late-month
+Month grid and the 30-day Agenda. This also covers Week and Day, including late-month
 Agenda dates outside the Month grid. View tabs push URL history locally and
 reuse the snapshot without another server read, even while the initial stream
 is pending. Date changes use server navigation. Pending-request badges count

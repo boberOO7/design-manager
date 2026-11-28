@@ -208,8 +208,8 @@ describe("Calendar actions and time-format settings", () => {
 
   it("applies one preference to the axis, event cards, and event details", () => {
     expect(source).toContain("formatCalendarClockTime(hour, 0, timeFormat)");
-    expect(source).toContain("formatCalendarTime(segment.item.startsAt, timeFormat)");
-    expect(source).toContain("formatCalendarDateTime(item.startsAt, locale, timeFormat)");
+    expect(source).toContain("formatCalendarTime(item.startsAt, timeFormat, timeZone)");
+    expect(source).toContain("formatCalendarDateTime(item.startsAt, locale, timeFormat, timeZone)");
     expect(source).toContain("setTimeFormat(next)");
   });
 
@@ -228,7 +228,7 @@ describe("Calendar viewport sizing", () => {
     expect(source).toContain('calendar-fill-card');
     expect(source).toContain('calendar-toolbar');
     expect(source).toContain('className="calendar-month-view"');
-    expect(source).toContain('className="calendar-week-view relative"');
+    expect(source).toContain("calendar-week-view relative");
     expect(globalStyles).toContain('@media (min-width: 1024px) and (min-height: 900px)');
     expect(globalStyles).toContain('gap: 0.75rem;');
     expect(globalStyles).not.toContain('.calendar-viewport {\n    display: flex;\n    height: 100%;');

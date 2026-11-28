@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { createClient } from "@/lib/supabase/server";
+import { workdayGuideSchema, type WorkdayGuide } from "@/lib/workday-guide";
 import { scheduleAutomaticLabor } from "@/lib/finance-automatic-labor";
 
 export async function saveStandardWorkday(minutes: number): Promise<boolean> {
@@ -15,4 +16,16 @@ export async function saveStandardWorkday(minutes: number): Promise<boolean> {
   if (error) return false;
   scheduleAutomaticLabor(admin.studio_id);
   return true;
+}
+
+export async function saveWorkdayGuide(guide: WorkdayGuide): Promise<boolean> {
+  const input = workdayGuideSchema.safeParse(guide);
+  if (!input.success) return false;
+  const admin = await getActiveStudioAdmin();
+  if (!admin) return false;
+  const client = await createClient();
+  const { error } = await client.rpc("set_studio_workday_guide", {
+    p_studio_id: admin.studio_id, p_start_minute: input.data.startMinute, p_end_minute: input.data.endMinute,
+  });
+  return !error;
 }

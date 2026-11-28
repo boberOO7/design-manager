@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, use, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { Suspense, use, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import * as Popover from "@radix-ui/react-popover";
 import { Banknote, CakeSlice, CalendarHeart, CalendarOff, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Ellipsis, Filter, Info, LoaderCircle, MapPin, Pencil, PhoneCall, Repeat2, RotateCcw, Settings2, Trash2, TreePalm, Cross, UserRoundMinus, Video, X, type LucideIcon } from "lucide-react";
@@ -24,7 +25,7 @@ import {
   getCurrentWeekTimePosition, getInitialWeekScrollTop, getMonthDateLaneLayout, getMonthItemGeometry, getMonthLaneLayout, getMonthLayoutSegments, getMonthSegmentGeometry,
   getTimedEventHeight, getTimedWeekLayout, getTimedWeekSegments, getWeekAllDaySegments, getMonthMobileDayItems,
   getMonthItemTop, getCalendarItemDisplayTitle, itemOccursOn, mergeCalendarItem, MONTH_EVENT_GEOMETRY, MONTH_LANE_GAP, MONTH_LANE_HEIGHT, parseDateOnly,
-  reconcileCalendarItems, removeCalendarItem, startOfMondayWeek, toDateOnly, instantToDateOnly, zonedWallTimeToIso, isKyivTimeZone, WEEK_PIXELS_PER_MINUTE, type TimedWeekLayoutSegment,
+  reconcileCalendarItems, removeCalendarItem, startOfMondayWeek, toDateOnly, instantToDateOnly, instantToWallInput, zonedWallTimeToIso, isKyivTimeZone, WEEK_PIXELS_PER_MINUTE, type TimedWeekLayoutSegment,
 } from "@/lib/calendar";
 import { canEditCalendarEvent, getCalendarEventTypeAttendees, createCalendarEventFormValues, getBusinessTripTitle, getSiteVisitTitle, getWorkMakeupTitle, groupCalendarEventProjects, isCalendarEventInviteeSelectable, toCalendarEventMutationPayload, updateEventStartDate, updateEventStartTime, type CalendarEventFormRange } from "@/lib/calendar-event-form";
 import { getCalendarPendingCount, resolveCalendarSelection } from "@/lib/calendar-navigation";
@@ -32,6 +33,8 @@ import { canStartWeekPointerGesture, getWeekCreationRange, getWeekPointerMinute,
 import { canEditWeekEvent, getWeekEventBounds, getWeekEventEditLayout, getWeekEventUpdate, weekEventBoundsChanged, type WeekEventBounds, type WeekEventEditMode, type WeekEventPreview } from "@/lib/calendar-week-edit";
 import { WeekEditPreview, type WeekEditPreviewHandle } from "./calendar-week-edit-preview";
 import { WeekCreationPreview, type WeekCreationPreviewHandle } from "./calendar-week-creation-preview";
+import { CalendarWorkToolbar, TaskPlanDialog, getPlanDraft, type PlanDraft, type PlanSelection } from "./calendar-task-planning";
+import { taskBlockMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
 import { WeekEventContent } from "./calendar-week-event-content";
 import { CalendarEventCancelAction } from "./calendar-event-cancel-action";
 import { StudioDaysOffPanel } from "./studio-days-off-panel";
@@ -52,6 +55,9 @@ import { Tooltip } from "@/components/ui/tooltip";
 import styles from "./calendar-mobile.module.css";
 
 const CalendarTimeZoneContext = createContext(APPLICATION_TIME_ZONE);
+const WorkLogDialog = dynamic(() => import("@/components/work-log/work-log-dialog").then(module => module.WorkLogDialog));
+
+const TASK_PLAN_DRAG_TYPE = "application/x-studioflow-task-plan";
 
 type Drawer = { kind: "day"; date: string } | { kind: "item"; item: CalendarItem } | { kind: "event-form"; item?: Extract<CalendarItem, { source: "calendar_event" }>; date?: string; range?: CalendarEventFormRange; instance?: number } | { kind: "time-off-form"; date?: string } | { kind: "days-off" } | null;
 
@@ -95,6 +101,7 @@ function itemTone(item: CalendarItem) {
   if (item.source === "crm_follow_up") return "border-l-[var(--ui-info-accent)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
   if (item.source === "project_deadline") return "border-l-[var(--ui-warning-accent)] bg-[var(--ui-warning-surface)] text-[var(--ui-warning-text)]";
   if (item.source === "task_deadline") return "border-l-[var(--ui-info-accent)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
+  if (item.source === "task_plan_slot") return "border-[var(--ui-info-border)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
   if (item.source === "work_log_entry") return "border-l-[var(--ui-success-accent)] bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]";
   if (item.source === "birthday") return "border-l-[var(--ui-birthday-border)] bg-[var(--ui-birthday-surface)] text-[var(--ui-birthday-text)]";
   if (item.source === "team_anniversary") return "border-l-[var(--ui-anniversary-border)] bg-[var(--ui-anniversary-surface)] text-[var(--ui-anniversary-text)]";
@@ -134,7 +141,7 @@ function useCalendarItemTitle() {
 
 function useCalendarItemTypeLabel() {
   const t = useTranslations("Calendar");
-  return (item: CalendarItem) => item.source === "calendar_event" ? t(getCalendarEventTypeConfig(item.eventType).labelKey) : item.source === "crm_interview" ? t("interview") : item.source === "crm_follow_up" ? t("crmFollowUp") : item.source === "project_deadline" ? t("projectDeadline") : item.source === "task_deadline" ? t("taskDeadline") : item.source === "work_log_entry" ? t(item.activityKind === "review" ? "loggedReviewTime" : "loggedTaskTime") : item.source === "birthday" ? t("birthdays") : item.source === "team_anniversary" ? t("teamAnniversaries") : item.source === "salary_payment" ? t("salaryPayments") : item.source === "studio_day_off" ? t("companyDaysOff") : item.source === "time_off_request_admin" && item.status === "pending" ? t("pendingRequest") : item.source === "time_off_request_admin" && item.status === "rejected" ? t("rejectedRequest") : t("outOfOffice");
+  return (item: CalendarItem) => item.source === "calendar_event" ? t(getCalendarEventTypeConfig(item.eventType).labelKey) : item.source === "crm_interview" ? t("interview") : item.source === "crm_follow_up" ? t("crmFollowUp") : item.source === "project_deadline" ? t("projectDeadline") : item.source === "task_deadline" ? t("taskDeadline") : item.source === "task_plan_slot" ? t("plannedWork") : item.source === "work_log_entry" ? t(item.activityKind === "review" ? "loggedReviewTime" : "loggedTaskTime") : item.source === "birthday" ? t("birthdays") : item.source === "team_anniversary" ? t("teamAnniversaries") : item.source === "salary_payment" ? t("salaryPayments") : item.source === "studio_day_off" ? t("companyDaysOff") : item.source === "time_off_request_admin" && item.status === "pending" ? t("pendingRequest") : item.source === "time_off_request_admin" && item.status === "rejected" ? t("rejectedRequest") : t("outOfOffice");
 }
 
 const monthItemPresentationClassName = "box-border min-w-0 overflow-hidden border-y-0 border-r-0 p-0 text-left text-xs font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-1";
@@ -151,10 +158,11 @@ const SYSTEM_CALENDAR_CHIP_ICONS: Partial<Record<CalendarItem["source"], LucideI
   crm_follow_up: PhoneCall,
   crm_interview: getCalendarEventTypeConfig("interview").Icon,
   work_log_entry: Clock3,
+  task_plan_slot: CalendarClock,
 };
 
 function timedItemStart(item: CalendarItem) {
-  return !item.allDay && (item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview") ? item.startsAt : null;
+  return !item.allDay && "startsAt" in item ? item.startsAt ?? null : null;
 }
 
 function CalendarChipIcon({ item, size = "size-3" }: { item: CalendarItem; size?: string }) {
@@ -186,11 +194,12 @@ function CalendarPill({ item, month = false, mobile = false, agenda = false, onC
   const startsAt = timedItemStart(item);
   const accessibleLabel = `${label}: ${!item.allDay && startsAt ? `${formatCalendarTime(startsAt, timeFormat, timeZone)}, ` : ""}${displayTitle}`;
   if (mobile || agenda) {
-    const timeLabel = item.source === "work_log_entry" ? t("loggedDuration", { duration: loggedDuration(item.minutes) }) : item.allDay ? t("allDay") : startsAt && (item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview")
+    const timeLabel = item.allDay ? item.source === "work_log_entry" ? loggedDuration(item.minutes) : t("allDay")
+      : startsAt && "endsAt" in item && item.endsAt
       ? `${formatCalendarTime(startsAt, timeFormat, timeZone)}–${formatCalendarTime(item.endsAt, timeFormat, timeZone)}`
       : (item.source === "time_off" || item.source === "time_off_request_admin") ? `${formatCalendarWallTime(item.startTime ?? "00:00", timeFormat)}–${formatCalendarWallTime(item.endTime ?? "00:00", timeFormat)}` : "";
     return <button data-instaload-arrival={item.key} type="button" onClick={(event) => { event.stopPropagation(); onClick(); }} aria-label={`${label}: ${timeLabel}, ${title}`} className={`block min-h-11 w-full rounded-md border-l-2 px-3 py-2 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none ${itemTone(item)}`}>
-      <span className="flex min-w-0 items-start gap-2"><span className="mt-0.5"><CalendarChipIcon item={item} size="size-4" /></span><span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium leading-5 [overflow-wrap:anywhere]">{title}</span><span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs leading-5"><span className="tabular-nums">{timeLabel}</span><span aria-hidden="true">·</span><span>{label}</span></span></span></span>
+      <span className="flex min-w-0 items-start gap-2"><span className="mt-0.5"><CalendarChipIcon item={item} size="size-4" /></span><span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium leading-5 [overflow-wrap:anywhere]">{title}</span><span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs leading-5"><span className="tabular-nums">{timeLabel}</span><span aria-hidden="true">·</span><span>{label}</span>{item.source === "work_log_entry" || item.source === "task_plan_slot" ? <span className="text-current">· {item.projectName}</span> : null}</span></span></span>
     </button>;
   }
   return <Tooltip content={accessibleLabel}><button data-instaload-arrival={item.key} type="button" onClick={(event) => { event.stopPropagation(); onClick(); }} aria-label={accessibleLabel} className={month ? `block min-h-0 w-full appearance-none ${monthItemPresentationClassName} ${itemTone(item)}` : `min-h-10 w-full truncate rounded-md border-l-2 px-2 py-1 text-left text-xs font-medium ${itemTone(item)}`} style={monthStyle}>
@@ -222,6 +231,7 @@ export function CalendarStream({ streams, initialView, initialDate, preferences 
 export function CalendarWorkspace({ initialData, initialView, initialDate, projects, people }: { initialData: CalendarCoreData; initialView: CalendarView; initialDate: string } & Pick<CalendarDataStreams, "projects" | "people">) {
   const t = useTranslations("Calendar");
   const locale = useLocale();
+  const duration = useLoggedDuration();
   const router = useRouter();
   const searchParams = useSearchParams();
   const param = (key: string) => searchParams.getAll(key).length === 1 ? searchParams.get(key) ?? "" : "";
@@ -296,6 +306,9 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
     return item ? { kind: "item", item } : null;
   });
   const [isDrawerOpen, setIsDrawerOpen] = useState(() => drawer !== null);
+  const [planDraft, setPlanDraft] = useState<PlanDraft | null>(null);
+  const [logDraft, setLogDraft] = useState<{ date: string; taskId?: string } | null>(null);
+  const draggedPlan = useRef<PlanSelection | null>(null);
   const formInstanceRef = useRef(0);
   const filters: CalendarFilters = {
     events: param("events") !== "0",
@@ -303,6 +316,7 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
     taskDeadlines: param("tasks") === "1",
     timeOff: param("timeOff") !== "0",
     loggedWork: param("loggedWork") !== "0",
+    plannedWork: param("plannedWork") !== "0",
     birthdays: param("birthdays") !== "0",
     teamAnniversaries: param("anniversaries") !== "0",
     salaryPayments: initialData.isAdmin && param("payments") !== "0",
@@ -313,7 +327,59 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
 
   const pendingCount = initialData.isAdmin ? getCalendarPendingCount(items, getCalendarRange(view, date)) : 0;
   const today = instantToDateOnly(new Date().toISOString(), timeZone);
-  const visibleItems = filterCalendarItems(items.map((item) => !item.allDay && (item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview") ? { ...item, startDate: instantToDateOnly(item.startsAt, timeZone), endDate: instantToDateOnly(item.endsAt, timeZone) } : item), filters, initialData.currentUserId);
+  const visibleItems = filterCalendarItems(items.map((item) => {
+    if (item.allDay || !("startsAt" in item) || !item.startsAt || !item.endsAt) return item;
+    const end = item.source === "work_log_entry" || item.source === "task_plan_slot"
+      ? new Date(Date.parse(item.endsAt) - 1).toISOString() : item.endsAt;
+    return { ...item, startDate: instantToDateOnly(item.startsAt, timeZone), endDate: instantToDateOnly(end, timeZone) };
+  }), filters, initialData.currentUserId);
+  const timedView = view === "day" || view === "week";
+  const range = getCalendarRange(view, date);
+  const totals = { planned: 0, actual: 0 };
+  if (timedView) {
+    const start = Date.parse(zonedWallTimeToIso(`${range.start}T00:00`, timeZone));
+    const end = Date.parse(zonedWallTimeToIso(`${addCalendarDays(range.end, 1)}T00:00`, timeZone));
+    for (const item of visibleItems) {
+      if (item.source !== "work_log_entry" && item.source !== "task_plan_slot") continue;
+      if (item.endDate < range.start || item.startDate > range.end) continue;
+      const minutes = item.allDay ? item.minutes
+        : Math.max(0, Math.min(end, Date.parse(item.endsAt)) - Math.max(start, Date.parse(item.startsAt))) / 60_000;
+      totals[item.source === "task_plan_slot" ? "planned" : "actual"] += minutes;
+    }
+  }
+
+  function beginPlanDrag(event: DragEvent<HTMLElement>, selection: PlanSelection) {
+    draggedPlan.current = selection;
+    event.dataTransfer.setData(TASK_PLAN_DRAG_TYPE, selection.slot?.id ?? selection.task?.id ?? "");
+    event.dataTransfer.effectAllowed = selection.slot ? "move" : "copy";
+  }
+
+  function dropPlan(date: string, minute: number) {
+    const selection = draggedPlan.current;
+    draggedPlan.current = null;
+    if (selection) setPlanDraft(getPlanDraft(selection, date, minute, timeZone));
+  }
+
+  function onPlanSaved(id: string, selection: PlanSelection, block: TaskTimeBlock | null) {
+    const key = `task_plan_slot:${id}`;
+    const taskId = selection.slot?.taskId ?? selection.task?.id;
+    const title = selection.slot?.title ?? selection.task?.title;
+    const projectName = selection.slot?.projectName ?? selection.task?.projectName;
+    if (block && taskId && title !== undefined && projectName !== undefined) {
+      const item: CalendarItem = {
+        ...block, key, id, source: "task_plan_slot", allDay: false, title, projectName, taskId,
+        projectId: selection.slot?.projectId ?? selection.task?.projectId ?? null, userId: initialData.currentUserId, personIds: [initialData.currentUserId],
+        minutes: taskBlockMinutes(block), startDate: instantToDateOnly(block.startsAt), endDate: instantToDateOnly(new Date(Date.parse(block.endsAt) - 1).toISOString()),
+      };
+      setItems(current => mergeCalendarItem(current, item), true);
+    } else if (!block) setItems(current => removeCalendarItem(current, key), true);
+    setPlanDraft(null);
+    router.refresh();
+  }
+
+  function openItem(item: CalendarItem) {
+    openDrawer({ kind: "item", item });
+  }
 
   function openDrawer(nextDrawer: Exclude<Drawer, null>) {
     // A new selection must reinitialize the form even during its previous exit.
@@ -331,7 +397,7 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
 
   function navigate(next: { view?: CalendarView; date?: string }, replace = false, filterPatch?: Partial<CalendarFilters>) {
     const nextParams = new URLSearchParams(window.location.search);
-    for (const key of ["events", "projects", "tasks", "timeOff", "loggedWork", "birthdays", "anniversaries", "payments", "daysOff", "project", "person", "mine"]) nextParams.delete(key);
+    for (const key of ["events", "projects", "tasks", "timeOff", "loggedWork", "plannedWork", "birthdays", "anniversaries", "payments", "daysOff", "project", "person", "mine"]) nextParams.delete(key);
     if (!replace) for (const key of ["event", "request", "refresh"]) nextParams.delete(key);
     nextParams.set("view", next.view ?? view); nextParams.set("date", next.date ?? date);
     const merged = { ...filters, ...filterPatch };
@@ -339,6 +405,7 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
     if (!merged.projectDeadlines) nextParams.set("projects", "0");
     if (merged.taskDeadlines) nextParams.set("tasks", "1");
     if (!merged.loggedWork) nextParams.set("loggedWork", "0");
+    if (!merged.plannedWork) nextParams.set("plannedWork", "0");
     if (!merged.timeOff) nextParams.set("timeOff", "0");
     if (!merged.birthdays) nextParams.set("birthdays", "0");
     if (!merged.teamAnniversaries) nextParams.set("anniversaries", "0");
@@ -364,26 +431,41 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
       </div>
   } filters={
         <div className="calendar-toolbar-filters flex flex-wrap items-center gap-2">
-          <SegmentedControl className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto" ariaLabel={t("view")} items={[{ value: "month", label: t("month") }, { value: "week", label: t("week") }, { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") }]} value={view} onValueChange={(nextView) => { if (nextView !== view) navigate({ view: nextView }); }} />
+          <SegmentedControl className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto" ariaLabel={t("view")} items={[{ value: "month", label: t("month") }, { value: "week", label: t("week") }, { value: "day", label: t("dayView") }, { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") }]} value={view} onValueChange={(nextView) => { if (nextView !== view) navigate({ view: nextView }); }} />
           <div className="calendar-desktop-scope contents"><Suspense fallback={<CalendarScopePlaceholder scope="project" />}><CalendarProjectFilter stream={projects} value={filters.projectId} onChange={(projectId) => navigate({}, true, { projectId })} /></Suspense><Suspense fallback={<CalendarScopePlaceholder scope="person" />}><CalendarPersonFilter stream={people} value={filters.personId} onChange={(personId) => navigate({}, true, { personId })} /></Suspense></div>
           <CalendarFilterMenu data={initialData} filters={filters} mobile={mobile} projects={projects} people={people} onChange={(patch) => navigate({}, true, patch)} onReset={() => navigate({}, true, { ...DEFAULT_CALENDAR_FILTERS, salaryPayments: initialData.isAdmin && DEFAULT_CALENDAR_FILTERS.salaryPayments })} />
           <CalendarActionsMenu triggerRef={settingsTriggerRef} isAdmin={initialData.isAdmin} pendingCount={pendingCount} onOpenSettings={() => setSettingsOpen(true)} onOpenDaysOff={() => openDrawer({ kind: "days-off" })} onRequestTimeOff={() => openDrawer({ kind: "time-off-form" })} onToday={() => navigate({ date: today })} />
         </div>
   } panels={<>
     {drawer?.kind === "day" ? <DetailPanel isOpen={isDrawerOpen} onExited={clearExitedDrawer} title={dateLabel(drawer.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }, locale)} eyebrow={t("dayDetails")} onClose={closeDrawer}>
-      <DayDetails date={drawer.date} items={getDayItems(visibleItems, drawer.date)} timeFormat={timeFormat} onItem={(item) => openDrawer({ kind: "item", item })} />
+      <DayDetails date={drawer.date} items={getDayItems(visibleItems, drawer.date)} timeFormat={timeFormat} onItem={openItem} />
       <div className="mt-6 flex flex-wrap gap-2"><Button size="sm" onClick={() => openDrawer({ kind: "event-form", date: drawer.date })}>{t("addEventOnDay")}</Button><Button size="sm" variant="outline" onClick={() => openDrawer({ kind: "time-off-form", date: drawer.date })}>{t("requestTimeOff")}</Button></div>
     </DetailPanel> : null}
-    {drawer?.kind === "item" ? <ItemPanel isOpen={isDrawerOpen && items.some((item) => item.key === drawer.item.key)} onExited={clearExitedDrawer} item={items.find((item) => item.key === drawer.item.key) ?? drawer.item} saving={weekPending.has(drawer.item.key)} data={initialData} projects={projects} timeFormat={timeFormat} onClose={closeDrawer} onEdit={(item) => openDrawer({ kind: "event-form", item })} onMutated={(item, removedKey) => { setItems((current) => { const remaining = removedKey ? removeCalendarItem(current, removedKey) : current; return item ? mergeCalendarItem(remaining, item) : remaining; }, true); if (item) openDrawer({ kind: "item", item }); else closeDrawer(); router.refresh(); }} /> : null}
+    {drawer?.kind === "item" ? <ItemPanel isOpen={isDrawerOpen && items.some((item) => item.key === drawer.item.key)} onExited={clearExitedDrawer} item={items.find((item) => item.key === drawer.item.key) ?? drawer.item} saving={weekPending.has(drawer.item.key)} data={initialData} projects={projects} timeFormat={timeFormat} onClose={closeDrawer} onEditWork={(workItem) => {
+      closeDrawer();
+      if (workItem.source === "task_plan_slot") {
+        const local = instantToWallInput(workItem.startsAt, timeZone);
+        setPlanDraft({ slot: workItem, date: local.slice(0, 10), start: local.slice(11), end: instantToWallInput(workItem.endsAt, timeZone).slice(11) });
+      } else setLogDraft({ date: workItem.allDay ? workItem.startDate : instantToDateOnly(workItem.startsAt), taskId: workItem.activityKind === "task" ? workItem.taskId : undefined });
+    }} onEdit={(item) => openDrawer({ kind: "event-form", item })} onMutated={(item, removedKey) => { setItems((current) => { const remaining = removedKey ? removeCalendarItem(current, removedKey) : current; return item ? mergeCalendarItem(remaining, item) : remaining; }, true); if (item) openDrawer({ kind: "item", item }); else closeDrawer(); router.refresh(); }} /> : null}
     {drawer?.kind === "event-form" ? <Suspense fallback={<CalendarPanelPlaceholder isOpen={isDrawerOpen} onClose={closeDrawer} onExited={clearExitedDrawer} />}><CalendarSupportedData core={initialData} projects={projects} people={people}>{(data) => <EventForm key={drawer.instance} isOpen={isDrawerOpen} onExited={clearExitedDrawer} data={data} item={drawer.item} initialDate={drawer.date} initialRange={drawer.range} onClose={closeDrawer} onSaved={(item) => { const refreshCandidates = Boolean(item.recruitingCycleId || drawer.item?.recruitingCycleId); setItems((current) => mergeCalendarItem(current, item), refreshCandidates); openDrawer({ kind: "item", item }); if (refreshCandidates) router.refresh(); }} />}</CalendarSupportedData></Suspense> : null}
     {drawer?.kind === "time-off-form" ? <TimeOffForm isOpen={isDrawerOpen} onExited={clearExitedDrawer} data={initialData} initialDate={drawer.date} onClose={closeDrawer} onSaved={(item) => { setItems((current) => mergeCalendarItem(current, item)); openDrawer({ kind: "item", item }); }} /> : null}
     {drawer?.kind === "days-off" ? <StudioDaysOffPanel isOpen={isDrawerOpen} onExited={clearExitedDrawer} initialDate={date} items={items.filter((item): item is Extract<CalendarItem, { source: "studio_day_off" }> => item.source === "studio_day_off")} onClose={closeDrawer} onChange={(added, removedIds) => { setItems((current) => added.reduce(mergeCalendarItem, current.filter((item) => item.source !== "studio_day_off" || !removedIds.includes(item.id))), true); router.refresh(); }} /> : null}
     {settingsOpen ? <CalendarSettingsDialog isOpen returnFocusRef={settingsTriggerRef} timeFormat={timeFormat} onClose={() => setSettingsOpen(false)} onSaved={(next) => { setTimeFormat(next); setSettingsOpen(false); }} /> : null}
+    {planDraft ? <TaskPlanDialog draft={planDraft} timeZone={timeZone} onClose={() => setPlanDraft(null)} onSaved={onPlanSaved} /> : null}
+    {logDraft ? <WorkLogDialog initialDate={logDraft.date} initialTaskId={logDraft.taskId} onClose={() => setLogDraft(null)} /> : null}
   </>}>
+    {timedView ? <CalendarWorkToolbar planned={duration(totals.planned)} actual={duration(totals.actual)}
+      canLog={date <= instantToDateOnly(new Date().toISOString())} onLog={() => setLogDraft({ date })}
+      onPlan={task => setPlanDraft(getPlanDraft({ task }, date, 8 * 60, timeZone))}
+      onDrag={beginPlanDrag} onDragEnd={() => { draggedPlan.current = null; }} /> : null}
     <div data-instaload-ready="calendar-events" className="contents calendar-events">
-      {view === "month" ? <MonthView anchor={date} today={today} items={visibleItems} timeFormat={timeFormat} onDay={(date) => openDrawer({ kind: "day", date })} onItem={(item) => openDrawer({ kind: "item", item })} /> : null}
-      {view === "week" ? <WeekView anchor={date} items={visibleItems} timeFormat={timeFormat} onItem={(item) => openDrawer({ kind: "item", item })} onCreate={(range) => openDrawer({ kind: "event-form", date: range.startDate, range })} editAccess={initialData} savingKeys={weekSaveInFlight.current} onEventChange={saveWeekEvent} /> : null}
-      {view === "agenda" ? <AgendaView start={date} items={visibleItems} timeFormat={timeFormat} onItem={(item) => openDrawer({ kind: "item", item })} /> : null}
+      {view === "month" ? <MonthView anchor={date} today={today} items={visibleItems} timeFormat={timeFormat} onDay={(date) => openDrawer({ kind: "day", date })} onItem={openItem} /> : null}
+      {timedView ? <WeekView day={view === "day"} anchor={date} items={visibleItems} timeFormat={timeFormat} onItem={openItem}
+        onCreate={(range) => openDrawer({ kind: "event-form", date: range.startDate, range })} editAccess={initialData}
+        savingKeys={weekSaveInFlight.current} onEventChange={saveWeekEvent} onPlanDrop={dropPlan}
+        onPlanDrag={beginPlanDrag} onPlanDragEnd={() => { draggedPlan.current = null; }} /> : null}
+      {view === "agenda" ? <AgendaView start={date} items={visibleItems} timeFormat={timeFormat} onItem={openItem} /> : null}
     </div>
   </CalendarShell></CalendarTimeZoneContext.Provider>;
 }
@@ -397,6 +479,7 @@ function CalendarShell({ initialView, initialDate, today, navigate, actions, fil
   const locale = useLocale();
   const mobile = useMobileCalendar();
   function movePeriod(direction: -1 | 1) {
+    if (initialView === "day") return navigate({ date: addCalendarDays(initialDate, direction) });
     if (initialView === "week") return navigate({ date: addCalendarDays(initialDate, direction * 7) });
     if (initialView === "agenda") return navigate({ date: addCalendarDays(initialDate, direction * (mobile ? 1 : 30)) });
     const date = parseDateOnly(initialDate); date.setDate(1); date.setMonth(date.getMonth() + direction);
@@ -405,6 +488,7 @@ function CalendarShell({ initialView, initialDate, today, navigate, actions, fil
 
   const periodLabel = initialView === "month"
     ? dateLabel(initialDate, { month: "long", year: "numeric" }, locale)
+    : initialView === "day" ? dateLabel(initialDate, { weekday: "short", day: "numeric", month: "short", year: "numeric" }, locale)
     : `${dateLabel(getCalendarRange(initialView, initialDate).start, { month: "short", day: "numeric" }, locale)} – ${dateLabel(getCalendarRange(initialView, initialDate).end, { month: "short", day: "numeric", year: "numeric" }, locale)}`;
   const fillsViewport = initialView !== "agenda";
   const week = getCalendarRange("week", initialDate);
@@ -471,10 +555,10 @@ export function CalendarBlueprint({ initialView, initialDate, timeFormat, timeZo
   return <CalendarTimeZoneContext.Provider value={timeZone}><CalendarShell loading initialView={view} initialDate={date} today={instantToDateOnly(new Date().toISOString(), timeZone)} navigate={navigate} actions={
     <div className="calendar-header-actions flex flex-wrap gap-2 sm:justify-end"><Button disabled size="sm" className="calendar-header-primary min-h-11 gap-2 sm:min-h-0"><CalendarPlus aria-hidden="true" className="size-4" />{t("addEvent")}</Button><Button disabled size="sm" className="calendar-desktop-action min-h-11 gap-2 sm:min-h-0" variant="outline"><CalendarOff aria-hidden="true" className="size-4" />{t("absence")}</Button></div>
   } filters={
-    <div className="calendar-toolbar-filters flex flex-wrap items-center gap-2"><SegmentedControl className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto" ariaLabel={t("view")} items={[{ value: "month", label: t("month") }, { value: "week", label: t("week") }, { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") }]} value={view} onValueChange={(nextView) => { if (nextView !== view) navigate({ view: nextView }); }} /><div className="calendar-desktop-scope contents"><CalendarScopePlaceholder scope="project" /><CalendarScopePlaceholder scope="person" /></div><Button disabled size="sm" className="calendar-filter-trigger calendar-toolbar-control gap-2" variant="outline" aria-label={t("filters")}><Filter aria-hidden="true" className="size-4" /><span className="calendar-filter-label">{t("filters")}</span></Button><Button disabled size="sm" className="calendar-toolbar-control calendar-toolbar-icon" variant="outline" aria-label={t("moreActions")}><Ellipsis aria-hidden="true" className="size-4" /></Button></div>
+    <div className="calendar-toolbar-filters flex flex-wrap items-center gap-2"><SegmentedControl className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto" ariaLabel={t("view")} items={[{ value: "month", label: t("month") }, { value: "week", label: t("week") }, { value: "day", label: t("dayView") }, { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") }]} value={view} onValueChange={(nextView) => { if (nextView !== view) navigate({ view: nextView }); }} /><div className="calendar-desktop-scope contents"><CalendarScopePlaceholder scope="project" /><CalendarScopePlaceholder scope="person" /></div><Button disabled size="sm" className="calendar-filter-trigger calendar-toolbar-control gap-2" variant="outline" aria-label={t("filters")}><Filter aria-hidden="true" className="size-4" /><span className="calendar-filter-label">{t("filters")}</span></Button><Button disabled size="sm" className="calendar-toolbar-control calendar-toolbar-icon" variant="outline" aria-label={t("moreActions")}><Ellipsis aria-hidden="true" className="size-4" /></Button></div>
   }>
     {view === "month" ? <MonthView loading anchor={date} today={instantToDateOnly(new Date().toISOString(), timeZone)} items={[]} timeFormat={timeFormat} onDay={() => {}} onItem={() => {}} /> : null}
-    {view === "week" ? <WeekView loading anchor={date} items={[]} timeFormat={timeFormat} onItem={() => {}} /> : null}
+    {view === "week" || view === "day" ? <WeekView day={view === "day"} loading anchor={date} items={[]} timeFormat={timeFormat} onItem={() => {}} /> : null}
     {view === "agenda" ? <AgendaView loading start={date} items={[]} timeFormat={timeFormat} onItem={() => {}} /> : null}
   </CalendarShell></CalendarTimeZoneContext.Provider>;
 }
@@ -519,7 +603,7 @@ function CalendarSettingsDialog({ isOpen, onClose, onSaved, returnFocusRef, time
 }
 
 function CalendarFilterMenu({ data, filters, mobile, projects, people, onChange, onReset }: { data: CalendarCoreData; filters: CalendarFilters; mobile: boolean; onChange: (patch: Partial<CalendarFilters>) => void; onReset: () => void } & Pick<CalendarDataStreams, "projects" | "people">) {
-  const t = useTranslations("Calendar"); const checks: Array<[keyof Pick<CalendarFilters, "events" | "projectDeadlines" | "taskDeadlines" | "loggedWork" | "timeOff" | "birthdays" | "teamAnniversaries" | "salaryPayments" | "studioDaysOff">, string]> = [["events", t("events")], ["projectDeadlines", t("projectDeadlines")], ["taskDeadlines", t("taskDeadlines")], ["loggedWork", t("loggedWork")], ["timeOff", t("teamAvailability")], ["birthdays", t("birthdays")], ["teamAnniversaries", t("teamAnniversaries")], ["studioDaysOff", t("companyDaysOff")]];
+  const t = useTranslations("Calendar"); const checks: Array<[keyof Pick<CalendarFilters, "events" | "projectDeadlines" | "taskDeadlines" | "loggedWork" | "plannedWork" | "timeOff" | "birthdays" | "teamAnniversaries" | "salaryPayments" | "studioDaysOff">, string]> = [["events", t("events")], ["projectDeadlines", t("projectDeadlines")], ["taskDeadlines", t("taskDeadlines")], ["loggedWork", t("loggedWork")], ["plannedWork", t("plannedTasksFilter")], ["timeOff", t("teamAvailability")], ["birthdays", t("birthdays")], ["teamAnniversaries", t("teamAnniversaries")], ["studioDaysOff", t("companyDaysOff")]];
   if (data.isAdmin) checks.push(["salaryPayments", t("salaryPayments")]);
   const activeCount = checks.filter(([key]) => filters[key] !== DEFAULT_CALENDAR_FILTERS[key]).length + Number(Boolean(filters.projectId)) + Number(Boolean(filters.personId)) + Number(filters.mine);
   return <Popover.Root><Popover.Trigger asChild><Button size="sm" className="calendar-filter-trigger calendar-toolbar-control relative gap-2" variant="outline" aria-label={mobile && activeCount ? t("activeFilters", { count: activeCount }) : t("filters")}><Filter aria-hidden="true" className="size-4" /><span className="calendar-filter-label">{t("filters")}</span>{mobile && activeCount ? <span className="calendar-filter-count inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--ui-action-primary)] px-1 text-xs font-semibold text-[var(--ui-action-primary-text)]">{activeCount}</span> : null}</Button></Popover.Trigger><Popover.Portal><Popover.Content aria-label={t("filters")} align="end" sideOffset={6} collisionPadding={8} className={`${styles.filterPanel} z-[80] w-[min(18rem,calc(100vw-1rem))] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-2 text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]`}>
@@ -584,14 +668,24 @@ function MonthView({ anchor, today, items, onDay, onItem, timeFormat, loading = 
     })}</div></div>;
 }
 
-function WeekView({ anchor, items, onItem, onCreate, onEventChange, editAccess, savingKeys, timeFormat, loading = false }: { loading?: boolean; anchor: string; items: CalendarItem[]; onItem: (item: CalendarItem) => void; onCreate?: (range: CalendarEventFormRange) => void; onEventChange?: (item: Extract<CalendarItem, { source: "calendar_event" }>, bounds: WeekEventBounds) => Promise<boolean>; editAccess?: Pick<CalendarCoreData, "currentUserId" | "isAdmin">; savingKeys?: ReadonlySet<string>; timeFormat: CalendarTimeFormat }) {
+function WeekView({ day = false, anchor, items, onItem, onCreate, onEventChange, editAccess, savingKeys, timeFormat, onPlanDrop, onPlanDrag, onPlanDragEnd, loading = false }: {
+  day?: boolean; onPlanDrop?: (date: string, minute: number) => void; onPlanDrag?: (event: DragEvent<HTMLElement>, selection: PlanSelection) => void; onPlanDragEnd?: () => void;
+  loading?: boolean; anchor: string; items: CalendarItem[]; onItem: (item: CalendarItem) => void; onCreate?: (range: CalendarEventFormRange) => void; onEventChange?: (item: Extract<CalendarItem, { source: "calendar_event" }>, bounds: WeekEventBounds) => Promise<boolean>; editAccess?: Pick<CalendarCoreData, "currentUserId" | "isAdmin">; savingKeys?: ReadonlySet<string>; timeFormat: CalendarTimeFormat }) {
   const timeZone = useContext(CalendarTimeZoneContext);
   const showUkraineTime = !isKyivTimeZone(timeZone);
   const t = useTranslations("Calendar");
   const locale = useLocale();
   const itemTitle = useCalendarItemTitle();
-  const start = startOfMondayWeek(anchor);
-  const dates = useMemo(() => Array.from({ length: 7 }, (_, index) => addCalendarDays(start, index)), [start]);
+  const itemType = useCalendarItemTypeLabel();
+  const duration = useLoggedDuration();
+  const start = day ? anchor : startOfMondayWeek(anchor);
+  const dates = useMemo(() => Array.from({ length: day ? 1 : 7 }, (_, index) => addCalendarDays(start, index)), [day, start]);
+  const [planTarget, setPlanTarget] = useState<{ date: string; minute: number } | null>(null);
+  useEffect(() => {
+    function clearDropTarget() { setPlanTarget(null); }
+    window.addEventListener("dragend", clearDropTarget);
+    return () => window.removeEventListener("dragend", clearDropTarget);
+  }, []);
   const allDaySegments = useMemo(() => getWeekAllDaySegments(items, dates), [items, dates]);
   const allDayLanes = Math.max(1, ...allDaySegments.map((segment) => segment.lane + 1));
   const [layoutColumns, setLayoutColumns] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -803,39 +897,60 @@ function WeekView({ anchor, items, onItem, onCreate, onEventChange, editAccess, 
     if (container) container.scrollTop = getInitialWeekScrollTop(dates, new Date(), timeZone);
   }, [dates, timeZone]);
 
-  return <div className="calendar-week-view relative" aria-busy={loading}>{eventError ? <p role="alert" className="absolute right-2 top-2 z-30 max-w-sm rounded-md border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-3 py-2 text-sm text-[var(--ui-danger-text)]">{eventError}</p> : null}<p id="week-scroll-hint" className="border-b border-[var(--ui-border-subtle)] px-3 py-2 text-xs text-[var(--ui-text-muted)] md:hidden">{t("weekScrollHint")}</p><div ref={horizontalScrollRef} onScroll={clearCreationPreview} aria-describedby="week-scroll-hint" aria-label={t("weeklyCalendar")} className="calendar-week-horizontal overflow-x-auto overscroll-x-contain"><div className={`calendar-week-content min-w-[840px] sm:min-w-[900px] ${showUkraineTime ? "[--calendar-hour-width:4.5rem]" : ""}`}>
-    <div className="calendar-week-fixed-row calendar-week-grid border-b border-[var(--ui-border)]">
+  return <div className={`calendar-week-view relative${day ? " [--calendar-day-columns:1]" : ""}`} aria-busy={loading}>{eventError ? <p role="alert" className="absolute right-2 top-2 z-30 max-w-sm rounded-md border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-3 py-2 text-sm text-[var(--ui-danger-text)]">{eventError}</p> : null}{day ? null : <p id="week-scroll-hint" className="border-b border-[var(--ui-border-subtle)] px-3 py-2 text-xs text-[var(--ui-text-muted)] md:hidden">{t("weekScrollHint")}</p>}<div ref={horizontalScrollRef} onScroll={clearCreationPreview} aria-describedby={day ? undefined : "week-scroll-hint"} aria-label={t(day ? "dailyCalendar" : "weeklyCalendar")} className="calendar-week-horizontal overflow-x-auto overscroll-x-contain"><div className={`calendar-week-content ${day ? "min-w-0" : "min-w-[840px] sm:min-w-[900px]"} ${showUkraineTime ? "[--calendar-hour-width:4.5rem]" : ""}`}>
+    {day ? null : <div className="calendar-week-fixed-row calendar-week-grid border-b border-[var(--ui-border)]">
       <div className="border-r border-[var(--ui-border)]" />
-      {dates.map((date, dayIndex) => <div key={date} className={`border-r border-[var(--ui-border)] px-2 py-3 text-center text-xs font-semibold ${currentTime?.dayIndex === dayIndex ? "bg-[var(--ui-surface-subtle)] text-[var(--ui-text)]" : "text-[var(--ui-text-muted)]"}`}><span className="block uppercase tracking-wide">{dateLabel(date, { weekday: "short" }, locale)}</span><span className="mt-1 block text-sm">{dateLabel(date, { month: "short", day: "numeric" }, locale)}</span></div>)}
-    </div>
-    <div className="calendar-week-fixed-row calendar-week-grid border-b border-[var(--ui-border)]">
-      <div className="border-r border-[var(--ui-border)] px-2 py-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-text-subtle)]">{t("allDay")}</div>
-      <div className="relative col-span-7 grid grid-cols-7 gap-y-1 px-1 py-1" style={{ minHeight: allDayLanes * 22 + 8, gridTemplateRows: `repeat(${allDayLanes}, 20px)` }}>
+      {dates.map((date, dayIndex) => <div key={date} className={`border-r border-[var(--ui-border)] px-2 py-2 text-center text-xs font-semibold ${currentTime?.dayIndex === dayIndex ? "bg-[var(--ui-surface-subtle)] text-[var(--ui-text)]" : "text-[var(--ui-text-muted)]"}`}><span className="block uppercase tracking-wide">{dateLabel(date, { weekday: "short" }, locale)}</span><span className="mt-1 block text-sm">{dateLabel(date, { month: "short", day: "numeric" }, locale)}</span></div>)}
+    </div>}
+    {allDaySegments.length > 0 ? <div className="calendar-week-fixed-row calendar-week-grid border-b border-[var(--ui-border)]">
+      <div className="border-r border-[var(--ui-border)] px-1 py-2 text-center text-[10px] font-semibold text-[var(--ui-text-secondary)]">{t("dayLevel")}</div>
+      <div className="relative grid max-h-24 gap-y-1 overflow-y-auto px-1 py-1" style={{ gridColumn: `span ${dates.length}`, gridTemplateColumns: `repeat(${dates.length}, minmax(0, 1fr))`, minHeight: Math.min(96, allDayLanes * 22 + 8), gridTemplateRows: `repeat(${allDayLanes}, 20px)` }}>
         {allDaySegments.map((segment) => { const title = itemTitle(segment.item); return <Tooltip content={title} key={segment.segmentId}><button data-instaload-arrival={segment.segmentId} type="button" onClick={() => onItem(segment.item)} aria-label={`${title}, ${dateLabel(segment.visibleStartDate)} to ${dateLabel(segment.visibleEndDate)}`} className={`calendar-week-all-day min-w-0 border-l-2 px-2 text-left text-xs font-medium leading-5 focus:outline-none focus:ring-2 focus:ring-[var(--ui-focus)] focus:ring-offset-1 ${itemTone(segment.item)} ${segment.continuesBefore ? "rounded-l-none" : "rounded-l-sm"} ${segment.continuesAfter ? "rounded-r-none" : "rounded-r-sm"}`} style={{ gridColumn: `${segment.startColumn} / span ${segment.columnSpan}`, gridRow: segment.lane + 1 }}><span className="flex min-w-0 items-center gap-1"><CalendarChipIcon item={segment.item} /><span className="truncate">{title}</span></span></button></Tooltip>; })}
       </div>
-    </div>
+    </div> : null}
     <div ref={scrollRef} onScroll={clearCreationPreview} className="calendar-week-timeline max-h-[36rem] overflow-y-auto">
       <div className="calendar-week-grid">
-        <div className="sticky left-0 z-20 bg-[var(--ui-surface)]">{Array.from({ length: 24 }, (_, hour) => <div key={hour} className="border-r border-b border-[var(--ui-border)] last:border-b-0 pr-2 pt-1 text-right text-[10px] text-[var(--ui-text-secondary)]" style={{ height: 60 * pixelsPerMinute }}>{formatCalendarClockTime(hour, 0, timeFormat)}{showUkraineTime ? <span className="block text-[9px] font-normal text-[var(--ui-text-secondary)]">UA {kyivGutterTime(dates[0], hour, timeZone, timeFormat)}</span> : null}</div>)}</div>
-        {dates.map((date, dayIndex) => <div key={date} data-week-date={date} className={`relative border-r border-[var(--ui-border)] ${onCreate && !loading ? "cursor-crosshair select-none" : ""} ${dayIndex === currentTime?.dayIndex ? "bg-[var(--ui-surface-subtle)]" : ""}`} style={{ height: 24 * 60 * pixelsPerMinute, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${60 * pixelsPerMinute - 1}px, var(--ui-calendar-gridline) ${60 * pixelsPerMinute}px)`, backgroundSize: "100% calc(100% - 1px)", backgroundRepeat: "no-repeat" }} onPointerDown={(event) => startSelection(event, date)} onPointerMove={moveSelection} onPointerLeave={clearCreationPreview} onPointerUp={finishSelection} onPointerCancel={cancelSelection} onLostPointerCapture={cancelSelection} onClick={(event) => {
+        <div className="sticky left-0 z-20 bg-[var(--ui-surface)]">{Array.from({ length: 24 }, (_, hour) => <div key={hour} className="border-r border-b border-[var(--ui-border)] last:border-b-0 pr-2 pt-1 text-right text-[11px] tabular-nums text-[var(--ui-text-secondary)]" style={{ height: 60 * pixelsPerMinute }}>{formatCalendarClockTime(hour, 0, timeFormat)}{showUkraineTime ? <span className="block text-[9px] font-normal text-[var(--ui-text-secondary)]">UA {kyivGutterTime(dates[0], hour, timeZone, timeFormat)}</span> : null}</div>)}</div>
+        {dates.map((date, dayIndex) => <div key={date} data-week-date={date} className={`relative border-r border-[var(--ui-border)] ${onCreate && !loading ? "cursor-crosshair select-none" : ""} ${dayIndex === currentTime?.dayIndex ? "bg-[var(--ui-surface-subtle)]" : ""}`} style={{ height: 24 * 60 * pixelsPerMinute, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${60 * pixelsPerMinute - 1}px, var(--ui-calendar-gridline) ${60 * pixelsPerMinute}px)`, backgroundSize: "100% calc(100% - 1px)", backgroundRepeat: "no-repeat" }} onDragOver={(event) => {
+          if (!onPlanDrop || !event.dataTransfer.types.includes(TASK_PLAN_DRAG_TYPE)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = event.dataTransfer.effectAllowed === "move" ? "move" : "copy";
+          const minute = Math.min(1425, Math.floor(getWeekPointerMinute(event.clientY - event.currentTarget.getBoundingClientRect().top) / 15) * 15);
+          setPlanTarget(current => current?.date === date && current.minute === minute ? current : { date, minute });
+        }} onDragLeave={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.clientX <= rect.left || event.clientX >= rect.right || event.clientY <= rect.top || event.clientY >= rect.bottom) setPlanTarget(null);
+        }} onDrop={event => {
+          if (!onPlanDrop || !event.dataTransfer.types.includes(TASK_PLAN_DRAG_TYPE)) return;
+          event.preventDefault();
+          setPlanTarget(null);
+          onPlanDrop(date, getWeekPointerMinute(event.clientY - event.currentTarget.getBoundingClientRect().top));
+        }} onPointerDown={(event) => startSelection(event, date)} onPointerMove={moveSelection} onPointerLeave={clearCreationPreview} onPointerUp={finishSelection} onPointerCancel={cancelSelection} onLostPointerCapture={cancelSelection} onClick={(event) => {
           if (event.target !== event.currentTarget || event.button !== 0 || loading || !onCreate) return;
           if (cardPointerDownRef.current) { cardPointerDownRef.current = false; return; }
           if (suppressClickRef.current) { suppressClickRef.current = false; return; }
           onCreate(getWeekCreationRange(date, getWeekPointerMinute(event.clientY - event.currentTarget.getBoundingClientRect().top)));
         }}>
+          {planTarget?.date === date ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-20 h-px bg-[var(--ui-info-accent)]" style={{ top: planTarget.minute * pixelsPerMinute }}><span className="rounded-sm bg-[var(--ui-info-surface)] px-1 text-xs font-medium tabular-nums text-[var(--ui-info-text)]">{formatCalendarClockTime(Math.floor(planTarget.minute / 60), planTarget.minute % 60, timeFormat)}</span></div> : null}
           {(timedByDate.get(date) ?? []).map((segment) => {
             const title = itemTitle(segment.item);
             const placement = previewColumns?.get(segment.segmentId) ?? segment;
-            const timeLabel = segment.item.source === "crm_interview" ? formatCalendarTime(segment.item.startsAt, timeFormat, timeZone) : segment.item.source === "calendar_event" || segment.item.source === "crm_follow_up"
-              ? `${formatCalendarTime(segment.item.startsAt, timeFormat, timeZone)}–${formatCalendarTime(segment.item.endsAt, timeFormat, timeZone)}`
-              : `${formatCalendarWallTime(segment.item.startTime ?? "00:00", timeFormat)}–${formatCalendarWallTime(segment.item.endTime ?? "00:00", timeFormat)}`;
-            const location = segment.item.source === "calendar_event" ? segment.item.location : null;
-            const details = [title, timeLabel, location].filter(Boolean).join("\n");
+            const item = segment.item;
+            const isWork = item.source === "work_log_entry" || item.source === "task_plan_slot";
+            const timeLabel = item.source === "crm_interview" ? formatCalendarTime(item.startsAt, timeFormat, timeZone) : "startsAt" in item && item.startsAt && item.endsAt
+              ? `${formatCalendarTime(item.startsAt, timeFormat, timeZone)}–${formatCalendarTime(item.endsAt, timeFormat, timeZone)}`
+              : "startTime" in item ? `${formatCalendarWallTime(item.startTime ?? "00:00", timeFormat)}–${formatCalendarWallTime(item.endTime ?? "00:00", timeFormat)}` : "";
+            const location = item.source === "calendar_event" ? item.location : isWork ? item.projectName : null;
+            const details = [title, timeLabel, location, isWork ? `${itemType(item)} · ${duration(item.minutes)}` : null].filter(Boolean).join("\n");
+            const draggablePlan = item.source === "task_plan_slot" && editAccess?.currentUserId === item.userId && Boolean(onPlanDrag);
             const saving = savingKeys?.has(segment.item.key) ?? false;
             const editable = Boolean(!saving && onEventChange && editAccess && canEditWeekEvent(segment.item, editAccess));
             const lastSegment = segment.item.source === "calendar_event" && !getTimedWeekSegments([segment.item], [addCalendarDays(date, 1)], timeZone).length;
-            return <div key={segment.segmentId} data-week-segment={segment.segmentId} className={`calendar-week-event-shell absolute ${itemTone(segment.item)}`} data-editable={editable || undefined} data-saving={saving || undefined} data-editing={editingKey === segment.item.key ? eventGestureRef.current?.mode : undefined} data-short={getTimedEventHeight(segment.startMinute, segment.endMinute, pixelsPerMinute) < 16 || undefined} style={{ top: segment.startMinute * pixelsPerMinute, height: getTimedEventHeight(segment.startMinute, segment.endMinute, pixelsPerMinute), left: `calc(${(placement.column / placement.columnCount) * 100}% + 2px)`, width: `calc(${100 / placement.columnCount}% - 4px)` }}><Tooltip content={editingKey ? "" : details}><button data-instaload-arrival={segment.segmentId} type="button" onPointerDown={(event) => startEventEdit(event, segment.item, date, "move")} onPointerMove={moveEventEdit} onPointerUp={(event) => { void finishEventEdit(event); }} onPointerCancel={cancelEventEdit} onLostPointerCapture={cancelEventEdit} onClick={(event) => { event.stopPropagation(); if (event.detail && suppressClickRef.current) { suppressClickRef.current = false; return; } onItem(segment.item); }} aria-busy={saving} aria-label={`${details.replaceAll("\n", ", ")}${saving ? `, ${t("saving")}` : ""}`} className={`calendar-week-event absolute inset-0 w-full overflow-hidden border-l-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${itemTone(segment.item)}`}>
-              <WeekEventContent title={title} timeLabel={timeLabel} location={location} icon={<CalendarChipIcon item={segment.item} />} />
+            return <div key={segment.segmentId} data-week-segment={segment.segmentId} className={`calendar-week-event-shell absolute ${itemTone(segment.item)}`} data-editable={editable || undefined} data-saving={saving || undefined} data-editing={editingKey === segment.item.key ? eventGestureRef.current?.mode : undefined} data-short={getTimedEventHeight(segment.startMinute, segment.endMinute, pixelsPerMinute) < 16 || undefined} style={{ top: segment.startMinute * pixelsPerMinute, height: getTimedEventHeight(segment.startMinute, segment.endMinute, pixelsPerMinute), left: `calc(${(placement.column / placement.columnCount) * 100}% + 2px)`, width: `calc(${100 / placement.columnCount}% - 4px)` }}><Tooltip content={editingKey ? "" : details}><button data-instaload-arrival={segment.segmentId} type="button" draggable={draggablePlan || undefined}
+              onDragStart={event => { if (draggablePlan && item.source === "task_plan_slot") onPlanDrag?.(event, { slot: item }); }}
+              onDragEnd={() => { setPlanTarget(null); onPlanDragEnd?.(); }}
+              onPointerDown={(event) => startEventEdit(event, segment.item, date, "move")} onPointerMove={moveEventEdit} onPointerUp={(event) => { void finishEventEdit(event); }} onPointerCancel={cancelEventEdit} onLostPointerCapture={cancelEventEdit} onClick={(event) => { event.stopPropagation(); if (event.detail && suppressClickRef.current) { suppressClickRef.current = false; return; } onItem(segment.item); }} aria-busy={saving} aria-label={`${details.replaceAll("\n", ", ")}${saving ? `, ${t("saving")}` : ""}`} className={`calendar-week-event absolute inset-0 w-full overflow-hidden border-l-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${itemTone(segment.item)} ${item.source === "task_plan_slot" ? "border border-dashed rounded-sm border-l [@media(hover:hover)_and_(pointer:fine)]:cursor-grab" : isWork ? "border-l" : ""}`}>
+              <WeekEventContent title={title} timeLabel={timeLabel} location={location} work={isWork} icon={<CalendarChipIcon item={segment.item} />} />
             </button></Tooltip>{saving ? <span role="status" className="calendar-week-saving" aria-label={`${title}: ${t("saving")}`}><LoaderCircle aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" /></span> : null}{editable && lastSegment ? <button type="button" aria-label={`${t("endTime")}: ${title}`} className={`calendar-week-resize-handle text-current`} onPointerDown={(event) => startEventEdit(event, segment.item, date, "resize")} onPointerMove={moveEventEdit} onPointerUp={(event) => { void finishEventEdit(event); }} onPointerCancel={cancelEventEdit} onLostPointerCapture={cancelEventEdit} onClick={(event) => { event.stopPropagation(); if (event.detail && suppressClickRef.current) { suppressClickRef.current = false; return; } onItem(segment.item); }}><span aria-hidden="true" /></button> : null}</div>;
           })}
           {selection?.date === date ? <div role="status" className="pointer-events-none absolute inset-x-0 z-20 overflow-hidden rounded-sm border border-[var(--ui-info-border)] bg-[var(--ui-info-surface)]/60 px-1 text-xs font-medium text-[var(--ui-info-text)]" style={{ top: selection.startMinute * pixelsPerMinute, height: (selection.endMinute - selection.startMinute) * pixelsPerMinute }}><span className="sticky top-0 block truncate">{formatCalendarClockTime(Math.floor(selection.startMinute / 60), selection.startMinute % 60, timeFormat)}–{formatCalendarClockTime(Math.floor(selection.endMinute / 60) % 24, selection.endMinute % 60, timeFormat)}</span></div> : null}
@@ -872,7 +987,7 @@ function DayDetails({ items, onItem, timeFormat }: { date: string; items: Calend
   return <div className="space-y-2">{items.map((item) => <button key={item.key} type="button" onClick={() => onItem(item)} className={`w-full rounded-xl border-l-4 p-3 text-left ${itemTone(item)}`}><p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide opacity-70"><CalendarChipIcon item={item} size="size-3.5" />{itemTypeLabel(item)}</p><p className="mt-1 font-semibold">{itemTitle(item)}</p>{timedItemStart(item) ? <p className="mt-1 text-sm">{formatCalendarTime(timedItemStart(item) ?? "", timeFormat, timeZone)}{item.source === "calendar_event" ? `–${formatCalendarTime(item.endsAt, timeFormat, timeZone)}` : ""}</p> : null}</button>)}</div>;
 }
 
-function ItemPanel({ saving = false, isOpen, onExited, item, data, projects, onClose, onEdit, onMutated, timeFormat }: { saving?: boolean; isOpen: boolean; onExited: () => void; item: CalendarItem; data: CalendarCoreData; projects: Promise<CalendarProject[]>; onClose: () => void; onEdit: (item: Extract<CalendarItem, { source: "calendar_event" }>) => void; onMutated: (item: CalendarItem | null, removedKey: string | null) => void; timeFormat: CalendarTimeFormat }) {
+function ItemPanel({ saving = false, isOpen, onExited, item, data, projects, onClose, onEdit, onEditWork, onMutated, timeFormat }: { saving?: boolean; isOpen: boolean; onExited: () => void; item: CalendarItem; data: CalendarCoreData; projects: Promise<CalendarProject[]>; onClose: () => void; onEdit: (item: Extract<CalendarItem, { source: "calendar_event" }>) => void; onEditWork: (item: Extract<CalendarItem, { source: "task_plan_slot" | "work_log_entry" }>) => void; onMutated: (item: CalendarItem | null, removedKey: string | null) => void; timeFormat: CalendarTimeFormat }) {
   const timeZone = useContext(CalendarTimeZoneContext);
   const t = useTranslations("Calendar"); const locale = useLocale(); const timeOff = useTranslations("TimeOff"); const status = useTranslations("Status"); const priority = useTranslations("Priority");
   const itemTitle = useCalendarItemTitle();
@@ -906,12 +1021,18 @@ function ItemPanel({ saving = false, isOpen, onExited, item, data, projects, onC
   }
   async function timeOffAction(action: "approve" | "reject" | "cancel") { if (item.source !== "time_off_request_admin" || timeOffMutationInFlight.current) return; if (action === "cancel" && !window.confirm(t("cancelRequestConfirm"))) return; timeOffMutationInFlight.current = true; setPending(true); setError(""); try { const result = await updateTimeOffRequest(item.id, action, reviewNote); if (isTimeOffMutationResult(result)) onMutated(result.item ?? null, result.removedKey ?? null); else setError(timeOff("requestUpdateFailed")); } catch { setError(timeOff("requestUpdateFailed")); } finally { timeOffMutationInFlight.current = false; setPending(false); } }
   return <DetailPanel isOpen={isOpen} onExited={onExited} title={itemTitle(item)} eyebrow={itemEyebrow} item={item} onClose={pending ? () => undefined : onClose}>{error ? <p role="alert" className="mb-4 rounded-xl bg-[var(--ui-danger-surface)] p-3 text-sm text-[var(--ui-danger-text)]">{error}</p> : null}<div className="space-y-6 text-sm">
-    <section><h3 className="font-semibold text-[var(--ui-text)]">{t("when")}</h3><p className="mt-2 text-[var(--ui-text-secondary)]">{item.source === "calendar_event" ? item.allDay ? `${dateLabel(item.startDate, { month: "long", day: "numeric", year: "numeric" }, locale)}${item.endDate !== item.startDate ? ` – ${dateLabel(item.endDate, { month: "long", day: "numeric", year: "numeric" }, locale)}` : ""}` : `${formatCalendarDateTime(item.startsAt, locale, timeFormat, timeZone)} – ${formatCalendarDateTime(item.endsAt, locale, timeFormat, timeZone)}` : item.source === "crm_follow_up" || item.source === "crm_interview" ? formatCalendarDateTime(item.startsAt, locale, timeFormat, timeZone) : `${dateLabel(item.startDate, item.source === "birthday" || item.source === "team_anniversary" ? { month: "long", day: "numeric" } : { month: "long", day: "numeric", year: "numeric" })}${item.endDate !== item.startDate ? ` – ${dateLabel(item.endDate, { month: "long", day: "numeric", year: "numeric" })}` : ""}`}</p></section>
+    <section><h3 className="font-semibold text-[var(--ui-text)]">{t("when")}</h3><p className="mt-2 text-[var(--ui-text-secondary)]">{item.source === "calendar_event" ? item.allDay ? `${dateLabel(item.startDate, { month: "long", day: "numeric", year: "numeric" }, locale)}${item.endDate !== item.startDate ? ` – ${dateLabel(item.endDate, { month: "long", day: "numeric", year: "numeric" }, locale)}` : ""}` : `${formatCalendarDateTime(item.startsAt, locale, timeFormat, timeZone)} – ${formatCalendarDateTime(item.endsAt, locale, timeFormat, timeZone)}` : (item.source === "task_plan_slot" || item.source === "work_log_entry") && !item.allDay ? `${formatCalendarDateTime(item.startsAt, locale, timeFormat, timeZone)} – ${formatCalendarTime(item.endsAt, timeFormat, timeZone)}` : item.source === "crm_follow_up" || item.source === "crm_interview" ? formatCalendarDateTime(item.startsAt, locale, timeFormat, timeZone) : `${dateLabel(item.startDate, item.source === "birthday" || item.source === "team_anniversary" ? { month: "long", day: "numeric" } : { month: "long", day: "numeric", year: "numeric" })}${item.endDate !== item.startDate ? ` – ${dateLabel(item.endDate, { month: "long", day: "numeric", year: "numeric" })}` : ""}`}</p></section>
     {item.source === "birthday" || item.source === "team_anniversary" || item.source === "salary_payment" ? <section className="flex items-center gap-3 border-t border-[var(--ui-border-subtle)] pt-4"><UserAvatar decorative imageUrl={item.member.avatarUrl} name={item.member.fullName} size="sm" /><div><h3 className="font-semibold text-[var(--ui-text)]">{item.member.fullName}</h3><p className="text-sm text-[var(--ui-text-secondary)]">{item.source === "team_anniversary" ? t("teamAnniversaryDuration", { count: item.anniversaryYears }) : itemTypeLabel(item)}</p></div></section> : null}
     {item.source === "calendar_event" ? <><CalendarEventDetails item={item} data={data} projects={projects} pending={pending} onRespond={(inviteId, invitationStatus) => void respondToInvitation(inviteId, invitationStatus)} />{(data.isAdmin || item.organizer.id === data.currentUserId) ? <div className="calendar-event-actions flex flex-wrap items-start gap-2">{canEditCalendarEvent(item, data) ? <Button disabled={pending || saving} onClick={() => onEdit(item)}>{t("editEvent")}</Button> : null}<CalendarEventCancelAction key={item.key} disabled={pending || saving || !isOpen} occurrence={Boolean(item.occurrenceStart)} onConfirm={(scope) => { void cancelEvent(scope); }} /></div> : null}</> : null}
     {item.source === "project_deadline" ? <><p className="text-[var(--ui-text-secondary)]">{item.project.clientName ?? t("projectMilestone")} · {status(item.project.status)}</p><ProjectNavigationLink href={`/projects/${item.project.id}`} label={t("openProject")} name={item.project.name} /></> : null}
     {item.source === "task_deadline" ? <><p className="whitespace-pre-wrap text-[var(--ui-text-secondary)]">{item.task.description || t("taskDescription")}</p><dl className="grid grid-cols-2 gap-4"><div><dt className="text-[var(--ui-text-muted)]">{t("assignee")}</dt><dd>{item.task.assigneeName}</dd></div><div><dt className="text-[var(--ui-text-muted)]">{t("status")}</dt><dd>{status(item.task.status)}</dd></div><div><dt className="text-[var(--ui-text-muted)]">{t("priority")}</dt><dd className="inline-flex items-center gap-1.5"><TaskPriorityIcon priority={item.task.priority} />{priority(item.task.priority)}</dd></div></dl><ProjectNavigationLink href={`/projects/${item.task.projectId}`} label={t("openTask", { project: item.task.projectName })} name={item.task.projectName} /></> : null}
-    {item.source === "work_log_entry" ? <><p className="text-[var(--ui-text-secondary)]">{t("recordedDuration", { duration: loggedDuration(item.minutes) })}</p><ProjectNavigationLink href={`/projects/${item.projectId}?task=${item.taskId}`} label={t("openTask", { project: item.projectName })} name={item.projectName} /></> : null}
+    {item.source === "work_log_entry" || item.source === "task_plan_slot" ? <>
+      <p className="text-[var(--ui-text-secondary)]">{t(item.source === "work_log_entry" ? "recordedDuration" : "plannedDuration", { duration: loggedDuration(item.minutes) })}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <ProjectNavigationLink href={`/projects/${item.projectId}?task=${item.taskId}`} label={t("openTask", { project: item.projectName })} name={item.projectName} />
+        {item.userId === data.currentUserId ? <Button size="sm" variant="outline" onClick={() => onEditWork(item)}>{t(item.source === "task_plan_slot" ? "editPlan" : "editRecordedTime")}</Button> : null}
+      </div>
+    </> : null}
     {item.source === "crm_interview" || (item.source === "calendar_event" && item.candidateId && data.isAdmin) ? <Button asChild><Link href={`/crm/candidates?candidate=${item.candidateId}`}>{t("openCandidate")}</Link></Button> : null}
     {item.source === "crm_follow_up" ? <Button asChild><Link href={`/crm/leads?lead=${item.id}`}><PhoneCall className="size-4" aria-hidden="true" />{t("openLead")}</Link></Button> : null}
     {item.source === "time_off" ? <p className="text-[var(--ui-text-secondary)]">{t("privateDetails", { name: item.subjectName })}</p> : null}

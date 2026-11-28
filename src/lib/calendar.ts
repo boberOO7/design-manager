@@ -5,6 +5,7 @@ export const DEFAULT_CALENDAR_FILTERS: CalendarFilters = {
   projectDeadlines: true,
   taskDeadlines: false,
   loggedWork: true,
+  plannedWork: true,
   timeOff: true,
   birthdays: true,
   teamAnniversaries: true,
@@ -144,7 +145,7 @@ export function getCalendarRange(view: CalendarView, anchor: string): { start: s
     const start = startOfMondayWeek(anchor);
     return { start, end: addCalendarDays(start, 6) };
   }
-  return { start: anchor, end: addCalendarDays(anchor, 29) };
+  return { start: anchor, end: view === "day" ? anchor : addCalendarDays(anchor, 29) };
 }
 
 export function itemOccursOn(item: CalendarItem, date: string): boolean {
@@ -152,7 +153,7 @@ export function itemOccursOn(item: CalendarItem, date: string): boolean {
 }
 
 export function calendarItemTimestamp(item: CalendarItem): number {
-  if ((item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview") && !item.allDay) return new Date(item.startsAt).getTime();
+  if (!item.allDay && "startsAt" in item && item.startsAt) return Date.parse(item.startsAt);
   return parseDateOnly(item.startDate).getTime();
 }
 
@@ -226,6 +227,7 @@ export function isCalendarItemRelevantToUser(item: CalendarItem, userId: string)
     case "task_deadline":
       return item.task.assigneeId === userId;
     case "work_log_entry":
+    case "task_plan_slot":
       return item.userId === userId;
     case "crm_interview":
     case "crm_follow_up":
@@ -254,6 +256,7 @@ export function filterCalendarItems(items: CalendarItem[], filters: CalendarFilt
     if (item.source === "project_deadline" && !filters.projectDeadlines) return false;
     if (item.source === "task_deadline" && !filters.taskDeadlines) return false;
     if (item.source === "work_log_entry" && !filters.loggedWork) return false;
+    if (item.source === "task_plan_slot" && !filters.plannedWork) return false;
     if ((item.source === "time_off" || item.source === "time_off_request_admin") && !filters.timeOff) return false;
     if (item.source === "birthday" && !filters.birthdays) return false;
     if (item.source === "team_anniversary" && !filters.teamAnniversaries) return false;
@@ -428,7 +431,7 @@ export function getMonthLayoutSegments(items: CalendarItem[], dates: string[]): 
 }
 
 export function getWeekAllDaySegments(items: CalendarItem[], dates: string[]): MonthLayoutSegment[] {
-  if (dates.length !== 7) throw new Error("Week all-day layout requires exactly 7 dates");
+  if (dates.length !== 1 && dates.length !== 7) throw new Error("Timed calendar layout requires one day or one week");
   const visibleStart = dates[0];
   const visibleEnd = dates[dates.length - 1];
   if (!visibleStart || !visibleEnd) return [];
@@ -463,7 +466,7 @@ function getZonedDateTime(value: string | Date, timeZone: string): ZonedDateTime
   return { date: `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`, minute: parts.hour * 60 + parts.minute };
 }
 
-type TimedWeekItem = Extract<CalendarItem, { source: "calendar_event" | "crm_follow_up" | "crm_interview" | "time_off" | "time_off_request_admin" }>;
+type TimedWeekItem = Extract<CalendarItem, { source: "calendar_event" | "crm_follow_up" | "crm_interview" | "time_off" | "time_off_request_admin" | "work_log_entry" | "task_plan_slot" }>;
 
 export type TimedWeekSegment = { itemId: string; segmentId: string; item: TimedWeekItem; date: string; startMinute: number; endMinute: number };
 export type TimedWeekLayoutSegment = TimedWeekSegment & { column: number; columnCount: number };
@@ -490,8 +493,7 @@ function timeToMinute(value: string): number | null {
 }
 
 function getTimedWeekItemRange(item: CalendarItem, timeZone: string): { item: TimedWeekItem; start: ZonedDateTime; end: ZonedDateTime } | null {
-  if (item.source === "calendar_event" || item.source === "crm_follow_up" || item.source === "crm_interview") {
-    if (item.allDay) return null;
+  if (!item.allDay && "startsAt" in item && item.startsAt && item.endsAt) {
     return { item, start: getZonedDateTime(item.startsAt, timeZone), end: getZonedDateTime(item.endsAt, timeZone) };
   }
   if ((item.source !== "time_off" && item.source !== "time_off_request_admin") || item.allDay || !item.startTime || !item.endTime) return null;

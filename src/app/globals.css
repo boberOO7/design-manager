@@ -363,7 +363,7 @@ body,
 .calendar-week-fixed-row { overflow: hidden; flex-shrink: 0; }
 .calendar-week-grid {
   display: grid;
-  grid-template-columns: var(--calendar-hour-width, 3.5rem) repeat(7, minmax(0, 1fr));
+  grid-template-columns: var(--calendar-hour-width, 3.5rem) repeat(var(--calendar-day-columns, 7), minmax(0, 1fr));
 }
 
 .calendar-week-grid > :last-child { border-right-width: 0; }
@@ -643,6 +643,12 @@ body,
   .calendar-week-event-content { padding: 2px 4px; }
   .calendar-week-event-icon { display: inline-flex; }
   .calendar-week-event-meta { display: block; }
+}
+
+@container (min-width: 110px) and (min-height: 48px) {
+  .calendar-week-event-content[data-work-time] .calendar-week-event-meta { font-size: 11px; line-height: 14px; }
+  .calendar-week-event-content[data-work-time] .calendar-week-event-location { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .calendar-week-event-content[data-work-time] .calendar-week-event-location-separator { display: none; }
 }
 
 /* During editing, a compact card prioritizes its new time over a clipped second row. */

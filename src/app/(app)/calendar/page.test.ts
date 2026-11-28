@@ -15,7 +15,7 @@ const streams: CalendarDataStreams = {
 beforeEach(() => { mocks.getCalendarStreams.mockReset().mockResolvedValue(streams); });
 
 describe("Calendar page shared snapshot", () => {
-  it.each(["month", "week", "agenda"])("loads the same complete range for %s and streams unresolved data", async (view) => {
+  it.each(["month", "week", "day", "agenda"])("loads the same complete range for %s and streams unresolved data", async (view) => {
     const page = await CalendarPage({ searchParams: Promise.resolve({ view, date: "2026-11-30" }) });
     expect(mocks.getCalendarStreams).toHaveBeenCalledExactlyOnceWith({ start: "2026-10-26", end: "2026-12-29" });
     expect(page.props).toMatchObject({ initialView: view, initialDate: "2026-11-30", streams: { data: streams.data, projects: streams.projects, people: streams.people } });

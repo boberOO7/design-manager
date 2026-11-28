@@ -5,12 +5,15 @@ import { isActivityChange, isActivityChanges } from "@/lib/project-activity";
 import { materializeStatisticsEvents, calendarStatisticsAssignments, STATISTICS_CALENDAR_TYPES, type StatisticsCalendarEvent } from "@/lib/statistics-calendar";
 import { summarizeDailyCalendarWork } from "@/lib/calendar-work-time";
 import type { Database } from "@/types/database.types";
+import { isValidTaskTimeBlocks, taskTimeBlocksSchema, type TaskTimeBlock } from "@/lib/task-work-timeline";
+import { DEFAULT_WORKDAY_GUIDE, workdayGuideSchema } from "@/lib/workday-guide";
 import { taskStageSchema } from "@/lib/task-stages";
 
 type Tables = Database["public"]["Tables"];
 export const INTERNAL_WORK_TYPES = ["team_walkthrough", "studio_work"] as const;
 export type WorkLogEntry = Pick<Tables["work_log_entries"]["Row"], "activity_kind" | "task_id" | "review_round_id" | "minutes">
-  & Partial<Pick<Tables["work_log_entries"]["Row"], "internal_activity_type" | "correction_id">>;
+  & Partial<Pick<Tables["work_log_entries"]["Row"], "internal_activity_type" | "correction_id">>
+  & { time_blocks?: TaskTimeBlock[] };
 export type ReviewStatisticsRound = Pick<Tables["task_review_rounds"]["Row"], "id" | "reviewer_id" | "completed_at" | "result"> & {
   reviewers: Array<Pick<Tables["task_review_round_reviewers"]["Row"], "reviewer_id" | "approved_at">>;
 };
@@ -23,6 +26,7 @@ const entryFields = z.object({
   activity_kind: z.enum(["task", "review", "internal"]), task_id: z.uuid().nullable(), review_round_id: z.uuid().nullable(),
   internal_activity_type: z.enum(INTERNAL_WORK_TYPES).nullable().default(null),
   minutes: z.number().int().positive().max(2147483647),
+  time_blocks: taskTimeBlocksSchema.optional(),
 });
 export const workLogTimerSnapshotSchema = z.object({ entries: z.array(entryFields),
   timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()), changed: z.boolean(), studioId: z.uuid().nullable() });
@@ -30,8 +34,11 @@ const entrySchema = entryFields.refine(row => row.activity_kind === "internal"
   ? row.internal_activity_type !== null && row.task_id === null && row.review_round_id === null && !row.correction_id
   : row.internal_activity_type === null && row.task_id !== null && (row.activity_kind === "review") === (row.review_round_id !== null));
 export const workLogInputSchema = z.object({
-  date: z.iso.date(), entries: z.array(entrySchema), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).optional(),
-}).refine(({ entries }) => new Set(entries.map(workLogRowKey)).size === entries.length);
+  date: z.iso.date(), entries: z.array(entrySchema), lunchBreaks: taskTimeBlocksSchema.optional(), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).optional(),
+}).refine(({ entries }) => new Set(entries.map(workLogRowKey)).size === entries.length)
+  .refine(({ date, lunchBreaks }) => !lunchBreaks || isValidTaskTimeBlocks(lunchBreaks, date, Number.POSITIVE_INFINITY))
+  .refine(({ date, entries }) => entries.every(row => !row.time_blocks?.length
+    || (row.activity_kind === "task" && isValidTaskTimeBlocks(row.time_blocks, date, row.minutes))));
 
 const workLogProjectFields = {
   projectId: z.uuid().nullable(), stage: taskStageSchema.nullable(), stageName: z.string().nullable(),
@@ -42,6 +49,8 @@ const dailyRowSchema = entryFields.extend({
 });
 export const dailyWorkLogSchema = z.object({
   canLogInternalWork: z.boolean().default(false),
+  lunchBreaks: taskTimeBlocksSchema.default([]),
+  workdayGuide: workdayGuideSchema.default(DEFAULT_WORKDAY_GUIDE),
   date: z.iso.date(), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).default({}), submittedAt: z.string().nullable(), rows: z.array(dailyRowSchema), additionalReviews: z.array(dailyRowSchema), additionalCorrections: z.array(dailyRowSchema).default([]),
   activeTasks: z.array(z.object({ ...workLogProjectFields, id: z.uuid(), title: z.string(), projectName: z.string(), isParticipating: z.boolean() })),
   calendar: z.object({ minutes: z.number().nonnegative(), categories: z.array(z.object({ eventType: z.enum(STATISTICS_CALENDAR_TYPES), minutes: z.number().nonnegative(), allDayCount: z.number() })) }),
@@ -265,7 +274,11 @@ export function summarizeTaskTime(entries: DatedWorkLogEntry[]) {
       days.set(entry.work_date, dayRows);
     }
     return { id, ...summarizeLoggedTime(entries), days: [...days].sort(([a], [b]) => b.localeCompare(a))
-      .map(([date, rows]) => ({ date, ...summarizeLoggedTime(rows) })) };
+      .map(([date, rows]) => {
+        const timeBlocks = rows.flatMap(row => (row.time_blocks ?? []).map(block => ({ ...block, id: `${row.id}:${block.startsAt}` })))
+          .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+        return { date, ...summarizeLoggedTime(rows), ...(timeBlocks.length ? { timeBlocks } : {}) };
+      }) };
   }).sort((a, b) => b.totalMinutes - a.totalMinutes || a.id.localeCompare(b.id)) };
 }
 
@@ -285,7 +298,10 @@ export function buildTaskWorkStatistics(entries: DatedWorkLogEntry[], range: { f
     const rows = byTask.get(task.id);
     if (!rows?.length) return [];
     const summary = summarizeTaskTime(rows);
-    return [{ ...task, taskMinutes: summary.taskMinutes, reviewMinutes: summary.reviewMinutes, totalMinutes: summary.totalMinutes,
+    const intervals = rows.flatMap(row => (row.time_blocks ?? []).map(block => ({
+      ...block, id: `${row.id}:${block.startsAt}`, userId: row.user_id,
+    }))).sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt) || a.id.localeCompare(b.id));
+    return [{ ...task, taskMinutes: summary.taskMinutes, reviewMinutes: summary.reviewMinutes, totalMinutes: summary.totalMinutes, intervals,
       employees: summary.employees.map(({ id, taskMinutes, reviewMinutes, totalMinutes }) => ({ id, taskMinutes, reviewMinutes, totalMinutes })) }];
   }).sort((a, b) => b.totalMinutes - a.totalMinutes || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
@@ -301,7 +317,8 @@ export function filterTaskWorkStatistics(tasks: ReturnType<typeof buildTaskWorkS
       if (!employees.length) return [];
       const taskMinutes = employees.reduce((sum, person) => sum + person.taskMinutes, 0);
       const reviewMinutes = employees.reduce((sum, person) => sum + person.reviewMinutes, 0);
-      return [{ ...task, employees, taskMinutes, reviewMinutes, totalMinutes: taskMinutes + reviewMinutes }];
+      return [{ ...task, employees, taskMinutes, reviewMinutes, totalMinutes: taskMinutes + reviewMinutes,
+        intervals: task.intervals.filter(interval => !filters.employeeId || interval.userId === filters.employeeId) }];
     }).sort((a, b) => (ascending ? a.totalMinutes - b.totalMinutes : b.totalMinutes - a.totalMinutes)
       || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }

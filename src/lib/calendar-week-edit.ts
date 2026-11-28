@@ -73,7 +73,7 @@ function atMinute(date: string, minute: number, timeZone: string) {
 }
 
 /** Always calculate from the original instants, never from the preceding preview. */
-export function getWeekEventBounds(item: Event, mode: WeekEventEditMode, sourceDate: string, targetDate: string, deltaMinutes: number, timeZone: string): WeekEventBounds | null {
+export function getWeekEventBounds(item: WeekEventBounds, mode: WeekEventEditMode, sourceDate: string, targetDate: string, deltaMinutes: number, timeZone: string): WeekEventBounds | null {
   try {
     if (mode === "move") {
       const start = wallParts(item.startsAt, timeZone);

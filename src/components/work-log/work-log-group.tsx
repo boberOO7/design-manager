@@ -8,18 +8,23 @@ import { ChevronDown, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TimePicker } from "@/components/ui/time-picker";
 import { allocateReviewMinutes, parseWorkLogDuration, workLogRowKey, type groupWorkLogRows, type WorkLogRow } from "@/lib/work-log";
+import { taskBlocksMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
+import { WorkLogRangeFields, workLogTimeControl, type SetWorkLogRangeValidity } from "./work-log-intervals";
 import { Tooltip } from "@/components/ui/tooltip";
+import styles from "./work-log-dialog.module.css";
 
-export function WorkLogGroup({ group, disabled, onChange, onRemove, onAllocate }: {
-  group: ReturnType<typeof groupWorkLogRows>[number]; disabled: boolean;
+export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onIntervalChange, onRangeValidityChange, onRemove, onAllocate }: {
+  group: ReturnType<typeof groupWorkLogRows>[number]; date: string; focusTaskId?: string; disabled: boolean;
   onChange: (key: string, minutes: number) => void; onRemove: (key: string) => void;
   onAllocate: (rows: WorkLogRow[]) => void;
+  onIntervalChange: (row: WorkLogRow, previous?: TaskTimeBlock, next?: TaskTimeBlock) => void;
+  onRangeValidityChange: SetWorkLogRangeValidity;
 }) {
   const t = useTranslations("WorkLog");
   const stages = useTranslations("TaskStages");
   const locale = useLocale();
   const contentId = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => !!focusTaskId && group.rows.some(row => row.task_id === focusTaskId));
   const [partial, setPartial] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [invalid, setInvalid] = useState(false);
@@ -50,7 +55,16 @@ export function WorkLogGroup({ group, disabled, onChange, onRemove, onAllocate }
     const key = workLogRowKey(row);
     const title = row.internal_activity_type ? t(`internal_${row.internal_activity_type}`) : row.title ?? t("unavailableTask");
     const activity = `${isReview ? t("reviewRound", { number: row.roundNumber ?? "?" }) + ": " : ""}${title}`;
-    return <li key={key} data-work-log-row={key} className="grid grid-cols-[minmax(0,1fr)_7rem_2rem] items-center gap-2 py-3 sm:gap-3">
+    const isTask = row.activity_kind === "task";
+    const blocks = row.time_blocks ?? [];
+    const durationControl = <div className={styles.timeField}>
+      {t("durationLabel")}
+      <TimePicker mode="duration" locale={locale} className={`${workLogTimeControl} ${row.minutes === 0 ? "text-[var(--ui-text-muted)] [&>span]:font-normal" : ""}`} disabled={disabled} data-work-log-duration
+        value={formatTime(row.minutes)} aria-label={t("durationFor", { activity })}
+        onValueChange={value => { const [hours, minutes] = value.split(":").map(Number); setInvalid(false); onChange(key, Math.max(taskBlocksMinutes(row.time_blocks), hours * 60 + minutes)); }} />
+    </div>;
+    const removeLabel = t("remove", { activity });
+    return <li key={key} data-work-log-row={key} className={styles.entry} data-duration-only={isTask ? undefined : true}>
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {isReview && partial && group.rows.length > 1 ? <input type="checkbox" aria-label={t("selectReview", { activity })} className="size-4 shrink-0 accent-[var(--ui-action-primary)]"
           disabled={disabled} checked={selectedKeys.includes(key)} onChange={event => select(event.target.checked ? [...selectedKeys, key] : selectedKeys.filter(value => value !== key))} /> : null}
@@ -62,12 +76,15 @@ export function WorkLogGroup({ group, disabled, onChange, onRemove, onAllocate }
           </div> : null}
         </div>
       </div>
-      <TimePicker mode="duration" locale={locale} className={`w-28 shrink-0 gap-2 tabular-nums ${row.minutes === 0 ? "text-[var(--ui-text-muted)] [&>span]:font-normal" : ""}`} disabled={disabled} data-work-log-duration
-        value={formatTime(row.minutes)} aria-label={t("durationFor", { activity })}
-        onValueChange={value => { const [hours, minutes] = value.split(":").map(Number); setInvalid(false); onChange(key, hours * 60 + minutes); }} />
-      <button type="button" disabled={disabled} aria-label={t("remove", { activity })}
-        className="flex size-8 shrink-0 items-center justify-center rounded text-[var(--ui-text-muted)] transition-colors duration-200 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
-        onClick={() => { setInvalid(false); onRemove(key); }}><X aria-hidden className="size-4" /></button>
+      <div className={styles.entryFields}>
+        {isTask ? (blocks.length ? blocks : [undefined]).map((block, index) => <WorkLogRangeFields key={index}
+          date={date} title={title} block={block} blocks={blocks} disabled={disabled} durationControl={index === 0 ? durationControl : undefined}
+          onChange={(previous, next) => onIntervalChange(row, previous, next)} onValidityChange={onRangeValidityChange} />)
+          : <div className={styles.rangeFields}><div className={styles.standaloneDuration}>{durationControl}</div></div>}
+      </div>
+      <Tooltip content={removeLabel}><button type="button" disabled={disabled} aria-label={removeLabel}
+        className={styles.iconAction} data-entry-action
+        onClick={() => { setInvalid(false); onRemove(key); }}><X aria-hidden className="size-4" /></button></Tooltip>
     </li>;
   }
 

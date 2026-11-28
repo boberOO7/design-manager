@@ -1,5 +1,6 @@
 import "server-only";
 
+import { taskTimeBlocksSchema } from "@/lib/task-work-timeline";
 import { getTranslations } from "next-intl/server";
 import { directionName } from "@/lib/work-directions";
 
@@ -55,7 +56,7 @@ export async function getStatisticsStreams(period: StatisticsPeriod, today = get
       .eq("event.studio_id", studio).order("id").range(offset, offset + 999)),
     participants: readStatisticsPages(offset => client.from("calendar_event_participants").select("event_id,user_id,event:calendar_events!inner(studio_id)")
       .eq("event.studio_id", studio).order("event_id").order("user_id").range(offset, offset + 999)),
-    workLog: readStatisticsPages(offset => client.from("work_log_entries").select("id,user_id,work_date,internal_activity_type,activity_kind,task_id,review_round_id,minutes,task:tasks!work_log_entries_task_id_fkey(id,title,project_id,stage)")
+    workLog: readStatisticsPages(offset => client.from("work_log_entries").select("id,user_id,work_date,internal_activity_type,activity_kind,task_id,review_round_id,minutes,time_blocks,task:tasks!work_log_entries_task_id_fkey(id,title,project_id,stage)")
       .eq("studio_id", studio).order("id").range(offset, offset + 999)),
     reviewRounds: readStatisticsPages(offset => client.from("task_review_rounds")
       .select("id,reviewer_id,completed_at,result,reviewers:task_review_round_reviewers(reviewer_id,approved_at),project:projects!inner(studio_id)")
@@ -100,7 +101,7 @@ export async function getStatisticsStreams(period: StatisticsPeriod, today = get
           directionId: stage?.direction_id ?? null,
           directionName: stage?.direction && labels ? directionName(stage.direction, labels[1]) : null };
       });
-      return buildWorkStatistics(workLog.map(row => ({ ...row, project_id: row.task?.project_id ?? null })), reviewRounds, people, range, projects, reviewSessions, taskContexts);
+      return buildWorkStatistics(workLog.map(row => ({ ...row, time_blocks: taskTimeBlocksSchema.parse(row.time_blocks ?? []), project_id: row.task?.project_id ?? null })), reviewRounds, people, range, projects, reviewSessions, taskContexts);
     }),
     leads: Promise.all([leads, activities, range, tasks, leadHistory]).then(([leads, activities, range, tasks, leadHistory]) =>
       buildCrmStatistics(leads, activities, range, today, tasks, leadHistory)),

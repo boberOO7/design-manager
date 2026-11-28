@@ -99,7 +99,7 @@ export function AdministrationWorkspace({ initialData, requestId, settingsLinks 
         <h2 id="studio-settings-heading" className="text-sm font-semibold text-[var(--ui-text-secondary)]">{t("studioSettings")}</h2>
         {settingsLinks}
         <Panel className="p-4 shadow-none sm:p-5"><VacationPolicySettings studioId={data.studioId} initialPolicy={data.vacationPolicy} initialVisible={data.vacationVisibleToEmployees} /></Panel>
-        <Panel className="p-4 shadow-none sm:p-5"><WorkdaySettings initialMinutes={data.standardWorkdayMinutes} /></Panel>
+        <Panel className="p-4 shadow-none sm:p-5"><WorkdaySettings initialMinutes={data.standardWorkdayMinutes} initialGuide={data.workdayGuide} /></Panel>
       </section>
     </div>
     <RequestDrawer error={error} isPending={pendingRequestId === selected?.id} onClose={() => { if (!pendingRequestId) setSelected(null); }} onDecision={decide} request={selected} returnFocusRef={triggerRef} />

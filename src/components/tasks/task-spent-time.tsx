@@ -6,6 +6,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown, Clock3, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { formatCalendarTime } from "@/lib/calendar";
 import { formatDate } from "@/lib/utils";
 import { formatStatisticsDuration } from "@/lib/statistics";
 import type { TaskWorkTime } from "@/data/queries/task-work-time";
@@ -64,7 +65,7 @@ export function TaskSpentTime({ taskId }: { taskId: string }) {
                   {report.employees.map(person => <li key={person.id} className="py-3 first:pt-0 last:pb-0">
                     <div className="flex min-w-0 items-center gap-2 text-xs"><UserAvatar decorative imageUrl={person.avatarUrl} name={person.name ?? t("unknown")} size="boardCard" /><span className="min-w-0 flex-1 break-words font-medium">{person.name ?? t("unknown")}</span><span className="shrink-0 font-semibold tabular-nums">{duration(person.totalMinutes)}</span></div>
                     {person.reviewMinutes > 0 ? <div className="mt-1.5 pl-9">{split(person)}</div> : null}
-                    <dl className="mt-2 space-y-2 pl-9 text-xs">{person.days.map(day => <div key={day.date} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><dt className="text-[var(--ui-text-muted)]">{formatDate(day.date, locale)}</dt><dd className="font-medium tabular-nums">{duration(day.totalMinutes)}</dd>{person.reviewMinutes > 0 ? <dd className="w-full">{split(day)}</dd> : null}</div>)}</dl>
+                    <dl className="mt-2 space-y-2 pl-9 text-xs">{person.days.map(day => <div key={day.date} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><dt className="text-[var(--ui-text-muted)]">{formatDate(day.date, locale)}</dt><dd className="font-medium tabular-nums">{duration(day.totalMinutes)}</dd>{person.reviewMinutes > 0 ? <dd className="w-full">{split(day)}</dd> : null}{day.timeBlocks?.length ? <dd className="flex w-full flex-wrap gap-x-2 tabular-nums text-[var(--ui-text-secondary)]">{day.timeBlocks.map(block => <span key={block.id}>{formatCalendarTime(block.startsAt)}–{formatCalendarTime(block.endsAt)}</span>)}</dd> : null}</div>)}</dl>
                   </li>)}
                 </ul>
               </Popover.Content>

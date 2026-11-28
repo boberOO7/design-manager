@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form-field";
-import { saveStandardWorkday } from "@/app/(app)/admin/actions";
+import { TimePicker } from "@/components/ui/time-picker";
+import { formatDayMinute, parseDayMinute, workdayGuideSchema, type WorkdayGuide } from "@/lib/workday-guide";
+import { saveStandardWorkday, saveWorkdayGuide } from "@/app/(app)/admin/actions";
 
-export function WorkdaySettings({ initialMinutes }: { initialMinutes: number }) {
+export function WorkdaySettings({ initialMinutes, initialGuide }: { initialMinutes: number; initialGuide: WorkdayGuide }) {
   const t = useTranslations("Administration");
   const [hours, setHours] = useState(String(initialMinutes / 60));
   const [saved, setSaved] = useState(initialMinutes);
@@ -30,5 +32,52 @@ export function WorkdaySettings({ initialMinutes }: { initialMinutes: number }) 
       <Button type="button" size="compact" className="min-h-11 sm:min-h-9" disabled={!valid || minutes === saved || saving} onClick={() => void save()}>{saving ? t("vacationSaving") : t("vacationSave")}</Button>
     </div>
     {error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("workdaySaveFailed")}</p> : null}
+    <WorkdayGuideSettings initialGuide={initialGuide} />
+  </section>;
+}
+
+function WorkdayGuideSettings({ initialGuide }: { initialGuide: WorkdayGuide }) {
+  const t = useTranslations("Administration");
+  const locale = useLocale();
+  const [start, setStart] = useState(formatDayMinute(initialGuide.startMinute));
+  const [end, setEnd] = useState(formatDayMinute(initialGuide.endMinute));
+  const [saved, setSaved] = useState(initialGuide);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const guide = workdayGuideSchema.safeParse({ startMinute: parseDayMinute(start), endMinute: parseDayMinute(end) });
+  const unchanged = guide.success && guide.data.startMinute === saved.startMinute && guide.data.endMinute === saved.endMinute;
+
+  async function save() {
+    if (!guide.success || unchanged || saving) return;
+    setSaving(true);
+    setError(false);
+    try {
+      if (await saveWorkdayGuide(guide.data)) setSaved(guide.data);
+      else setError(true);
+    } catch { setError(true); }
+    finally { setSaving(false); }
+  }
+
+  return <section aria-labelledby="workday-guide-heading" className="space-y-2.5 border-t border-[var(--ui-border-subtle)] pt-3">
+    <div className="space-y-0.5">
+      <h4 id="workday-guide-heading" className="text-sm font-semibold">{t("workdayGuide")}</h4>
+      <p className="text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideDescription")}</p>
+    </div>
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="grid min-w-0 grid-cols-2 gap-2">
+        <label className="grid min-w-0 gap-1 text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideStart")}
+          <TimePicker editable locale={locale} value={start} disabled={saving} onValueChange={setStart}
+            className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("workdayGuideStart"), className: "w-0" }} />
+        </label>
+        <label className="grid min-w-0 gap-1 text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideEnd")}
+          <TimePicker editable locale={locale} value={end} disabled={saving} onValueChange={setEnd}
+            className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("workdayGuideEnd"), className: "w-0" }} />
+        </label>
+      </div>
+      <Button type="button" size="compact" variant="outline" disabled={!guide.success || unchanged || saving} onClick={() => void save()}>
+        {saving ? t("vacationSaving") : t("workdayGuideSave")}
+      </Button>
+    </div>
+    {!guide.success || error ? <p role="alert" className="text-xs text-[var(--ui-danger-text)]">{t(guide.success ? "workdayGuideSaveFailed" : "workdayGuideInvalid")}</p> : null}
   </section>;
 }

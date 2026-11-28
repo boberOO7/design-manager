@@ -153,7 +153,7 @@ describe("Statistics query access boundary", () => {
       project_task_stage_columns: [{ project_id: "project", stage: "custom_planning", display_name: "Planning", direction_id: "direction",
         direction: { name: "Interior", kind: "interior" } }],
       work_log_entries: [{ id: "entry", user_id: "worker", work_date: "2026-10-03", activity_kind: "task", task_id: "unfinished",
-        review_round_id: null, minutes: 91, task: { id: "unfinished", title: "Planning task", project_id: "project", stage: "custom_planning" } }],
+        review_round_id: null, minutes: 91, time_blocks: [{ startsAt: "2026-10-03T06:00:00.000Z", endsAt: "2026-10-03T07:00:00.000Z" }], task: { id: "unfinished", title: "Planning task", project_id: "project", stage: "custom_planning" } }],
     };
     mocks.client.mockResolvedValue({ from: vi.fn((table: string) => ({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
@@ -163,6 +163,7 @@ describe("Statistics query access boundary", () => {
     expect((await streams?.work)?.tasks).toEqual([{
       id: "unfinished", title: "Planning task", project_id: "project", projectName: "Project", stage: "custom_planning", stageName: "Planning",
       directionId: "direction", directionName: "Interior", taskMinutes: 91, reviewMinutes: 0, totalMinutes: 91,
+      intervals: [{ id: "entry:2026-10-03T06:00:00.000Z", startsAt: "2026-10-03T06:00:00.000Z", endsAt: "2026-10-03T07:00:00.000Z", userId: "worker" }],
       employees: [{ id: "worker", taskMinutes: 91, reviewMinutes: 0, totalMinutes: 91 }],
     }]);
   });

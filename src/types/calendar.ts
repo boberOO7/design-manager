@@ -1,3 +1,4 @@
+import type { TaskTimeBlock } from "@/lib/task-work-timeline";
 import type { Database } from "@/types/database.types";
 
 export const CALENDAR_EVENT_TYPES = ["general", "meeting", "interview", "site_visit", "business_trip", "presentation", "internal_review", "work_makeup"] as const;
@@ -16,7 +17,7 @@ export function normalizeMeetingMode(value: string | null): MeetingMode | null {
 export type CalendarEventInvitationStatus = (typeof CALENDAR_EVENT_INVITATION_STATUSES)[number];
 export type TimeOffRequestType = (typeof TIME_OFF_REQUEST_TYPES)[number];
 export type TimeOffStatus = (typeof TIME_OFF_STATUSES)[number];
-export type CalendarView = "month" | "week" | "agenda";
+export type CalendarView = "month" | "week" | "day" | "agenda";
 export type { RecurrenceRule } from "@/lib/calendar-recurrence";
 
 export type CalendarProject = Pick<Database["public"]["Tables"]["projects"]["Row"], "id" | "name" | "project_code" | "client_name" | "status" | "city" | "country_code">;
@@ -95,6 +96,14 @@ export type CalendarItem =
       taskId: string;
       projectName: string;
       userId: string;
+    } & ({ allDay: true; startsAt?: never; endsAt?: never } | ({ allDay: false } & TaskTimeBlock)))
+  | (CalendarBase & TaskTimeBlock & {
+      source: "task_plan_slot";
+      allDay: false;
+      taskId: string;
+      projectName: string;
+      userId: string;
+      minutes: number;
     })
   | (CalendarBase & {
       source: "crm_interview";
@@ -150,6 +159,7 @@ export type CalendarFilters = {
   projectDeadlines: boolean;
   taskDeadlines: boolean;
   loggedWork: boolean;
+  plannedWork: boolean;
   timeOff: boolean;
   birthdays: boolean;
   teamAnniversaries: boolean;
