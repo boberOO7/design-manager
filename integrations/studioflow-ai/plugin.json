@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "studioflow-ai",
+  "version": "0.1.0",
+  "description": "Read StudioFlow tasks, projects, calendar and authorized productivity data through MCP.",
+  "keywords": ["studioflow", "projects", "tasks", "productivity", "mcp"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "StudioFlow",
+        "shortDescription": "StudioFlow work data and analysis",
+        "longDescription": "Connects your own StudioFlow account to read the work and project information you can access.",
+        "category": "Productivity",
+        "capabilities": ["Read"]
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerStudioFlowActions } from "@/lib/studioflow-ai/action-tools";
+import { registerStudioFlowApps, studioFlowAppMeta } from "@/lib/studioflow-ai/apps";
 import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import { registerStudioFlowIntelligence } from "@/lib/studioflow-ai/intelligence";
 import { trustedRateSource } from "@/lib/studioflow-ai/oauth/rate-source";
@@ -19,11 +20,13 @@ async function serve(request: Request) {
     const result = await withAiReadActor(actor, async (membership) => {
       const server = new McpServer({ name: "studioflow", title: "StudioFlow", version: "1.0.0" });
       const isAdmin = membership.system_role === "admin";
+      registerStudioFlowApps(server, { studioflowOrigin: config.origin });
       registerStudioFlowIntelligence(server, { isAdmin });
       registerStudioFlowReads(server, {
         isAdmin,
         origin: config.origin,
         audit: (name, success) => auditMcpTool(actor.grantId, name, success),
+        appMeta: studioFlowAppMeta,
       });
       registerStudioFlowActions(server, config, actor, membership);
       return respond(server);

@@ -74,6 +74,33 @@ describe("StudioFlow Streamable HTTP resource", () => {
     }));
     expect(response.status).toBe(413);
   });
+
+  it("accepts a stateless legacy 2025 handshake and listed tools", async () => {
+    const { handler } = fixture();
+    function rpc(method: string, params?: object) {
+      return handler(new Request(resource, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "MCP-Protocol-Version": "2025-11-25",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }));
+    }
+
+    const initialized = await rpc("initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "Legacy MCP client", version: "1.0.0" },
+    });
+    expect(initialized.status).toBe(200);
+    expect(await initialized.text()).toContain('"protocolVersion":"2025-11-25"');
+    const tools = await rpc("tools/list");
+    expect(tools.status).toBe(200);
+    expect(await tools.text()).toContain('"name":"fixture"');
+  });
 });
 
 describe("delegated read-only Supabase transport", () => {
