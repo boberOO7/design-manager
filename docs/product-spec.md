@@ -47,6 +47,7 @@ person to that project.
 | Archive | Administrator view for archived projects and restoration. |
 | Administration | Administrator action queue for time-off decisions plus checklist-template and leaderboard-bonus settings. |
 | Notifications | Persistent, private updates delivered through the application header for relevant task, Calendar, time-off, submission, and office-assignment events. |
+| AI integrations | Optional, per-user OAuth connections that let supported AI clients read the StudioFlow information already visible to that member, with tenant-managed access and revocation. Optional writes require separate studio and user approval controls. |
 
 ## Core workflows
 
@@ -141,6 +142,8 @@ actions.
   the generic label “Out of office.”
 - Notifications are recipient-private and exclude private time-off and review
   notes.
+- AI connections inherit the connected member's RLS-visible data. Each write
+  action requires that member's explicit, one-time approval in StudioFlow.
 - Anonymous complaints do not expose an author identity or participant-oriented
   communication features.
 - Project activity records safe structured changes, not descriptions, notes, or
@@ -161,6 +164,9 @@ actions.
 - Using activity history as notification delivery or notification read state as
   an audit log.
 - Combining Office records with project progress, project area, or productivity.
+- Allowing an AI connection to widen a member's StudioFlow access, bypass RLS,
+  or approve a write action without that user's explicit confirmation in
+  StudioFlow.
 
 ## Open product decisions
 

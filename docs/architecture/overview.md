@@ -48,6 +48,7 @@ forms, local interaction, or optimistic state.
 | Studio operations | `/team`, `/contractors`, `/office/*`, `/admin` | Domain queries/actions plus notification header and APIs | [studio operations](studio-operations.md) |
 | Finance | `/finance`, `/finance/movements`, `/finance/expected`, `/finance/categories`, `/finance/trips`, project `view=finance` | `src/data/queries/finance.ts`, Finance Server Actions, `src/lib/finance-fx.ts`, `src/lib/finance-planning.ts`, `src/lib/finance-projects.ts` | [finance](finance.md) |
 | Statistics | `/statistics` (admin only) | `src/data/queries/statistics.ts`, `src/lib/statistics.ts`; recorded project, production and payroll aggregates | [statistics](statistics.md) |
+| AI integrations | `/settings/ai-integrations`, `/api/mcp` | `src/lib/studioflow-ai/`, OAuth routes, and guarded integration RPCs | [StudioFlow AI integrations](studioflow-ai.md) |
 | Database and authorization | All domains | Migrations, generated types, RLS contract tests | [database](database.md), [permissions](permissions.md) |
 
 ## Source-of-truth hierarchy
