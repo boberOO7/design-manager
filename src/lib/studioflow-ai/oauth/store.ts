@@ -1,0 +1,196 @@
+import "server-only";
+
+import { createHmac, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
+import type { McpAuthorization } from "../transport";
+import {
+  configuredOAuthClient, constantTimeMatch, digest, generateCredential, type AiScope, type AuthorizationRequest,
+} from "./parameters";
+
+const accessTtlSeconds = 600;
+const refreshTtlSeconds = 60 * 60 * 24 * 30;
+const oauthScope = z.enum([MCP_READ_SCOPE, MCP_WRITE_SCOPE]);
+const grantBinding = z.object({
+  grant_id: z.uuid(),
+  client_id: z.string(),
+  issuer: z.string(),
+  resource: z.string(),
+  scopes: z.array(oauthScope),
+  user_id: z.uuid(),
+  studio_id: z.uuid(),
+});
+
+export async function loadOAuthClient(id: string) {
+  const configured = configuredOAuthClient(id);
+  if (configured) return configured;
+  if (!z.uuid().safeParse(id).success) return null;
+  const { data, error } = await createAdminClient().rpc("ai_integration_get_client", { p_client_id: id });
+  if (error) throw new Error("Could not load OAuth client");
+  const row = data?.[0];
+  return row ? { id: row.client_id, label: row.client_name, redirects: row.redirect_uris, secretHash: undefined } : null;
+}
+
+export async function authenticateOAuthClient(credentials: { client_id: string; client_secret?: string }) {
+  const client = await loadOAuthClient(credentials.client_id);
+  if (!client) return null;
+  if (client.secretHash === undefined) return credentials.client_secret === undefined ? client : null;
+  if (!credentials.client_secret || !constantTimeMatch(client.secretHash, digest(credentials.client_secret))) return null;
+  return client;
+}
+
+export async function registerOAuthClient(label: string, redirects: string[]) {
+  const id = randomUUID();
+  await storeOAuthClient(id, label, redirects);
+  return id;
+}
+
+async function storeOAuthClient(id: string, label: string, redirects: string[]) {
+  const { error } = await createAdminClient().rpc("ai_integration_register_client", {
+    p_client_id: id,
+    p_client_name: label,
+    p_redirect_uris: redirects,
+  });
+  if (error) throw new Error("Could not register OAuth client");
+}
+
+function boundOAuthResource(config: AiIntegrationConfig) {
+  return { p_issuer: config.origin, p_resource: config.resource };
+}
+
+export async function issueAuthorizationCode(
+  config: AiIntegrationConfig,
+  request: AuthorizationRequest,
+  scopes: AiScope[],
+  actor: { userId: string; studioId: string },
+) {
+  const configured = configuredOAuthClient(request.client_id);
+  if (configured) await storeOAuthClient(configured.id, configured.label, configured.redirects);
+  const code = generateCredential("sf_ac_");
+  const { error } = await createAdminClient().rpc("ai_integration_create_code", {
+    ...boundOAuthResource(config),
+    p_code_hash: digest(code),
+    p_code_challenge: request.code_challenge,
+    p_redirect_uri: request.redirect_uri,
+    p_client_id: request.client_id,
+    p_user_id: actor.userId,
+    p_studio_id: actor.studioId,
+    p_scopes: scopes,
+  });
+  if (error?.code === "P0001" || error?.code === "23505") return null;
+  if (error) throw new Error("Could not issue authorization code");
+  return code;
+}
+
+export async function issueTokens(
+  config: AiIntegrationConfig,
+  clientId: string,
+  grant: { code: string; verifier: string; redirectUri: string } | { refresh: string; scopes: AiScope[] | null },
+) {
+  const accessToken = generateCredential("sf_at_");
+  const refreshToken = generateCredential("sf_rt_");
+  const admin = createAdminClient();
+  const common = {
+    ...boundOAuthResource(config),
+    p_client_id: clientId,
+    p_access_hash: digest(accessToken),
+    p_access_ttl_seconds: accessTtlSeconds,
+    p_refresh_ttl_seconds: refreshTtlSeconds,
+  };
+  const { data, error } = "code" in grant
+    ? await admin.rpc("ai_integration_exchange_code", {
+      ...common,
+      p_code_hash: digest(grant.code),
+      p_code_verifier: grant.verifier,
+      p_redirect_uri: grant.redirectUri,
+      p_refresh_hash: digest(refreshToken),
+    })
+    : await admin.rpc("ai_integration_rotate_refresh", {
+      ...common,
+      p_refresh_hash: digest(grant.refresh),
+      p_new_refresh_hash: digest(refreshToken),
+      ...(grant.scopes ? { p_scopes: grant.scopes } : {}),
+    });
+  if (error?.code === "P0001" || (!error && data === null)) return null;
+  if (error) throw new Error("Could not exchange StudioFlow OAuth grant");
+  if (z.object({ error: z.literal("invalid_grant") }).safeParse(data).success) return null;
+  if (z.object({ error: z.literal("invalid_scope") }).safeParse(data).success) return { error: "invalid_scope" as const };
+  const binding = grantBinding.parse(data);
+  return {
+    access_token: accessToken,
+    token_type: "Bearer",
+    expires_in: accessTtlSeconds,
+    refresh_token: refreshToken,
+    scope: binding.scopes.join(" "),
+  };
+}
+
+export async function revokeOAuthToken(config: AiIntegrationConfig, clientId: string, token: string) {
+  const { error } = await createAdminClient().rpc("ai_integration_revoke_token", {
+    ...boundOAuthResource(config),
+    p_token_hash: digest(token),
+    p_client_id: clientId,
+  });
+  if (error && error.code !== "P0001") throw new Error("Could not revoke StudioFlow OAuth credential");
+}
+
+export async function consumeOAuthRate(bucket: string, limit: number) {
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) throw new Error("StudioFlow AI rate limit configuration is unavailable");
+  const windowStart = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  const { data, error } = await createAdminClient().rpc("ai_integration_consume_rate_limit", {
+    p_bucket_hash: createHmac("sha256", key).update(`studioflow-ai-rate:${bucket}`).digest("hex"),
+    p_window_start: windowStart.toISOString(),
+    p_window_seconds: 60,
+    p_limit: limit,
+  });
+  if (error) throw new Error("Could not check StudioFlow AI traffic limit");
+  return data === true;
+}
+
+export async function auditMcpTool(grantId: string, tool: string, success: boolean) {
+  // The integration boundary captures tool identifiers and outcomes only.
+  const { error } = await createAdminClient().rpc("ai_integration_audit_tool", {
+    p_grant_id: grantId,
+    p_operation: tool,
+    p_success: success,
+  });
+  if (error) throw new Error("StudioFlow AI audit event could not be recorded");
+}
+
+export type McpActor = {
+  grantId: string;
+  userId: string;
+  studioId: string;
+  writeAllowed: boolean;
+};
+
+export async function authorizeMcpAccess(
+  config: AiIntegrationConfig,
+  token: string,
+  source: string | null,
+): Promise<McpAuthorization<McpActor>> {
+  if (source && !await consumeOAuthRate(`mcp:source:${source}`, 600)) return { status: "rate_limited" };
+  if (!await consumeOAuthRate("mcp:resource", 9600)) return { status: "rate_limited" };
+  const { data, error } = await createAdminClient().rpc("ai_integration_resolve_access", {
+    ...boundOAuthResource(config),
+    p_access_hash: digest(token),
+  });
+  if (error) return { status: "unavailable" };
+  const row = data?.[0];
+  if (!row) return { status: "invalid_token" };
+  const grant = grantBinding.parse(row);
+  if (grant.issuer !== config.origin || grant.resource !== config.resource) return { status: "invalid_token" };
+  if (!grant.scopes.includes(MCP_READ_SCOPE)) return { status: "insufficient_scope" };
+  if (!await consumeOAuthRate(`mcp:user:${grant.user_id}`, 90)) return { status: "rate_limited" };
+  return {
+    status: "authorized",
+    actor: {
+      grantId: grant.grant_id,
+      userId: grant.user_id,
+      studioId: grant.studio_id,
+      writeAllowed: row.write_allowed && grant.scopes.includes(MCP_WRITE_SCOPE),
+    },
+  };
+}

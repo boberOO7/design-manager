@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Input } from "@/components/ui/form-field";
 import { useTranslations } from "next-intl";
+import { loginDestination } from "@/lib/studioflow-ai/oauth/login-destination";
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +29,7 @@ export default function LoginPage() {
     const checkSession = async () => {
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (!userError && user) {
-        router.push("/dashboard");
+        router.push(loginDestination(window.location.search));
         router.refresh();
       }
     };
@@ -46,7 +47,7 @@ export default function LoginPage() {
     if (authError) {
       setError(authError.message);
     } else {
-      router.push("/dashboard");
+      router.push(loginDestination(window.location.search));
       router.refresh();
     }
   };

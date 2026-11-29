@@ -10,6 +10,6 @@ describe("login session redirect", () => {
     expect(source).toContain("supabase.auth.getUser()");
     expect(source).toContain("if (!userError && user)");
     expect(source).not.toContain("supabase.auth.getSession()");
-    expect(source).toContain('router.push("/dashboard")');
+    expect(source).toContain("router.push(loginDestination(window.location.search))");
   });
 });

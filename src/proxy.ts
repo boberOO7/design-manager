@@ -3,9 +3,12 @@ import { updateSession } from "./lib/supabase/proxy";
 import { isProjectsPrefetchRequest, PROJECTS_PREFETCH_HEADER } from "./lib/projects-prefetch-request";
 
 export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
   // Server integrations authenticate signatures/bearers independently of cookies.
   if (["/api/integrations/meta-leads/webhook", "/api/integrations/meta-leads/worker",
-    "/api/integrations/space-design/leads"].includes(request.nextUrl.pathname)) {
+    "/api/integrations/space-design/leads", "/api/mcp"].includes(pathname)
+    || pathname.startsWith("/.well-known/oauth-")
+    || pathname.startsWith("/api/integrations/ai/oauth/")) {
     return NextResponse.next();
   }
   request.headers.delete(PROJECTS_PREFETCH_HEADER);
@@ -26,7 +29,16 @@ export async function proxy(request: NextRequest) {
     response.headers.set("Content-Security-Policy", preview ? "frame-ancestors 'self'" : "frame-ancestors 'none'");
     return response;
   }
-  return updateSession(request);
+  const response = await updateSession(request);
+  if (pathname === "/oauth/authorize" || pathname === "/settings/ai-integrations"
+    || pathname.startsWith("/settings/ai-integrations/actions/")) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("X-Frame-Options", "DENY");
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  }
+  return response;
 }
 
 export const config = {

@@ -34,6 +34,383 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_integration_action_intents: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          expires_at: string
+          finished_at: string | null
+          grant_id: string
+          guarded_write_at: string | null
+          id: string
+          idempotency_key: string
+          operation: string
+          payload: Json
+          request_hash: string
+          status: string
+          studio_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          expires_at?: string
+          finished_at?: string | null
+          grant_id: string
+          guarded_write_at?: string | null
+          id?: string
+          idempotency_key: string
+          operation: string
+          payload: Json
+          request_hash: string
+          status?: string
+          studio_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          expires_at?: string
+          finished_at?: string | null
+          grant_id?: string
+          guarded_write_at?: string | null
+          id?: string
+          idempotency_key?: string
+          operation?: string
+          payload?: Json
+          request_hash?: string
+          status?: string
+          studio_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_action_intents_grant_id_user_id_studio_id_fkey"
+            columns: ["grant_id", "user_id", "studio_id"]
+            isOneToOne: false
+            referencedRelation: "ai_integration_grants"
+            referencedColumns: ["id", "user_id", "studio_id"]
+          },
+        ]
+      }
+      ai_integration_audit: {
+        Row: {
+          action: string
+          client_id: string | null
+          id: number
+          occurred_at: string
+          outcome: string
+          request_hash: string | null
+          studio_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          action: string
+          client_id?: string | null
+          id?: never
+          occurred_at?: string
+          outcome: string
+          request_hash?: string | null
+          studio_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          client_id?: string | null
+          id?: never
+          occurred_at?: string
+          outcome?: string
+          request_hash?: string | null
+          studio_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_audit_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_integration_authorization_codes: {
+        Row: {
+          client_id: string
+          code_challenge: string
+          code_hash: string
+          created_at: string
+          expires_at: string
+          issuer: string
+          redirect_uri: string
+          request_binding_hash: string
+          resource: string
+          scopes: string[]
+          studio_id: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          client_id: string
+          code_challenge: string
+          code_hash: string
+          created_at?: string
+          expires_at: string
+          issuer: string
+          redirect_uri: string
+          request_binding_hash: string
+          resource: string
+          scopes: string[]
+          studio_id: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          client_id?: string
+          code_challenge?: string
+          code_hash?: string
+          created_at?: string
+          expires_at?: string
+          issuer?: string
+          redirect_uri?: string
+          request_binding_hash?: string
+          resource?: string
+          scopes?: string[]
+          studio_id?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_authorization_codes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "ai_integration_clients"
+            referencedColumns: ["client_id"]
+          },
+          {
+            foreignKeyName: "ai_integration_authorization_codes_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_integration_clients: {
+        Row: {
+          client_id: string
+          client_name: string
+          created_at: string
+          redirect_uris: string[]
+        }
+        Insert: {
+          client_id: string
+          client_name: string
+          created_at?: string
+          redirect_uris: string[]
+        }
+        Update: {
+          client_id?: string
+          client_name?: string
+          created_at?: string
+          redirect_uris?: string[]
+        }
+        Relationships: []
+      }
+      ai_integration_daily_digest_preferences: {
+        Row: {
+          enabled: boolean
+          grant_id: string | null
+          last_sent_on: string | null
+          studio_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          enabled?: boolean
+          grant_id?: string | null
+          last_sent_on?: string | null
+          studio_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          enabled?: boolean
+          grant_id?: string | null
+          last_sent_on?: string | null
+          studio_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_daily_digest_pre_grant_id_user_id_studio_id_fkey"
+            columns: ["grant_id", "user_id", "studio_id"]
+            isOneToOne: false
+            referencedRelation: "ai_integration_grants"
+            referencedColumns: ["id", "user_id", "studio_id"]
+          },
+        ]
+      }
+      ai_integration_grants: {
+        Row: {
+          client_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          issuer: string
+          resource: string
+          revoked_at: string | null
+          scopes: string[]
+          studio_id: string
+          user_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          issuer: string
+          resource: string
+          revoked_at?: string | null
+          scopes: string[]
+          studio_id: string
+          user_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          issuer?: string
+          resource?: string
+          revoked_at?: string | null
+          scopes?: string[]
+          studio_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_grants_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "ai_integration_clients"
+            referencedColumns: ["client_id"]
+          },
+          {
+            foreignKeyName: "ai_integration_grants_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_integration_rate_limits: {
+        Row: {
+          bucket_hash: string
+          expires_at: string
+          request_count: number
+          window_start: string
+        }
+        Insert: {
+          bucket_hash: string
+          expires_at: string
+          request_count: number
+          window_start: string
+        }
+        Update: {
+          bucket_hash?: string
+          expires_at?: string
+          request_count?: number
+          window_start?: string
+        }
+        Relationships: []
+      }
+      ai_integration_settings: {
+        Row: {
+          enabled: boolean
+          studio_id: string
+          updated_at: string
+          updated_by: string | null
+          write_enabled: boolean
+        }
+        Insert: {
+          enabled?: boolean
+          studio_id: string
+          updated_at?: string
+          updated_by?: string | null
+          write_enabled?: boolean
+        }
+        Update: {
+          enabled?: boolean
+          studio_id?: string
+          updated_at?: string
+          updated_by?: string | null
+          write_enabled?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_settings_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: true
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_integration_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_integration_tokens: {
+        Row: {
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          family_id: string
+          grant_id: string
+          replaced_by_hash: string | null
+          revoked_at: string | null
+          token_hash: string
+          token_kind: string
+        }
+        Insert: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          family_id: string
+          grant_id: string
+          replaced_by_hash?: string | null
+          revoked_at?: string | null
+          token_hash: string
+          token_kind: string
+        }
+        Update: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          family_id?: string
+          grant_id?: string
+          replaced_by_hash?: string | null
+          revoked_at?: string | null
+          token_hash?: string
+          token_kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_integration_tokens_grant_id_fkey"
+            columns: ["grant_id"]
+            isOneToOne: false
+            referencedRelation: "ai_integration_grants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       calendar_event_attendees: {
         Row: {
           created_at: string
@@ -7638,6 +8015,65 @@ export type Database = {
           },
         ]
       }
+      task_comments: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          id: string
+          project_id: string
+          studio_id: string
+          task_id: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          id?: string
+          project_id: string
+          studio_id: string
+          task_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          project_id?: string
+          studio_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_correction_events: {
         Row: {
           actor_id: string
@@ -10909,6 +11345,188 @@ export type Database = {
         }
         Returns: string
       }
+      ai_integration_audit_tool: {
+        Args: { p_grant_id: string; p_operation: string; p_success: boolean }
+        Returns: undefined
+      }
+      ai_integration_claim_action: {
+        Args: { p_approve: boolean; p_fingerprint: string; p_id: string }
+        Returns: {
+          grant_id: string
+          operation: string
+          payload: Json
+        }[]
+      }
+      ai_integration_cleanup_expired: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      ai_integration_consume_rate_limit: {
+        Args: {
+          p_bucket_hash: string
+          p_limit: number
+          p_window_seconds: number
+          p_window_start: string
+        }
+        Returns: boolean
+      }
+      ai_integration_create_code: {
+        Args: {
+          p_client_id: string
+          p_code_challenge: string
+          p_code_hash: string
+          p_issuer: string
+          p_redirect_uri: string
+          p_resource: string
+          p_scopes: string[]
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      ai_integration_exchange_code: {
+        Args: {
+          p_access_hash: string
+          p_access_ttl_seconds: number
+          p_client_id: string
+          p_code_hash: string
+          p_code_verifier: string
+          p_issuer: string
+          p_redirect_uri: string
+          p_refresh_hash: string
+          p_refresh_ttl_seconds: number
+          p_resource: string
+        }
+        Returns: Json
+      }
+      ai_integration_finish_action: {
+        Args: { p_grant_id: string; p_id: string; p_status: string }
+        Returns: undefined
+      }
+      ai_integration_get_action_intent: {
+        Args: { p_id: string }
+        Returns: {
+          client_name: string
+          expires_at: string
+          fingerprint: string
+          operation: string
+          payload: Json
+          status: string
+        }[]
+      }
+      ai_integration_get_client: {
+        Args: { p_client_id: string }
+        Returns: {
+          client_id: string
+          client_name: string
+          redirect_uris: string[]
+        }[]
+      }
+      ai_integration_get_digest_preference: {
+        Args: never
+        Returns: {
+          enabled: boolean
+          grant_id: string
+        }[]
+      }
+      ai_integration_get_settings: {
+        Args: never
+        Returns: {
+          enabled: boolean
+          write_enabled: boolean
+        }[]
+      }
+      ai_integration_list_grants: {
+        Args: never
+        Returns: {
+          client_id: string
+          created_at: string
+          display_name: string
+          expires_at: string
+          id: string
+          resource: string
+          revoked_at: string
+          scopes: string[]
+        }[]
+      }
+      ai_integration_prepare_action: {
+        Args: {
+          p_grant_id: string
+          p_idempotency_key: string
+          p_issuer: string
+          p_operation: string
+          p_payload: Json
+          p_request: Json
+          p_resource: string
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: {
+          expires_at: string
+          id: string
+          status: string
+        }[]
+      }
+      ai_integration_register_client: {
+        Args: {
+          p_client_id: string
+          p_client_name: string
+          p_redirect_uris: string[]
+        }
+        Returns: undefined
+      }
+      ai_integration_resolve_access: {
+        Args: { p_access_hash: string; p_issuer: string; p_resource: string }
+        Returns: {
+          client_id: string
+          grant_id: string
+          issuer: string
+          resource: string
+          scopes: string[]
+          studio_id: string
+          user_id: string
+          write_allowed: boolean
+        }[]
+      }
+      ai_integration_revoke_grant: {
+        Args: { p_grant_id: string }
+        Returns: undefined
+      }
+      ai_integration_revoke_token: {
+        Args: {
+          p_client_id: string
+          p_issuer: string
+          p_resource: string
+          p_token_hash: string
+        }
+        Returns: undefined
+      }
+      ai_integration_rotate_refresh: {
+        Args: {
+          p_access_hash: string
+          p_access_ttl_seconds: number
+          p_client_id: string
+          p_issuer: string
+          p_new_refresh_hash: string
+          p_refresh_hash: string
+          p_refresh_ttl_seconds: number
+          p_resource: string
+          p_scopes?: string[]
+        }
+        Returns: Json
+      }
+      ai_integration_set_digest_preference: {
+        Args: { p_enabled: boolean; p_grant_id?: string }
+        Returns: undefined
+      }
+      ai_integration_set_settings: {
+        Args: { p_enabled: boolean; p_write_enabled: boolean }
+        Returns: undefined
+      }
+      ai_integration_set_write_enabled: {
+        Args: { p_enabled: boolean }
+        Returns: undefined
+      }
       allocate_finance_payment: {
         Args: {
           p_amount: number
@@ -12605,6 +13223,7 @@ export type Database = {
         | "task_review_approved"
         | "task_rework_requested"
         | "task_completed"
+        | "studioflow_daily_digest"
       office_assignment_status:
         | "assigned"
         | "in_progress"
@@ -12839,6 +13458,7 @@ export const Constants = {
         "task_review_approved",
         "task_rework_requested",
         "task_completed",
+        "studioflow_daily_digest",
       ],
       office_assignment_status: [
         "assigned",
