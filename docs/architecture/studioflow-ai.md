@@ -94,9 +94,10 @@ StudioFlow deep links. User-authored labels and comments are untrusted input;
 private HR notes, Finance/CRM data, and unrelated free text are excluded.
 Calendar, weekly Work Log and digest dates follow Europe/Kyiv rules.
 Project change reads support a fixed inclusive start and exclusive end across
-pages, with activity IDs available for deduplication. Keep scheduled reports
-paused because a transaction can commit after its activity timestamp's
-reporting window has closed, even after replay.
+pages, with activity IDs available for deduplication. Each page marks its
+coverage incomplete, including the last page. Keep scheduled reports paused
+because a transaction can commit after its activity timestamp's reporting
+window has closed, even after replay.
 
 Daily digest preferences bind to a specific read grant. The hourly scheduled
 database worker emits a generic, recipient-private notification starting at

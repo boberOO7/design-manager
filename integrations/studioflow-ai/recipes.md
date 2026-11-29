@@ -18,6 +18,6 @@ Schedule once daily. Call `list_my_tasks` and summarize only returned due dates 
 
 ## Project state changes review
 
-Use `list_project_changes` for manual review of a specific visible project and fixed time window. Follow `nextOffset`, deduplicate by activity ID, and check the Activity view if the reported range is incomplete. Keep scheduled project change reports paused. Activity timestamps come from the start of the recording transaction. A late commit can miss both the original and replayed windows, and new rows can shift a live offset page. See the [production runbook](production-runbook.md) for the automation release gate.
+Use `list_project_changes` for manual review of a specific visible project and fixed time window. Follow `nextOffset`, deduplicate by activity ID, and report `complete: false` and the returned `dataGaps`, including when the last page is empty. Keep scheduled project change reports paused. Activity timestamps come from the start of the recording transaction. A late commit can miss both the original and replayed windows, and new rows can shift a live offset page. See the [production runbook](production-runbook.md) for the automation release gate.
 
 For each schedule, the client must preserve Europe/Kyiv date semantics, pause it when its account connection is revoked, and prompt the account owner to reconnect after authorization expires. Client workflows cannot guarantee reliable completion, exactly-once delivery or cancellation propagation. StudioFlow's access checks still apply on every tool call.

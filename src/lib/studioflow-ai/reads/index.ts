@@ -314,6 +314,7 @@ export async function listProjectChanges(input: z.input<typeof listProjectChange
   if (result.error) throw new Error("Unable to load project changes.", { cause: result.error });
   const href = projectWorkspaceHref(projectId, "activity", null);
   const hasMore = (result.data?.length ?? 0) > limit;
+  const nextOffset = hasMore && offset + limit <= 5000 ? offset + limit : null;
   return {
     since,
     until: until ?? null,
@@ -322,6 +323,11 @@ export async function listProjectChanges(input: z.input<typeof listProjectChange
       href,
     })),
     hasMore,
-    nextOffset: hasMore && offset + limit <= 5000 ? offset + limit : null,
+    nextOffset,
+    complete: false,
+    dataGaps: [
+      "These pages are for manual review. Transactions can commit after their activity window was read, and new records can shift offset pages. Reaching the last page does not confirm that all changes were captured.",
+      ...(hasMore && nextOffset === null ? ["The pagination limit was reached. Use a smaller time window."] : []),
+    ],
   };
 }

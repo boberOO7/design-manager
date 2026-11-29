@@ -345,9 +345,12 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
       items: [expect.objectContaining({ id: firstChangeId })],
       nextOffset: null,
       hasMore: false,
+      complete: false,
+      dataGaps: [expect.stringContaining("Transactions can commit after their activity window was read")],
     }));
     const foreignChanges = await mcp.callTool({ name: "list_project_changes", arguments: { ...changeArguments, projectId: foreignProjectId } });
     expect(foreignChanges.structuredContent).toHaveProperty("data.items", []);
+    expect(foreignChanges.structuredContent).toHaveProperty("data.complete", false);
 
     const foreignContext = await browser.newContext({ baseURL: appOrigin });
     const foreignPage = await foreignContext.newPage();
