@@ -176,7 +176,7 @@ export async function getMyTasks({ refreshSchedules = true }: { refreshSchedules
   const supabase = await createClient();
   const { data: personalTaskIds, error: personalTaskIdsError } = await supabase.rpc(
     "get_personal_task_ids",
-    {},
+    undefined,
     refreshSchedules ? undefined : { get: true },
   );
   if (personalTaskIdsError || !personalTaskIds) throw new Error("Unable to load tasks assigned to the current user.", { cause: personalTaskIdsError });
@@ -218,7 +218,7 @@ export async function getTaskForStatusUpdate(taskId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("tasks")
-    .select("id, project_id, stage, assignee_id, status, completed_area_m2, task_checklist_items(id, is_completed, is_not_needed), project:projects!tasks_project_id_fkey!inner(studio_id, status, archived_at, total_area_m2)")
+    .select("id, project_id, stage, assignee_id, status, updated_at, completed_area_m2, task_checklist_items(id, is_completed, is_not_needed), project:projects!tasks_project_id_fkey!inner(studio_id, status, archived_at, total_area_m2)")
     .eq("id", taskId)
     .maybeSingle();
 

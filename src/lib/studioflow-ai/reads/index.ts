@@ -3,13 +3,17 @@ import "server-only";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getMyTasks } from "@/data/queries/tasks";
+import { getCalendarTasks } from "@/data/queries/calendar-tasks";
 import { createClient } from "@/lib/supabase/server";
-import { addCalendarDays, APPLICATION_TIME_ZONE, startOfMondayWeek, zonedWallTimeToIso } from "@/lib/calendar";
+import { addCalendarDays, APPLICATION_TIME_ZONE, instantToDateOnly, startOfMondayWeek, zonedWallTimeToIso } from "@/lib/calendar";
 import { getKyivDateOnly } from "@/lib/validation/project";
 import { getActiveTaskDeadline } from "@/lib/task-deadlines";
 import { getLeaderboardMonthRange, getKyivPeriodBounds, projectProductivityLeaderboard } from "@/lib/productivity";
 import { summarizeLoggedTime } from "@/lib/work-log";
 import { getCanonicalProductivityAttributions } from "@/data/queries/productivity-attributions";
+import { occurrenceBounds, parseRecurrenceRule, recurrenceDates } from "@/lib/calendar-recurrence";
+import { getStageLabel } from "@/lib/task-stages";
+import { getTranslations } from "next-intl/server";
 
 const pageSchema = z.object({
   limit: z.number().int().min(1).max(50).default(25),
@@ -36,6 +40,7 @@ export const listProjectChangesInput = z.object({
   projectId: z.string().uuid(),
   since: z.string().datetime({ offset: true }),
   limit: z.number().int().min(1).max(50).default(25),
+  offset: z.number().int().min(0).max(5000).default(0),
 });
 
 export async function listMyTasks(input: z.input<typeof listMyTasksInput> = {}) {
@@ -75,12 +80,15 @@ export async function listProjects(input: z.input<typeof listProjectsInput> = {}
 export async function projectHealth(input: z.input<typeof projectHealthInput>) {
   const { projectId } = projectHealthInput.parse(input);
   const client = await createClient();
-  const [project, tasks] = await Promise.all([
+  const [project, tasks, stages, stageLabels] = await Promise.all([
     client.from("projects").select("id,name,status,due_date,completed_at,archived_at").eq("id", projectId).maybeSingle(),
     client.from("tasks").select("id,status,due_date,deadlines:task_deadlines(id,target_status,due_date)", { count: "exact" })
       .eq("project_id", projectId).order("id").limit(1000),
+    client.from("project_task_stage_columns").select("stage,display_name,is_enabled,enabled_statuses,kind,display_order")
+      .eq("project_id", projectId).is("deleted_at", null).order("display_order").order("stage"),
+    getTranslations("TaskStages"),
   ]);
-  if (project.error || tasks.error || !tasks.data) throw new Error("Unable to load project health.", { cause: project.error ?? tasks.error });
+  if (project.error || tasks.error || stages.error || !tasks.data || !stages.data) throw new Error("Unable to load project health.", { cause: project.error ?? tasks.error ?? stages.error });
   if (!project.data) return null;
   const today = getKyivDateOnly(new Date());
   const counts: Record<string, number> = {};
@@ -92,6 +100,10 @@ export async function projectHealth(input: z.input<typeof projectHealthInput>) {
   return {
     project: { id: project.data.id, name: project.data.name, status: project.data.status, dueDate: project.data.due_date, href: `/projects/${projectId}` },
     taskCounts: counts, overdueOpenTasks, totalTasks: tasks.count ?? tasks.data.length,
+    stages: stages.data.length ? stages.data.map((stage) => ({
+      code: stage.stage, name: getStageLabel(stage.stage, (key) => stageLabels(key), stage.display_name),
+      enabled: stage.is_enabled, kind: stage.kind, enabledStatuses: stage.enabled_statuses,
+    })) : null,
     dataGaps: (tasks.count ?? 0) > tasks.data.length ? ["Task health is based on the first 1,000 tasks."] : [],
     completedAt: project.data.completed_at, archived: project.data.archived_at !== null,
     interpretation: "Counts and recorded dates are factual. No project-risk threshold is applied.",
@@ -103,35 +115,73 @@ export async function listCalendar(input: z.input<typeof listCalendarInput>) {
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO") return { items: [] };
   const client = await createClient();
-  const scanLimit = offset + limit;
-  const [events, projects, tasks] = await Promise.all([
+  const scanLimit = Math.min(offset + limit, 1000);
+  const [events, projects] = await Promise.all([
     client.from("calendar_events")
-      .select("id,title,event_type,starts_at,ends_at,all_day,project_id,cancelled_at,recurrence_rule,series_id", { count: "exact" })
-      .eq("studio_id", access.membership.studio_id).is("cancelled_at", null)
+      .select("id,title,event_type,starts_at,ends_at,all_day,project_id,cancelled_at,recurrence_rule,series_id,occurrence_start", { count: "exact" })
+      .eq("studio_id", access.membership.studio_id)
       .neq("event_type", "interview")
-      .lt("starts_at", zonedWallTimeToIso(`${addCalendarDays(end, 1)}T00:00`))
-      .gt("ends_at", zonedWallTimeToIso(`${start}T00:00`)).order("starts_at").order("id").limit(scanLimit),
+      .or(`and(series_id.is.null,cancelled_at.is.null,recurrence_rule.not.is.null),and(series_id.is.null,cancelled_at.is.null,recurrence_rule.is.null,starts_at.lt.${zonedWallTimeToIso(`${addCalendarDays(end, 1)}T00:00`)},ends_at.gt.${zonedWallTimeToIso(`${start}T00:00`)})`)
+      .order("starts_at").order("id").limit(scanLimit),
     client.from("projects").select("id,name,due_date", { count: "exact" }).eq("studio_id", access.membership.studio_id)
       .gte("due_date", start).lte("due_date", end).neq("status", "archived").is("archived_at", null).order("due_date").order("id").limit(scanLimit),
-    client.from("tasks").select("id,title,project_id,due_date", { count: "exact" }).gte("due_date", start).lte("due_date", end)
-      .not("due_date", "is", null).not("status", "in", '("completed","cancelled")').order("due_date").order("id").limit(scanLimit),
   ]);
-  if (events.error || projects.error || tasks.error) throw new Error("Unable to load calendar.", { cause: events.error ?? projects.error ?? tasks.error });
+  const recurringIds = (events.data ?? []).filter((event) => event.recurrence_rule && !event.series_id).map((event) => event.id);
+  const [overrides, taskResult] = await Promise.all([
+    recurringIds.length ? client.from("calendar_events")
+      .select("id,title,event_type,starts_at,ends_at,all_day,project_id,cancelled_at,recurrence_rule,series_id,occurrence_start", { count: "exact" })
+      .eq("studio_id", access.membership.studio_id).in("series_id", recurringIds)
+      .gte("occurrence_start", zonedWallTimeToIso(`${addCalendarDays(start, -2)}T00:00`))
+      .lt("occurrence_start", zonedWallTimeToIso(`${addCalendarDays(end, 3)}T00:00`))
+      .order("occurrence_start").order("id").range(0, 999)
+      : Promise.resolve({ data: [], error: null, count: 0 }),
+    getCalendarTasks(client, access.membership.studio_id, { start, end }, { refreshSchedules: false, candidateLimit: 1000, taskLimit: 1000 }),
+  ]);
+  if (events.error || projects.error) throw new Error("Unable to load calendar.", { cause: events.error ?? projects.error });
+  if (overrides.error) throw new Error("Unable to load recurring calendar overrides.", { cause: overrides.error });
+  const eventRows = events.data ?? [];
+  const overridesByOccurrence = new Map((overrides.data ?? []).flatMap((event) =>
+    event.series_id && event.occurrence_start ? [[`${event.series_id}:${Date.parse(event.occurrence_start)}`, event] as const] : []));
+  const eventItems: Array<{ id: string; recordId: string; kind: string; title: string; startsAt: string; endsAt: string; allDay: boolean; projectId: string | null; href: string }> = [];
+  let eventLimitReached = false;
+  for (const event of eventRows) {
+    if (eventItems.length >= 1000) { eventLimitReached = true; break; }
+    if (event.series_id) continue;
+    const rule = parseRecurrenceRule(event.recurrence_rule);
+    if (!rule) {
+      eventItems.push({ id: event.id, recordId: event.id, kind: event.event_type, title: event.title, startsAt: event.starts_at, endsAt: event.ends_at,
+        allDay: event.all_day, projectId: event.project_id, href: "/calendar" });
+      continue;
+    }
+    const eventStart = event.all_day ? instantToDateOnly(event.starts_at) : instantToDateOnly(event.starts_at, rule.timeZone ?? "Europe/Kyiv");
+    for (const date of recurrenceDates(eventStart, addCalendarDays(start, -2), addCalendarDays(end, 2), rule)) {
+      if (eventItems.length >= 1000) { eventLimitReached = true; break; }
+      const bounds = occurrenceBounds(event.starts_at, event.ends_at, event.all_day, date, rule.timeZone);
+      const override = overridesByOccurrence.get(`${event.id}:${Date.parse(bounds.startsAt)}`);
+      if (override?.cancelled_at) continue;
+      const startsAt = override?.starts_at ?? bounds.startsAt;
+      const endsAt = override?.ends_at ?? bounds.endsAt;
+      if (startsAt >= zonedWallTimeToIso(`${addCalendarDays(end, 1)}T00:00`) || endsAt <= zonedWallTimeToIso(`${start}T00:00`)) continue;
+      eventItems.push({ id: override?.id ?? `${event.id}@${Date.parse(bounds.startsAt)}`, recordId: override?.id ?? event.id, kind: event.event_type, title: override?.title ?? event.title,
+        startsAt, endsAt, allDay: override?.all_day ?? event.all_day, projectId: event.project_id, href: "/calendar" });
+    }
+  }
   const allItems = [
-    ...(events.data ?? []).map((event) => ({ id: event.id, kind: event.event_type, title: event.title, startsAt: event.starts_at, endsAt: event.ends_at,
-      allDay: event.all_day, projectId: event.project_id, href: "/calendar" })),
+    ...eventItems,
     ...(projects.data ?? []).map((project) => ({ id: project.id, kind: "project_deadline", title: project.name, date: project.due_date, href: `/projects/${project.id}` })),
-    ...(tasks.data ?? []).map((task) => ({ id: task.id, kind: "task_deadline", title: task.title, date: task.due_date, projectId: task.project_id,
+    ...taskResult.data.map((task) => ({ id: task.id, kind: "task_deadline", title: task.title, date: getActiveTaskDeadline(task)?.due_date ?? null, projectId: task.project_id,
       href: `/projects/${task.project_id}?task=${task.id}` })),
-  ].sort((left, right) => (("startsAt" in left ? left.startsAt : left.date) ?? "").localeCompare(("startsAt" in right ? right.startsAt : right.date) ?? ""));
+  ].filter((item) => ("startsAt" in item ? item.startsAt : item.date) !== null)
+    .sort((left, right) => (("startsAt" in left ? left.startsAt : left.date) ?? "").localeCompare(("startsAt" in right ? right.startsAt : right.date) ?? "") || left.id.localeCompare(right.id));
   return {
     items: allItems.slice(offset, offset + limit),
-    total: (events.count ?? 0) + (projects.count ?? 0) + (tasks.count ?? 0),
-    nextOffset: offset + limit <= 950 &&
-      offset + limit < (events.count ?? 0) + (projects.count ?? 0) + (tasks.count ?? 0) ? offset + limit : null,
+    total: allItems.length,
+    nextOffset: offset + limit <= 950 && offset + limit < allItems.length ? offset + limit : null,
     dataGaps: [
-      "Calendar series occurrences outside the stored event records are not expanded.",
-      ...(offset + limit > 950 && [(events.count ?? 0), (projects.count ?? 0), (tasks.count ?? 0)].some((count) => count > scanLimit)
+      ...((events.count ?? 0) > scanLimit || (projects.count ?? 0) > scanLimit || (overrides.count ?? 0) > (overrides.data?.length ?? 0) || eventLimitReached
+        ? ["Calendar results are based on a bounded set of source records and occurrences."] : []),
+      ...("truncated" in taskResult && taskResult.truncated ? ["Task deadlines are based on the first 1,000 matching task candidates."] : []),
+      ...(offset + limit > 950 && [(events.count ?? 0), (projects.count ?? 0)].some((count) => count > scanLimit)
         ? ["Narrow the date range to see more results."] : []),
     ],
   };
@@ -187,10 +237,10 @@ export async function listNotifications(input: z.input<typeof listNotificationsI
   ] as const;
   const [items, unread] = await Promise.all([
     client.from("notifications").select("id,notification_type,read_at,created_at", { count: "exact" })
-      .eq("recipient_id", access.membership.authenticatedUserId).in("notification_type", [...allowedTypes])
+      .eq("studio_id", access.membership.studio_id).eq("recipient_id", access.membership.authenticatedUserId).in("notification_type", [...allowedTypes])
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit),
     client.from("notifications").select("id", { count: "exact", head: true })
-      .eq("recipient_id", access.membership.authenticatedUserId).in("notification_type", [...allowedTypes]).is("read_at", null),
+      .eq("studio_id", access.membership.studio_id).eq("recipient_id", access.membership.authenticatedUserId).in("notification_type", [...allowedTypes]).is("read_at", null),
   ]);
   if (items.error || unread.error) throw new Error("Unable to load notifications.", { cause: items.error ?? unread.error });
   return {
@@ -252,15 +302,17 @@ export async function dailyBriefing(input: z.input<typeof dailyBriefingInput> = 
 }
 
 export async function listProjectChanges(input: z.input<typeof listProjectChangesInput>) {
-  const { projectId, since, limit } = listProjectChangesInput.parse(input);
+  const { projectId, since, limit, offset } = listProjectChangesInput.parse(input);
   const client = await createClient();
   const result = await client.from("project_activity").select("id,action_type,entity_type,entity_id,created_at")
-    .eq("project_id", projectId).gte("created_at", since).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit + 1);
+    .eq("project_id", projectId).gte("created_at", since).order("created_at", { ascending: false }).order("id", { ascending: false })
+    .range(offset, offset + limit);
   if (result.error) throw new Error("Unable to load project changes.", { cause: result.error });
   return {
     items: (result.data ?? []).slice(0, limit).map((row) => ({
       id: row.id, action: row.action_type, entityType: row.entity_type, entityId: row.entity_id, occurredAt: row.created_at,
     })),
     hasMore: (result.data?.length ?? 0) > limit,
+    nextOffset: (result.data?.length ?? 0) > limit ? offset + limit : null,
   };
 }
