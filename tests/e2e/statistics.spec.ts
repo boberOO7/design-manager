@@ -1,3 +1,4 @@
+import { artifactPath } from "../helpers/local-artifacts.cjs";
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -18,7 +19,7 @@ const taskIds = [randomUUID(), randomUUID()] as const;
 const siteVisitEventId = randomUUID();
 const makeAccount = (role: "admin" | "employee") => ({ role, id: "", email: `statistics-${role}-${randomUUID()}@example.test`, password: `Stats-${randomUUID()}` });
 const accounts = [makeAccount("admin"), makeAccount("employee")] as const;
-const renderDir = ".local/statistics/renders";
+const renderDir = artifactPath("statistics", "renders");
 mkdirSync(renderDir, { recursive: true });
 
 function id(value: string) { return `'${z.uuid().parse(value)}'`; }

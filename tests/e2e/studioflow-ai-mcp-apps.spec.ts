@@ -1,3 +1,4 @@
+import { artifactPath } from "../helpers/local-artifacts.cjs";
 import { mkdir } from "node:fs/promises";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -172,7 +173,7 @@ test("daily briefing MCP App works inside a sandboxed host at desktop and mobile
   expect(mobileState.cards).toHaveLength(3);
   expect(mobileState.cards.every((card) => card.left >= 0 && card.right <= mobileState.viewport)).toBe(true);
 
-  const screenshotDirectory = "tmp/studioflow-ai/previews";
+  const screenshotDirectory = artifactPath("studioflow-ai", "previews");
   await mkdir(screenshotDirectory, { recursive: true });
   await page.setViewportSize({ width: 1180, height: 850 });
   await page.screenshot({ path: screenshotDirectory + "/daily-briefing-desktop.png", fullPage: true });
@@ -229,7 +230,7 @@ test("project health MCP App keeps hostile labels inert and works by keyboard at
   expect(mobileState.cards).toHaveLength(3);
   expect(mobileState.cards.every((card) => card.left >= 0 && card.right <= mobileState.viewport)).toBe(true);
 
-  const screenshotDirectory = "tmp/studioflow-ai/previews";
+  const screenshotDirectory = artifactPath("studioflow-ai", "previews");
   await mkdir(screenshotDirectory, { recursive: true });
   await page.setViewportSize({ width: 1180, height: 850 });
   await page.screenshot({ path: screenshotDirectory + "/project-health-desktop.png", fullPage: true });
@@ -266,7 +267,7 @@ test("productivity MCP App changes period by keyboard and fits mobile", async ({
   const normalApp = page.frameLocator("#app");
   await expect(normalApp.getByRole("heading", { name: "Productivity overview" })).toBeVisible();
 
-  const screenshotDirectory = "tmp/studioflow-ai/previews";
+  const screenshotDirectory = artifactPath("studioflow-ai", "previews");
   await mkdir(screenshotDirectory, { recursive: true });
   await page.setViewportSize({ width: 1180, height: 850 });
   await page.screenshot({ path: screenshotDirectory + "/productivity-desktop.png", fullPage: true });

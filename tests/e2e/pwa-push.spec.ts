@@ -1,6 +1,5 @@
 import { test as base, expect, chromium } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createTaskReviewFixture, reviewSql, sqlId, type TaskReviewFixture } from "../helpers/task-review-fixture";
 import { signInLocalTestUser } from "../helpers/auth";
@@ -9,8 +8,10 @@ import en from "../../messages/en.json";
 // Web Push registration is unavailable in Chromium incognito contexts. Use a
 // disposable regular profile; never substitute a mocked Push subscription.
 const test = base.extend({
-  context: async ({}, use) => {
-    const profile = await mkdtemp(join(tmpdir(), "studioflow-push-"));
+  context: async ({}, use, testInfo) => {
+    const profileRoot = testInfo.outputPath("profiles");
+    await mkdir(profileRoot, { recursive: true });
+    const profile = await mkdtemp(join(profileRoot, "studioflow-push-"));
     const context = await chromium.launchPersistentContext(profile, {
       headless: process.env.PUSH_TEST_HEADED !== "1",
       ...(process.env.PUSH_TEST_CHANNEL ? { channel: process.env.PUSH_TEST_CHANNEL } : {}),
@@ -48,7 +49,7 @@ test("regular website: manifest, denied permission and installation entry", asyn
   const install = dialog.getByRole("button", { name: en.Account.installStudioFlow, exact: true });
   await expect(install).toBeVisible();
   // Native installation acceptance and OS notification clicks require a desktop.
-  await page.screenshot({ path: "test-results/pwa-profile-settings.png" });
+  await page.screenshot({ path: test.info().outputPath("pwa-profile-settings.png") });
 });
 
 test("actual Web Push from an existing task-review notification in a regular tab", async ({ page, context }) => {

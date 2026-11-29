@@ -1,3 +1,4 @@
+import { artifactPath } from "../helpers/local-artifacts.cjs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
@@ -63,7 +64,7 @@ test("final sidebar keeps header, content and icons stationary through hover and
     await page.waitForTimeout(350);
     expect(await panel.evaluate(element => element.getBoundingClientRect().width)).toBe(80);
     const logo = await sidebar.locator('a[href="/dashboard"]').first().boundingBox();
-    await page.screenshot({ path: `tmp/sidebar-polish/after-${name}-closed.png` });
+    await page.screenshot({ path: artifactPath("sidebar-polish", `after-${name}-closed.png`) });
     const samplesPending = page.evaluate(async () => {
       const main = document.querySelector("#main-content");
       const icon = document.querySelector("[data-app-sidebar] nav svg");
@@ -100,7 +101,7 @@ test("final sidebar keeps header, content and icons stationary through hover and
     await page.mouse.move(200, 160);
     await page.waitForTimeout(100);
     await expect(sidebar).toHaveAttribute("data-state", "open");
-    await page.screenshot({ path: `tmp/sidebar-polish/after-${name}-open.png` });
+    await page.screenshot({ path: artifactPath("sidebar-polish", `after-${name}-open.png`) });
     await page.mouse.move(800, 160);
     await page.waitForTimeout(190);
     const closingWidth = await panel.evaluate(element => element.getBoundingClientRect().width);
@@ -127,7 +128,7 @@ test("final sidebar keeps header, content and icons stationary through hover and
   await page.mouse.move(40, 160);
   await page.waitForTimeout(350);
   expect(await positions()).toEqual(scrolled);
-  await page.screenshot({ path: "tmp/sidebar-polish/after-short.png" });
+  await page.screenshot({ path: artifactPath("sidebar-polish", "after-short.png") });
 
   await page.mouse.move(800, 120);
   await page.keyboard.press("Tab");

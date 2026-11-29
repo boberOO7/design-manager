@@ -65,7 +65,7 @@ test("lead quote: clear validation, area formula, compact payments and saved PDF
   // Tooltips open after 400 ms; observe past that delay before checking absence.
   await page.waitForTimeout(450);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await page.screenshot({ path: ".local/crm-lead-detail-hover.png" });
+  await page.screenshot({ path: test.info().outputPath("crm-lead-detail-hover.png") });
   await page.mouse.down();
   await expect.poll(() => proposalAction.evaluate(element => getComputedStyle(element).boxShadow)).toContain("inset");
   await page.mouse.move(0, 0); await page.mouse.up();
@@ -79,10 +79,10 @@ test("lead quote: clear validation, area formula, compact payments and saved PDF
   await expect(proposalAction).toHaveCSS("transform", "none");
   await page.mouse.move(0, 0);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "no-preference" });
-  await page.screenshot({ path: ".local/crm-lead-detail-desktop.png" });
+  await page.screenshot({ path: test.info().outputPath("crm-lead-detail-desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => leadDetail.locator("header").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: ".local/crm-lead-detail-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("crm-lead-detail-mobile.png") });
   await page.setViewportSize({ width: 1128, height: 1060 });
   await leadDetail.locator("header").getByRole("button", { name: "Комерційна пропозиція", exact: true }).click();
   const dialog = page.getByRole("dialog").last();
@@ -146,11 +146,11 @@ test("lead quote: clear validation, area formula, compact payments and saved PDF
     return price && notes ? price.y - notes.y : null;
   }).toBe(0);
   mkdirSync(".local", { recursive: true });
-  await page.screenshot({ path: ".local/crm-lead-proposal-terms-desktop.png" });
+  await page.screenshot({ path: test.info().outputPath("crm-lead-proposal-terms-desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => dialog.locator("[data-lead-proposal-terms]").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: ".local/crm-lead-proposal-terms-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("crm-lead-proposal-terms-mobile.png") });
   await page.setViewportSize({ width: 1128, height: 1060 });
   // The pasted project-style identifier from the reported failure is supported.
   await dialog.getByLabel("Номер КП", { exact: true }).fill("546 Бімба");

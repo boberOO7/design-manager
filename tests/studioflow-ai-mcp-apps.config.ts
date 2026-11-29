@@ -1,3 +1,4 @@
+import { playwrightOutputDir } from "./helpers/local-artifacts.cjs";
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
@@ -13,5 +14,5 @@ export default defineConfig({
     viewport: { width: 1180, height: 850 },
     screenshot: "only-on-failure",
   },
-  outputDir: "../tmp/studioflow-ai/playwright-results",
+  outputDir: playwrightOutputDir("studioflow-ai-mcp-apps"),
 });

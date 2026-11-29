@@ -100,7 +100,7 @@ test("creates one or multiple directions with templates and preserves navigation
       await expect(facade).toContainText("70");
       await expect(facade).toContainText("Етапи: 2 основні · 1 додатковий");
     }
-    await page.screenshot({ path: `/tmp/studioflow-project-create-${multiple ? "multi" : "single"}-desktop.png`, animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath(`studioflow-project-create-${multiple ? "multi" : "single"}-desktop.png`), animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     await interior.scrollIntoViewIfNeeded();
     if (multiple) {
@@ -114,10 +114,10 @@ test("creates one or multiple directions with templates and preserves navigation
       expect(await coefficient.evaluate(node => node.getBoundingClientRect().bottom <= (node.closest("form")?.firstElementChild?.getBoundingClientRect().bottom ?? 0))).toBe(true);
     }
 
-    await page.screenshot({ path: `/tmp/studioflow-project-create-${multiple ? "multi" : "single"}-mobile.png`, animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath(`studioflow-project-create-${multiple ? "multi" : "single"}-mobile.png`), animations: "disabled" });
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.screenshot({ path: `/tmp/studioflow-project-create-${multiple ? "multi" : "single"}-notebook.png`, animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath(`studioflow-project-create-${multiple ? "multi" : "single"}-notebook.png`), animations: "disabled" });
     await dialog.getByRole("button", { name: f.create, exact: true }).click();
     await expect(page).toHaveURL(/\/projects\/[a-f0-9-]{36}/);
     const project = z.uuid().parse(new URL(page.url()).pathname.split("/").at(-1));
@@ -134,7 +134,7 @@ test("creates one or multiple directions with templates and preserves navigation
     await page.setViewportSize({ width: 390, height: 844 });
     for (const label of [w.team, w.activity, w.feedback]) await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
     expect(await nav.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await page.screenshot({ path: `/tmp/studioflow-project-navigation-${multiple ? "multi" : "single"}-mobile.png`, animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath(`studioflow-project-navigation-${multiple ? "multi" : "single"}-mobile.png`), animations: "disabled" });
     const initialDirection = sql(`select id from public.project_work_directions where project_id='${project}' and is_default;`);
     await page.goto(`/projects/${project}?workDirection=${initialDirection}`);
     const header = page.locator('section[aria-labelledby="project-context-heading"]');

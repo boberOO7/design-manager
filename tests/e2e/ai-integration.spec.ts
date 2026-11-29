@@ -1,3 +1,4 @@
+import { artifactPath } from "../helpers/local-artifacts.cjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -698,9 +699,9 @@ async function captureMobile(page: Page, filename: string) {
   const original = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   const devBadge = await page.addStyleTag({ content: "nextjs-portal { display: none }" });
-  await mkdir("tmp/studioflow-ai/previews", { recursive: true });
+  await mkdir(artifactPath("studioflow-ai", "previews"), { recursive: true });
   try {
-    await page.screenshot({ path: `tmp/studioflow-ai/previews/${filename}.png`, fullPage: true });
+    await page.screenshot({ path: artifactPath("studioflow-ai", "previews", `${filename}.png`), fullPage: true });
   } finally {
     await devBadge.evaluate((style) => { style.parentNode?.removeChild(style); });
     if (original) await page.setViewportSize(original);

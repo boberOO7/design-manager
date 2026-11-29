@@ -165,7 +165,7 @@ test("edit many template tasks, duplicate, add/delete, and save once", async ({ 
   const before = await reader.from("tasks").select("id,completed_area_m2").eq("project_id", projectId).throwOnError();
   expect(before.data).toHaveLength(24);
   expect(before.data.every((task) => task.completed_area_m2 === null)).toBe(true);
-  await editor.screenshot({ path: "test-results/stage-task-editor-before-save.png" });
+  await editor.screenshot({ path: test.info().outputPath("stage-task-editor-before-save.png") });
   let saves = 0;
   page.on("request", (request) => { if (request.method() === "POST" && request.headers()["next-action"]) saves++; });
   await editor.getByRole("button", { name: en.Tasks.saveChanges, exact: true }).click();

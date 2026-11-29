@@ -72,7 +72,7 @@ test("monthly reports, one completeness approval, late exceptions, and Phase 2/3
   await closedMonth.getByRole("button", { name: close.confirm, exact: true }).click();
   await expect(closedMonth.getByTestId("month-status")).toHaveText(close.status.confirmed);
   expect(sql(`select count(*) from public.finance_month_confirmations where studio_id='${studioId}'`)).toBe("1");
-  await page.screenshot({ path: "test-results/management-month-confirmed.png", fullPage: false });
+  await page.screenshot({ path: test.info().outputPath("management-month-confirmed.png"), fullPage: false });
   const authenticated = createClient<Database>(env.EQUIPMENT_TEST_SUPABASE_URL, z.string().parse(process.env.EQUIPMENT_TEST_PUBLISHABLE_KEY), { auth: { persistSession: false } });
   await authenticated.auth.signInWithPassword(actor).then(result => { if (result.error) throw result.error; });
   const prior = z.object({ requestId: z.uuid(), input: z.record(z.string(), z.string().or(z.number())) }).parse(JSON.parse(sql(`select jsonb_build_object('requestId',request_id,'input',payload->'input') from public.finance_planning_requests where studio_id='${studioId}' and payload->>'operation'='confirm_month'`)));
@@ -129,5 +129,5 @@ test("monthly reports, one completeness approval, late exceptions, and Phase 2/3
   await changedMonth.getByRole("button", { name: close.details, exact: true }).click();
   await expect(changedMonth).toContainText("Late unvalued service");
   await expect(changedMonth.getByRole("button", { name: close.confirm, exact: true })).toHaveCount(0);
-  await page.screenshot({ path: "test-results/management-month-incomplete.png", fullPage: false });
+  await page.screenshot({ path: test.info().outputPath("management-month-incomplete.png"), fullPage: false });
 });

@@ -30,7 +30,7 @@ test("labor setup previews current settings without activation and Overview pres
     const point = page.locator(`[data-economics-point="${projectId}"]`);
     await expect(point).toHaveAttribute("aria-label", /Known costs: —/);
     await expect(point.locator('[data-cost-kind="knownCosts"]')).toContainText("—");
-    await page.screenshot({ path: "/tmp/studioflow-economics-unknown.png", fullPage: false });
+    await page.screenshot({ path: test.info().outputPath("studioflow-economics-unknown.png"), fullPage: false });
     await page.goto("/finance/reports");
     const setup = page.getByRole("button", { name: en.Finance.labor.auto.activateTitle, exact: true });
     await page.waitForLoadState("networkidle");
@@ -48,7 +48,7 @@ test("labor setup previews current settings without activation and Overview pres
     expect(automaticLaborSql(`select count(*) from public.finance_labor_automation where studio_id='${studioId}'`)).toBe("0");
     expect(automaticLaborSql(`select count(*) from public.finance_labor_capacity_revisions where studio_id='${studioId}'`)).toBe("0");
     expect(automaticLaborSql(`select count(*) from public.finance_recognition_entries where studio_id='${studioId}'`)).toBe("0");
-    await form.screenshot({ path: "/tmp/studioflow-labor-setup-preview.png" });
+    await form.screenshot({ path: test.info().outputPath("studioflow-labor-setup-preview.png") });
   } finally {
     automaticLaborSql(`begin; set local session_replication_role=replica;
       delete from public.finance_project_terms where studio_id='${studioId}';

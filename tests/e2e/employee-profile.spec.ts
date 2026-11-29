@@ -1,3 +1,4 @@
+import { artifactPath } from "../helpers/local-artifacts.cjs";
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -69,12 +70,12 @@ async function createFixtureAccount(account: typeof accounts[number], studio: st
 }
 
 async function saveScreenshot(page: Page, name: string) {
-  mkdirSync(".local/profile-second-pass/renders/after", { recursive: true });
-  await page.screenshot({ path: `.local/profile-second-pass/renders/after/${name}.png`, fullPage: true, animations: "disabled" });
+  mkdirSync(artifactPath("profile-second-pass", "renders", "after"), { recursive: true });
+  await page.screenshot({ path: artifactPath("profile-second-pass", "renders", "after", `${name}.png`), fullPage: true, animations: "disabled" });
 }
 
 async function saveOverviewScreenshots(page: Page, name: string) {
-  const directory = ".local/profile-second-pass/renders/after";
+  const directory = artifactPath("profile-second-pass", "renders", "after");
   mkdirSync(directory, { recursive: true });
   await page.evaluate(() => {
     const main = document.querySelector("main");
@@ -102,8 +103,8 @@ async function saveOverviewScreenshots(page: Page, name: string) {
 }
 
 async function saveElementScreenshot(locator: ReturnType<Page["locator"]>, name: string) {
-  mkdirSync(".local/profile-second-pass/renders/after", { recursive: true });
-  await locator.screenshot({ path: `.local/profile-second-pass/renders/after/${name}.png`, animations: "disabled" });
+  mkdirSync(artifactPath("profile-second-pass", "renders", "after"), { recursive: true });
+  await locator.screenshot({ path: artifactPath("profile-second-pass", "renders", "after", `${name}.png`), animations: "disabled" });
 }
 
 async function expectHistoryTracksAligned(page: Page) {
@@ -276,7 +277,7 @@ test("final focused profile polish: long titles, compact projects and journey se
   await page.context().addCookies([{ name: "studioflow-locale", value: "uk", url: "http://localhost:3000", sameSite: "Lax" }]);
   await page.goto(`/team/${employee.id}`);
   await expect(page.getByRole("heading", { name: employee.name })).toBeVisible();
-  const directory = ".local/profile-final-polish/after";
+  const directory = artifactPath("profile-final-polish", "after");
   mkdirSync(directory, { recursive: true });
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -591,7 +592,7 @@ test("profile entry points, private work details, notes RLS, settings and respon
   await expect(lowDataPage.getByRole("tooltip")).toContainText(en.EmployeeProfile.heatmapBeforeJoining);
   await expect(lowDataPage.getByRole("tooltip")).not.toContainText("0 completed tasks");
   await expect(lowDataPage.getByRole("tooltip")).toBeInViewport({ ratio: 1 });
-  await lowDataPage.screenshot({ path: ".local/profile-second-pass/renders/after/low-data-before-joining-tooltip-mobile.png", animations: "disabled" });
+  await lowDataPage.screenshot({ path: artifactPath("profile-second-pass", "renders", "after", "low-data-before-joining-tooltip-mobile.png"), animations: "disabled" });
   const future = lowDataPage.locator('button[data-kind="future"]');
   if (await future.count()) {
     await future.first().click();

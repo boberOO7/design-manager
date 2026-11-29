@@ -1,3 +1,4 @@
+import { playwrightOutputDir, studioFlowRoot } from "./helpers/local-artifacts.cjs";
 import { execFileSync } from "node:child_process";
 import { defineConfig } from "@playwright/test";
 import { z } from "zod";
@@ -9,6 +10,7 @@ if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(targetOrigin).hostname
 // Read only the local CLI status and refuse to derive credentials from dotenv.
 const local = z.object({ API_URL: z.url(), PUBLISHABLE_KEY: z.string().min(1), SERVICE_ROLE_KEY: z.string().min(1) })
   .parse(JSON.parse(execFileSync("pnpm", ["exec", "supabase", "status", "-o", "json"], {
+  cwd: studioFlowRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   })));
@@ -22,6 +24,7 @@ process.env.EQUIPMENT_TEST_PUBLISHABLE_KEY = local.PUBLISHABLE_KEY;
 process.env.STUDIOFLOW_AI_TEST_ORIGIN = targetOrigin;
 
 export default defineConfig({
+  outputDir: playwrightOutputDir("ai-integration"),
   testDir: "./e2e",
   testMatch: "ai-integration.spec.ts",
   workers: 1,

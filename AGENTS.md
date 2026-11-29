@@ -244,12 +244,28 @@ Do not infer remote deployment state from repository files alone.
 
 ## Temporary artifacts
 
-Create user-facing temporary mockups, previews, templates, and comparison files
-inside this workspace's `tmp/` directory, using descriptive filenames or task
-subdirectories. Do not put these deliverables in the system `/tmp` directory or
-outside the active workspace. Link to the workspace-local files in replies so
-the user can open them directly. Keep them available until the user asks for
-cleanup.
+Store StudioFlow screenshots, previews, validation logs, reports, and other
+temporary test artifacts in this checkout's gitignored `tmp/`. Use a named
+task directory for previews and Playwright's `testInfo.outputPath()` for
+per-test captures. Playwright results and reports use `tmp/playwright/`, and
+Vitest coverage uses `tmp/coverage/`.
+
+Before launching a browser or a script, confirm which checkout owns the test,
+set its working directory explicitly, and resolve any output path against that
+checkout. Pass the checkout and absolute artifact directory to delegated
+agents. Use the owning project's directory for Smart Intake and other
+cross-project work. Link to requested previews and retain them until the user
+asks for cleanup. Local database snapshots have their own lifecycle.
+
+After successful validation, remove disposable artifacts created for the run,
+such as intermediate screenshots, redundant reports, and scratch logs. Keep
+the evidence needed to reproduce or review the result, active baselines,
+requested deliverables, and user files. Keep diagnostic artifacts while they
+are needed for unresolved failures. If ownership or ongoing use is unclear,
+retain the file. Apply cleanup to identified files or run directories.
+
+Graphify has been retired from StudioFlow. Do not run it, restore its hooks or
+CLI, or generate or refresh its artifacts.
 
 ## Documentation maintenance
 

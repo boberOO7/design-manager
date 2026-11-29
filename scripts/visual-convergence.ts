@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { sidebarCases } from "../tests/visual-convergence/sidebar";
 import { addReview, evidenceSchema, id, latestEvidence, reviewSchema, runSchema, summarize, type Run } from "../tests/visual-convergence/run";
+import { artifactRoot, resolveArtifactDirectory, studioFlowRoot } from "../tests/helpers/local-artifacts.cjs";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -15,12 +16,11 @@ const { values, positionals } = parseArgs({
 });
 const [command, output, input] = positionals;
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
-const tmp = resolve("tmp");
 
 function outputDirectory(path: string | undefined) {
   if (!path) throw new Error("Provide a run directory inside tmp/");
-  const directory = resolve(path);
-  if (!directory.startsWith(tmp + "/") || relative(tmp, directory) === "visual-convergence.lock") {
+  const directory = resolveArtifactDirectory(path);
+  if (directory === join(artifactRoot, "visual-convergence.lock")) {
     throw new Error("Visual Convergence run directories belong inside tmp/");
   }
   return directory;
@@ -46,7 +46,7 @@ function capture(directory: string) {
       !["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname)) {
     throw new Error("Set PLAYWRIGHT_BASE_URL to the existing local StudioFlow app");
   }
-  const baseline = values.baseline ? resolve(values.baseline) : null;
+  const baseline = values.baseline ? resolve(studioFlowRoot, values.baseline) : null;
   if (baseline && !existsSync(baseline)) throw new Error("Baseline iteration directory does not exist");
   const run: Run = exists ? readRun(directory) : {
     version: 1, iteration: 0, maxFixRounds: 2,
@@ -83,6 +83,7 @@ function capture(directory: string) {
   writeRun(directory, run);
 
   const result = spawnSync("pnpm", ["exec", "playwright", "test", "--config", "tests/visual-convergence.config.ts", "--grep", "Visual Convergence", "--reporter", "line"], {
+    cwd: studioFlowRoot,
     stdio: "inherit",
     env: {
       ...process.env,
@@ -142,8 +143,8 @@ try {
   } else if (command === "compare") {
     console.log(JSON.stringify(compare(readRun(directory), readRun(outputDirectory(input))), null, 2));
   } else if (command === "capture" || command === "review") {
-    mkdirSync(tmp, { recursive: true });
-    const lock = join(tmp, "visual-convergence.lock");
+    mkdirSync(artifactRoot, { recursive: true });
+    const lock = join(artifactRoot, "visual-convergence.lock");
     let lockFile: number;
     try {
       lockFile = openSync(lock, "wx");
@@ -158,7 +159,7 @@ try {
       } else {
         if (!input) throw new Error("Provide the independent reviewer’s verdict JSON");
         const run = readRun(directory);
-        addReview(run, reviewSchema.parse(readJson(input)));
+        addReview(run, reviewSchema.parse(readJson(resolve(studioFlowRoot, input))));
         writeRun(directory, run);
         console.log(join(directory, "run.json"), summarize(run).verdict);
       }

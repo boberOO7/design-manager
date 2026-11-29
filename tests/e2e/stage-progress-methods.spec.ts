@@ -80,5 +80,5 @@ test("stage methods persist, support keyboard selection and keep the saved choic
   await expect(menu.getByRole("radio", { name: "За площею", exact: true })).toBeChecked();
   await expect(page.getByRole("alert").filter({ has: page.locator("p") })).toBeVisible();
   await page.unroute("**/stages/stage_2/columns");
-  await page.screenshot({ path: "/tmp/studioflow-stage-progress-menu.png" });
+  await page.screenshot({ path: test.info().outputPath("studioflow-stage-progress-menu.png") });
 });

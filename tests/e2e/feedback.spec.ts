@@ -155,7 +155,7 @@ test("admin creates and copies invitation; anonymous desktop client responds; re
   await client.keyboard.press("ArrowLeft");
   await expect(satisfaction.locator('input[value="3"]')).toBeChecked();
   await fillSurvey(client);
-  await client.screenshot({ path: ".local/feedback-desktop.png", fullPage: true });
+  await client.screenshot({ path: test.info().outputPath("feedback-desktop.png"), fullPage: true });
   await client.getByRole("button", { name: "Share your experience", exact: true }).click();
   await expect(client.getByRole("heading", { name: "Thank you for being open." })).toBeVisible();
   await client.reload();
@@ -169,7 +169,7 @@ test("admin creates and copies invitation; anonymous desktop client responds; re
   await page.goto("/statistics?section=feedback");
   await expect(page.getByRole("table")).toContainText("100");
   await expect(page.getByRole("table")).toContainText("4");
-  await page.screenshot({ path: ".local/feedback-analytics.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-analytics.png"), fullPage: true });
   await signInLocalTestUser(page, accounts[1]);
   await page.goto(`/projects/${projectId}?view=details`);
   await expect(page.getByRole("link", { name: "Feedback", exact: true })).toHaveCount(0);
@@ -244,10 +244,10 @@ test("mobile Ukrainian survey, touch drag, vertical scroll, keyboard and reduced
     await fillSurvey(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await radio.evaluate(el => el.nextElementSibling ? getComputedStyle(el.nextElementSibling).transitionDuration : "missing")).toBe("0s");
-    await page.screenshot({ path: ".local/feedback-mobile.png", fullPage: true });
+    await page.screenshot({ path: test.info().outputPath("feedback-mobile.png"), fullPage: true });
     await page.getByRole("button", { name: "Поділитися враженнями", exact: true }).tap();
     await expect(page.getByRole("heading", { name: "Дякуємо за відвертість." })).toBeVisible();
-    await page.screenshot({ path: ".local/feedback-thank-you-mobile.png", fullPage: true });
+    await page.screenshot({ path: test.info().outputPath("feedback-thank-you-mobile.png"), fullPage: true });
   } finally { await context.close(); }
 });
 
@@ -324,7 +324,7 @@ test("editor changes → preview → save → immutable invitation → custom re
   await expect(page.locator("iframe")).toHaveCSS("width", "390px");
   await expect(preview.getByRole("heading", { name: "A considered collaboration", exact: true })).toBeVisible();
   expect(previewSubmissions).toBe(0);
-  await page.screenshot({ path: ".local/feedback-editor-preview.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-editor-preview.png"), fullPage: true });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.goto(`/projects/${projectId}?view=feedback`);
   await page.getByRole("button", { name: "Create invitation", exact: true }).click();
@@ -398,7 +398,7 @@ test("compact questionnaire editor: edit, drag, save and preview at desktop and 
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-question-id="communication"]')).not.toHaveAttribute("data-dragging", "true");
   await expect(page.locator("ol > li").first()).toHaveAttribute("data-question-id", "communication");
-  await page.screenshot({ path: ".local/feedback-editor-after-desktop.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-editor-after-desktop.png"), fullPage: true });
   await selectQuestionType(page, "Single choice");
   await page.getByRole("button", { name: "Add question", exact: true }).click();
   const choice = page.locator("ol > li").last();
@@ -437,7 +437,7 @@ test("compact questionnaire editor: edit, drag, save and preview at desktop and 
   if (!textId || !choiceId) throw new Error("Question IDs missing");
   await dragQuestion(page, textId, choiceId);
   await expect(page.locator("ol > li").nth(7)).toHaveAttribute("data-question-id", textId);
-  await page.screenshot({ path: ".local/feedback-editor-after-mobile.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-editor-after-mobile.png"), fullPage: true });
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Changes saved. New invitations will use this questionnaire." })).toBeVisible();
   await page.getByRole("button", { name: "Mobile preview", exact: true }).click();
@@ -445,7 +445,7 @@ test("compact questionnaire editor: edit, drag, save and preview at desktop and 
   await expect(preview.getByText("What would make the next project even better?", { exact: false })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await page.locator("iframe").evaluate(frame => frame.getBoundingClientRect().width)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: ".local/feedback-editor-after-mobile-preview.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-editor-after-mobile-preview.png"), fullPage: true });
 });
 
 test("questionnaire saves only future invitations, cancels edits and uses a complete custom accent", async ({ page, browser }) => {
@@ -518,7 +518,7 @@ test("questionnaire saves only future invitations, cancels edits and uses a comp
   await button.hover();
   await expect(button).not.toHaveCSS("background-color", "rgb(236, 219, 186)");
   await client.locator('[data-feedback-scale="communication"]').scrollIntoViewIfNeeded();
-  await client.screenshot({ path: ".local/feedback-blue-accent.png" });
+  await client.screenshot({ path: test.info().outputPath("feedback-blue-accent.png") });
   await page.goto("/admin/client-survey");
   // Establish the editor's hydrated interaction before filling the native colour input.
   await page.getByRole("button", { name: "Desktop preview", exact: true }).click();
@@ -535,7 +535,7 @@ test("questionnaire saves only future invitations, cancels edits and uses a comp
   await preview.locator('input[name="communication"][value="4"]').check();
   await expect(preview.locator("main")).toHaveAttribute("style", /--survey-accent:\s*#bf32ff/);
   await expect(preview.locator('[data-feedback-scale="communication"] [class*="scaleValue"]')).toHaveCSS("color", "rgb(191, 50, 255)");
-  await page.locator("iframe").screenshot({ path: ".local/feedback-purple-accent-preview.png" });
+  await page.locator("iframe").screenshot({ path: test.info().outputPath("feedback-purple-accent-preview.png") });
 });
 
 test("survey preview fits desktop and phone, updates accent live and never scrolls sideways", async ({ page }) => {
@@ -570,7 +570,7 @@ test("survey preview fits desktop and phone, updates accent live and never scrol
   await expect(frame.locator('[data-feedback-scale="recommendation"] [class*="scaleValue"]')).toHaveCSS("color", "rgb(0, 191, 255)");
   await expect(frame.locator('input[name="recommendation"][value="10"]')).toBeChecked();
   await frame.locator('[data-feedback-scale="recommendation"]').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: ".local/feedback-preview-fluid-desktop.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-preview-fluid-desktop.png"), fullPage: true });
 
   await page.getByRole("button", { name: "Mobile preview", exact: true }).click();
   await expect(page.getByText("Phone viewport: 390 × 844 CSS px", { exact: true })).toBeVisible();
@@ -584,7 +584,7 @@ test("survey preview fits desktop and phone, updates accent live and never scrol
   await setAccent(page, "#bf32ff");
   await expect(frame.locator('[data-feedback-scale="satisfaction"] [class*="scaleValue"]')).toHaveCSS("color", "rgb(191, 50, 255)");
   await expect(frame.locator('input[name="satisfaction"][value="5"]')).toBeChecked();
-  await page.screenshot({ path: ".local/feedback-preview-phone-desktop-host.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-preview-phone-desktop-host.png"), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => iframe.evaluate(node => node.getBoundingClientRect().width)).toBeLessThanOrEqual(350);
@@ -596,7 +596,7 @@ test("survey preview fits desktop and phone, updates accent live and never scrol
   await assertNoHorizontalScroll();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await frame.locator("main").evaluate(main => { main.scrollLeft = 1000; return main.scrollLeft; })).toBe(0);
-  await page.screenshot({ path: ".local/feedback-preview-phone-narrow-host.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-preview-phone-narrow-host.png"), fullPage: true });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: "Accent colour", exact: true })).toHaveAttribute("data-color", "#e3ca9c");
 });
@@ -626,7 +626,7 @@ test("feedback analytics lives in Statistics and keeps filters and admin access"
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(tabs.getByRole("link", { name: "Feedback", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: ".local/feedback-statistics-tab-mobile.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-statistics-tab-mobile.png"), fullPage: true });
   await signInLocalTestUser(page, accounts[1]);
   await page.goto("/statistics?section=feedback");
   await expect(page).toHaveURL(/\/dashboard/);
@@ -742,7 +742,7 @@ test("scale ticks contract near the moving ring and restore after it passes", as
   await page.mouse.move(x, y, { steps: 10 });
   await expect.poll(() => tickHeight(3)).toBeCloseTo(6, 1);
   await page.mouse.up();
-  await scale.screenshot({ path: ".local/feedback-ring-contracting-tick.png" });
+  await scale.screenshot({ path: test.info().outputPath("feedback-ring-contracting-tick.png") });
   await page.keyboard.press("ArrowRight");
   await expect(scale.locator('input[value="4"]')).toBeChecked();
   await expect.poll(() => tickHeight(3)).toBe(24);
@@ -754,7 +754,7 @@ test("scale ticks contract near the moving ring and restore after it passes", as
   const selectedTick = nps.locator('label:has(input[value="8"]) [class*="tick"]');
   await expect.poll(() => selectedTick.evaluate(node => node.getBoundingClientRect().height)).toBeCloseTo(6, 1);
   await expect(selectedTick).toHaveCSS("transition-duration", "0s");
-  await nps.screenshot({ path: ".local/feedback-ring-contracting-tick-mobile.png" });
+  await nps.screenshot({ path: test.info().outputPath("feedback-ring-contracting-tick-mobile.png") });
 });
 
 test("continuous accent picker supports drag, keyboard, neutral colours and live preview", async ({ page }) => {
@@ -768,7 +768,7 @@ test("continuous accent picker supports drag, keyboard, neutral colours and live
   const frame = page.frameLocator('iframe[title="Questionnaire preview"]');
   await frame.locator('input[name="satisfaction"][value="3"]').check();
   await frame.locator('[data-feedback-scale="satisfaction"]').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: ".local/feedback-glow-marker.png" });
+  await page.screenshot({ path: test.info().outputPath("feedback-glow-marker.png") });
   const trigger = page.getByRole("button", { name: "Accent colour", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Accent colour", exact: true });
@@ -801,20 +801,20 @@ test("continuous accent picker supports drag, keyboard, neutral colours and live
   await saturation.focus();
   await saturation.press("End");
   await expect(trigger).toHaveAttribute("data-color", "#00ff00");
-  await page.screenshot({ path: ".local/feedback-continuous-picker.png" });
+  await page.screenshot({ path: test.info().outputPath("feedback-continuous-picker.png") });
   await page.keyboard.press("Escape");
   await setAccent(page, "#00bfff");
-  await page.screenshot({ path: ".local/feedback-glow-marker-blue.png" });
+  await page.screenshot({ path: test.info().outputPath("feedback-glow-marker-blue.png") });
   await page.getByRole("button", { name: "Background", exact: true }).click();
   await page.getByRole("button", { name: "Paper", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(frame.locator("main")).toHaveAttribute("data-background", "paper");
-  await page.screenshot({ path: ".local/feedback-glow-marker-paper.png" });
+  await page.screenshot({ path: test.info().outputPath("feedback-glow-marker-paper.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await trigger.click();
   await expect(dialog).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: ".local/feedback-continuous-picker-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("feedback-continuous-picker-mobile.png") });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(trigger).toHaveAttribute("data-color", "#e3ca9c");
@@ -840,7 +840,7 @@ test("questionnaire appearance uses styled palettes, readable backgrounds and im
   await expect(page.getByRole("textbox", { name: "Accent HEX colour", exact: true })).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByRole("button", { name: "Accent colour", exact: true })).toHaveAttribute("data-color", "#66ff00");
   await page.getByRole("textbox", { name: "Accent HEX colour", exact: true }).fill("#66ff00");
-  await page.screenshot({ path: ".local/feedback-accent-popover.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-accent-popover.png"), fullPage: true });
   await page.keyboard.press("Escape");
   const background = page.getByRole("button", { name: "Background", exact: true });
   await background.click();
@@ -872,7 +872,7 @@ test("questionnaire appearance uses styled palettes, readable backgrounds and im
   await expect(client.locator("main")).toHaveAttribute("data-background", "paper");
   await client.locator('input[name="communication"][value="4"]').check();
   await client.locator('[data-feedback-scale="communication"]').scrollIntoViewIfNeeded();
-  await client.screenshot({ path: ".local/feedback-paper-palette.png" });
+  await client.screenshot({ path: test.info().outputPath("feedback-paper-palette.png") });
   await page.goto("/admin/client-survey");
   await background.click();
   await page.getByRole("button", { name: "Slate", exact: true }).click();
@@ -898,7 +898,7 @@ test("questionnaire appearance uses styled palettes, readable backgrounds and im
   await background.click();
   await expect(page.getByRole("dialog", { name: "Background", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: ".local/feedback-background-popover-mobile.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("feedback-background-popover-mobile.png"), fullPage: true });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(background).toHaveAttribute("data-background-preset", "slate");

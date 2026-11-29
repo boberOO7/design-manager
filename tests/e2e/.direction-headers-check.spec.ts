@@ -62,7 +62,7 @@ test("direction workspace headers align across tabs", async ({ page }) => {
     const box = await heading.boundingBox();
     if (!box) throw new Error("Missing heading geometry");
     geometry.push(box);
-    await page.screenshot({ path: `/tmp/direction-header-${image}.png`, animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath(`direction-header-${image}.png`), animations: "disabled" });
   }
   await check("Етапи та задачі", "board");
   await expect(page.getByRole("button", { name: uk.Tasks.addTask, exact: true }).first()).toBeVisible();

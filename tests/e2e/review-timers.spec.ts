@@ -255,7 +255,7 @@ test("review timer island morphs without shifting the header and shares state ac
     await assertLayout();
     expect(await headerActions.boundingBox()).toEqual(controlsBefore);
     expect(await page.locator("#main-content").boundingBox()).toEqual(contentBefore);
-    if (width === 1440 || width === 390) await page.screenshot({ path: `/tmp/studioflow-review-island-${width}.png` });
+    if (width === 1440 || width === 390) await page.screenshot({ path: test.info().outputPath(`studioflow-review-island-${width}.png`) });
     await page.keyboard.press("Escape");
     await expect(details).toHaveCSS("visibility", "hidden");
   }

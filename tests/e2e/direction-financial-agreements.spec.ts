@@ -151,12 +151,12 @@ test("direction terms create, settle and share without changing consolidated mon
   await receivedFunds.getByRole("button", { name: f.projectWorkspace.assignCash, exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText(f.projectWorkspace.cashDistinction);
   await page.getByRole("dialog").getByRole("button", { name: f.projectWorkspace.close, exact: true }).click();
-  await page.screenshot({ path: "/tmp/studioflow-project-finance-agreements.png", fullPage: true, animations: "disabled" });
+  await page.screenshot({ path: test.info().outputPath("studioflow-project-finance-agreements.png"), fullPage: true, animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(href(facade));
   await expect(workspace.locator("[data-order-group]")).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: "/tmp/studioflow-direction-finance-agreements-mobile.png", fullPage: true, animations: "disabled" });
+  await page.screenshot({ path: test.info().outputPath("studioflow-direction-finance-agreements-mobile.png"), fullPage: true, animations: "disabled" });
   await workspace.getByRole("navigation", { name: f.projectWorkspace.navigation, exact: true }).getByRole("link", { name: f.projectWorkspace.tabs.expenses, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`workDirection=${facade}`));
   await workspace.getByRole("link", { name: f.agreements.projectExpenses, exact: true }).click();

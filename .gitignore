@@ -16,6 +16,7 @@
 /playwright-report/
 # Local previews, screenshots, and temporary artifacts
 /tmp/
+__pycache__/
 
 # next.js
 /.next/

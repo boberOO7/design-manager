@@ -114,11 +114,11 @@ test("order earning milestones recognize actual delivery and acceptance, includi
   await expect(economics.getByTestId("economics-tooltip")).not.toContainText(uk.Finance.overview.economics.recordedCosts);
   const tooltipBox = await economics.getByTestId("economics-tooltip").boundingBox();
   expect(tooltipBox).not.toBeNull();
-  await page.screenshot({ path: "test-results/finance-known-costs.png", fullPage: false });
+  await page.screenshot({ path: test.info().outputPath("finance-known-costs.png"), fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });
   await point.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: "test-results/finance-known-costs-mobile.png", fullPage: false });
+  await page.screenshot({ path: test.info().outputPath("finance-known-costs-mobile.png"), fullPage: false });
   expect(sql(`select count(*) from public.finance_recognition_entries where studio_id='${studioId}'`)).toBe(before);
 
 });

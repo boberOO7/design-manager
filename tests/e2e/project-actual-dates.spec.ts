@@ -79,7 +79,7 @@ test("admin saves historical actual start in Details and Statistics recalculates
   await expect.poll(() => sql(`select started_at from public.projects where id=${id(projectId)}`)).toBe("2025-03-01");
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Actual start date", exact: true })).toContainText("03/01/2025");
-  await page.screenshot({ path: ".local/project-actual-dates-details.png" });
+  await page.screenshot({ path: test.info().outputPath("project-actual-dates-details.png") });
   await page.goto("/statistics?period=all");
   await expect(page.locator("#stats-duration")).toContainText("1 / 1 completed with actual dates");
   const duration = page.getByRole("list", { name: "Duration by project", exact: true });
@@ -88,7 +88,7 @@ test("admin saves historical actual start in Details and Statistics recalculates
   await expect(page.locator("[data-statistics-motion]")).toHaveAttribute("data-statistics-motion", "complete");
   await page.locator("#stats-duration").scrollIntoViewIfNeeded();
   await expect(duration).toBeVisible();
-  await page.screenshot({ path: ".local/project-actual-dates-statistics.png" });
+  await page.screenshot({ path: test.info().outputPath("project-actual-dates-statistics.png") });
 });
 
 test("employee sees actual dates without historical editing controls", async ({ page }) => {

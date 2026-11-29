@@ -33,12 +33,12 @@ test("incomplete labor setup asks for missing historical coverage and previews m
     await expect(form.getByRole("spinbutton")).toHaveCount(0);
     await expect(form.locator('input[name="internalDesignationConfirmed"], input[name="historicalCapacityConfirmed"], input[name="payrollSourcesConfirmed"]')).toHaveCount(0);
     await expect(form.locator('button[type="submit"]')).toBeDisabled();
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-incomplete-before.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-incomplete-before.png") });
     await form.getByRole("button", { name: copy.previewImpact, exact: true }).click();
     await expect(form.getByText(copy.previewTitle, { exact: true })).toBeVisible();
     await expect(form).toContainText(uk.Finance.historicalLabor.issue.missing_reports);
     await expect(form).toContainText(copy.provisionalRemainder);
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-incomplete-preview.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-incomplete-preview.png") });
     assertNoActivationOrPosting(fixture.studioId);
     expect(automaticLaborSql(`select count(*) from public.finance_labor_capacity_revisions where studio_id='${fixture.studioId}'`)).toBe("0");
   } finally { await fixture.dispose(); }
@@ -51,7 +51,7 @@ test("existing employee schedules do not require another historical studio sched
       values('${fixture.studioId}','${fixture.employee.id}',date '${month}',360,array[1,2,3,4,5],'${fixture.admin.id}');`);
     await openSetup(page, fixture.admin);
     const form = setupForm(page);
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-employee-schedule.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-employee-schedule.png") });
     await expect(form.getByLabel(copy.capacityDateLabel, { exact: true })).toHaveCount(0);
     await form.getByRole("button", { name: copy.previewImpact, exact: true }).click();
     await expect(form.getByText(copy.previewTitle, { exact: true })).toBeVisible();
@@ -78,7 +78,7 @@ test("ready setup reuses evidence, keeps internal work at studio level and revie
     await expect(form.getByLabel(copy.capacityDateLabel, { exact: true })).toHaveCount(0);
     await expect(form.getByRole("spinbutton")).toHaveCount(0);
     await expect(form.getByRole("combobox")).toHaveCount(1);
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-ready-before.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-ready-before.png") });
     await form.getByRole("button", { name: copy.previewImpact, exact: true }).click();
     await expect(form.getByText(copy.previewTitle, { exact: true })).toBeVisible();
     await expect(form).toContainText("Automatic labor client:");
@@ -92,7 +92,7 @@ test("ready setup reuses evidence, keeps internal work at studio level and revie
     expect(Math.abs(amounts[0] - projectAmount - amounts[1])).toBeLessThan(0.02);
     expect(Math.abs(projectAmount - amounts[0] / 3)).toBeLessThan(0.02);
     await form.getByRole("button", { name: copy.activate, exact: true }).click({ trial: true });
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-ready-preview.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-ready-preview.png") });
     // Choosing an exclusion can only remove that project's cost, never add internal minutes to it.
     await form.getByRole("button", { name: copy.internalProjectOptional, exact: true }).click();
     await form.getByRole("combobox", { name: copy.internalProjectLabel, exact: true }).selectOption(projectId);
@@ -121,11 +121,11 @@ test("ready setup reuses evidence, keeps internal work at studio level and revie
     await review.getByRole("combobox").selectOption("cash");
     await form.getByRole("button", { name: copy.previewImpact, exact: true }).click();
     await expect(form.getByText(copy.previewTitle, { exact: true })).toBeVisible();
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-source-review.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-source-review.png") });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(form).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await form.screenshot({ animations: "disabled", path: "/tmp/labor-acceptance-mobile.png" });
+    await form.screenshot({ animations: "disabled", path: test.info().outputPath("labor-acceptance-mobile.png") });
     assertNoActivationOrPosting(studioId);
     expect(automaticLaborSql(`select count(*) from public.finance_labor_capacity_revisions where studio_id='${studioId}'`)).toBe("1");
   } finally {
