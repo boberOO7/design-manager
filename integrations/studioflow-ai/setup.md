@@ -1,134 +1,58 @@
-# StudioFlow AI integrations: activation and connection
+# Connect StudioFlow to Codex, Claude, or ChatGPT
 
-This package is a setup guide and client configuration template. A working
-connection requires a deployed StudioFlow application with OAuth configured.
-No production deployment, remote migration, credentials, or client connection
-has been performed as part of this repository change.
+Use `https://studio-flow.space/api/mcp` after the operator enables the read-only pilot. Use the HTTPS endpoint provided by the operator if testing an isolated environment. Sign in with your own StudioFlow account, check the studio name on the consent page, and approve `studioflow:read`. Each connection inherits the user's current StudioFlow permissions.
 
-Local verification passed all five Playwright integration cases, including
-four OAuth scenarios and a workflow covering all four actions, status
-conflicts, and meeting attendees. It also passed 116 focused pgTAP assertions,
-107 focused Vitest checks, and three MCP Apps sandbox preview cases. Hosted
-ChatGPT, Codex, and Claude connector flows and host rendering remain to be
-verified on the target environment.
+## Codex CLI
 
-## Operator activation checklist
-
-Complete these steps for the target environment, in order:
-
-1. Choose the canonical public StudioFlow origin and confirm it is served over
-   HTTPS. Set `STUDIOFLOW_AI_ORIGIN` to that origin without a path, query, or
-   trailing application route. HTTP is accepted only for loopback development.
-2. Review the new `20261129*` AI integration migrations and apply them to the
-   target database through the normal deployment process. This repository
-   contains local migration files only; it does not assert that any remote
-   database has them.
-3. In Supabase Auth, provision/import the P-256 ES256 signing key used by the
-   deployed environment. Put its matching private JWK in the server-only
-   `STUDIOFLOW_AI_SUPABASE_SIGNING_JWK` variable. Never put this value in a
-   browser variable, client package, or repository file. For local development
-   only, set `STUDIOFLOW_AI_LOCAL_JWT_SECRET` to the local Supabase signing
-   secret; do not copy a hosted signing secret to a local environment.
-4. Make sure the existing server-only `SUPABASE_SECRET_KEY` is configured for
-   guarded integration metadata RPCs. Keep `STUDIOFLOW_AI_ACTIONS_ENABLED`
-   set to `false` during initial read-only activation.
-5. Configure supported OAuth clients. ChatGPT uses client ID
-   `https://chatgpt.com/oauth/client.json` and redirect
-   `https://chatgpt.com/connector_platform_oauth_redirect`. Claude uses
-   redirect `https://claude.ai/api/mcp/auth_callback`; configure its client ID
-   in `STUDIOFLOW_AI_OAUTH_CLIENTS`. Add exact redirects for any other
-   statically registered client there, or add exact callback URIs to
-   `STUDIOFLOW_AI_DCR_REDIRECT_URIS` when enabling dynamic client registration.
-   Do not use wildcard redirects. Static client records use `id`, `label`,
-   `redirects`, and an optional SHA-256 `secretHash` as defined by the
-   application schema.
-6. Deploy the application and check the metadata endpoints:
-   - `https://YOUR_STUDIOFLOW_HOST/.well-known/oauth-authorization-server`
-   - `https://YOUR_STUDIOFLOW_HOST/.well-known/oauth-protected-resource/api/mcp`
-   - MCP endpoint: `https://YOUR_STUDIOFLOW_HOST/api/mcp`
-7. In StudioFlow, sign in as a studio administrator, open Settings → AI
-   integrations, and enable tenant access. Connect an employee account with
-   `studioflow:read`, then verify that its client sees only that account's
-   RLS-visible data. Revoke the connection and verify access stops.
-8. Record hosted connection results for each intended client separately. Local
-   SDK or browser-flow checks do not verify the hosted ChatGPT, Codex, or Claude
-   connector behavior. MCP Apps rendering also requires a host-side check.
-9. Keep write actions disabled until the deployed authorization, exact-intent
-   approval, duplicate handling, and user-facing result flow have been checked
-   on the target. Enabling actions requires both
-   `STUDIOFLOW_AI_ACTIONS_ENABLED=true` and an administrator's studio write
-   opt-in. Each action still requires approval by the signed-in user in
-   StudioFlow.
-
-## User connection
-
-Each person connects their own StudioFlow account. Use the MCP endpoint shown
-in Settings → AI integrations. Begin with the `studioflow:read` grant. The
-connection inherits the user's StudioFlow visibility; it does not grant access
-to projects or data the user cannot already see.
-
-### ChatGPT
-
-In ChatGPT, add the deployed remote MCP endpoint as a custom connector and
-complete the StudioFlow OAuth sign-in. The optional `plugin.json` and `mcp.json`
-files in this directory are package templates for plugin-capable environments;
-the `mcp.json` URL must be replaced with the canonical deployed endpoint.
-
-### Codex
-
-For Codex CLI, register the deployed endpoint with:
+For Codex 0.172.0, select dynamic client registration (DCR) and explicitly set the OAuth resource to the MCP endpoint. Codex registers an exact loopback callback with a temporary port. If Codex needs to authorize again, pass the same registration option.
 
 ```sh
-codex mcp add studioflow --url https://YOUR_STUDIOFLOW_HOST/api/mcp
+studioflow_endpoint=https://studio-flow.space/api/mcp
+codex mcp add studioflow --url "$studioflow_endpoint" \
+  --oauth-resource "$studioflow_endpoint" --oauth-client-registration dcr
+
+# If add did not complete OAuth, or to connect again
+codex mcp login studioflow --oauth-client-registration dcr --scopes studioflow:read
+codex mcp list
 ```
 
-Complete the OAuth browser flow when prompted. The standalone `mcp.json` entry
-can be adapted for Codex clients that accept it. The Agent Skills under
-`skills/` provide playbooks separately from MCP transport.
+Open Codex and run `/mcp`, then ask it to call `list_projects`. For a headless terminal, add `--no-browser` to the login command. Open the printed authorization URL and paste the full callback URL into the terminal. Select DCR even if your Codex version offers CIMD automatically. The server currently pins the ChatGPT CIMD identity and uses exact registration for Codex. [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference).
 
-### Claude
+## Claude
 
-In Claude.ai, add the deployed remote MCP endpoint as a custom connector and
-complete the StudioFlow OAuth sign-in. For local Claude Code configuration,
-replace the host in `claude-mcp-config.example.json` and merge its
-`mcpServers.studioflow` entry into the existing `.mcp.json` or user settings;
-preserve other configured servers.
+On Claude web, open **Customize → Connectors → Add custom connector**. For Team or Enterprise, an authorized workspace owner first adds it in **Organization settings → Connectors → Add → Custom → Web**. Enter the StudioFlow MCP URL, pick **Sign in now**, and select **Register automatically** under OAuth client. StudioFlow accepts the exact Claude web callback `https://claude.ai/api/mcp/auth_callback`. Leave request headers empty. Each member selects **Connect** and authorizes their own account, then enables the connector from the chat's **Connectors** menu. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
-## Local protocol development
+For **Claude Code**, the operator first sets the following public client in the server-side `STUDIOFLOW_AI_OAUTH_CLIENTS` JSON array. Preserve any other approved entries in that array.
 
-Use `STUDIOFLOW_AI_ORIGIN=http://localhost:3000` with the local Supabase
-environment and local JWT signing secret. Point a local MCP inspector or
-SDK-based client at `http://localhost:3000/api/mcp`. Loopback HTTP is for local
-development only. Hosted metadata and OAuth client settings should be checked
-against the public HTTPS origin.
+```json
+[
+  {
+    "id": "studioflow-claude-code",
+    "label": "Claude Code",
+    "redirects": ["http://localhost:43124/callback"]
+  }
+]
+```
 
-## Disable and rollback
+On Claude Code 2.1.283, use the client ID and exact port. The port must be free locally.
 
-To stop new connections, an administrator disables tenant access in Settings →
-AI integrations. Set `STUDIOFLOW_AI_ACTIONS_ENABLED=false` to remove write
-tools. Disable each user's daily digest preference in the same settings page;
-revoke individual grants to invalidate their credentials. For an immediate
-tenant-wide credential shutdown, disable tenant access and revoke active grants.
+```sh
+claude mcp add --transport http --client-id studioflow-claude-code \
+  --callback-port 43124 studioflow https://studio-flow.space/api/mcp
+claude mcp login studioflow
+claude mcp get studioflow
+```
 
-Application rollback does not undo database migrations. Preserve the AI
-integration tables and notification history unless a separately reviewed
-forward migration defines their removal. After rollback, keep tenant access
-disabled and hosted credentials out of the environment until the application
-and schema are compatible again.
+You can also merge the entry from `claude-mcp-config.example.json` into your own `.mcp.json` after replacing the host. Use `/mcp` in Claude Code to check the connection and call a read tool. The pre-registered client overrides automatic selection of Claude Code's CIMD identity. [Claude Code MCP authentication](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers).
 
-## Client verification record
+## ChatGPT web
 
-| Client / behavior | Evidence required before claiming hosted support | Current result |
-| --- | --- | --- |
-| MCP protocol and tool calls | SDK handshake, discovery, OAuth and scoped tool checks | Four OAuth browser scenarios, 116 focused pgTAP assertions, and 107 focused Vitest checks passed locally. Hosted verification remains pending. |
-| Action approval and execution | Approve each supported action in StudioFlow and verify the resulting domain record | All five Playwright integration cases and 116 pgTAP assertions passed locally, including all four actions, a status conflict, and meeting attendees. |
-| ChatGPT remote connector | Connect through the deployed origin, read a permitted result, then revoke | Pending deployment. |
-| Codex MCP | Authenticate to the deployed origin, call a read tool, then revoke | Pending deployment. |
-| Claude remote connector | Authenticate to the deployed origin, call a read tool, then revoke | Pending deployment. |
-| MCP Apps host rendering | Open each app in the deployed client host at desktop and mobile sizes | Three sandbox preview cases passed locally; pending hosted client. |
+In **Plugins → + → Add custom MCP server**, enter the public HTTPS MCP endpoint and select **OAuth → Client ID Metadata Document (CIMD)** when choosing registration. Create the plugin and review the discovered tools. This uses the public client `https://chatgpt.com/oauth/client.json` with token endpoint auth method `none` and the stable redirect `https://chatgpt.com/connector_platform_oauth_redirect`. StudioFlow advertises RFC 9207 issuer identification and pins this redirect. If the management screen shows a connection-specific callback or a different client ID, stop and recheck the mode and the two discovery documents before authorizing.
 
-Expired approval payloads are pruned every minute by the database job
-scheduled in `20261129162300_ai_integration_prune_cadence.sql`. The job
-clears payload text in bounded batches while retaining intent status and the
-idempotency record. See [the architecture record](../../docs/architecture/studioflow-ai.md)
-for the atomic write guard and data flow.
+An admin or owner controls workspace exposure. In Business, custom MCP setup is restricted to admins and owners. In Enterprise/Edu, authorized members can connect or create according to workspace permissions, and admins or owners publish. For the retained Apps interface, use **Settings → Apps → Create** if authorized, or the workspace's **Apps → Create**. Keep any pilot connection private or restricted to its participants. Review the read-only tool list and connect your own account before testing. The bundled `plugin.json` and `mcp.json` are optional packaging templates. [ChatGPT custom MCP setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [OpenAI OAuth requirements](https://developers.openai.com/plugins/build/auth), [published client metadata](https://chatgpt.com/oauth/client.json).
+
+## Verify and disconnect
+
+Run `list_projects` and `list_my_tasks`; compare results with your StudioFlow account and open one deep link. A read-only grant exposes no application mutation tools. Revoke in **StudioFlow → Settings → AI integrations** and verify the client loses access. Then remove the connection from the client. For Codex, `codex mcp logout studioflow` clears cached local OAuth credentials.
+
+The installed Codex and Claude Code versions were checked against loopback OAuth discovery, callbacks, and code exchange parameters. Those probes deliberately issued no tokens. Hosted sign-in, refresh, revocation and MCP Apps rendering must be verified on each intended host during the pilot. Follow the [production runbook](production-runbook.md) for operator activation and rollback.

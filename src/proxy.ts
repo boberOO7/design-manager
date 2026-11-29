@@ -1,14 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "./lib/supabase/proxy";
 import { isProjectsPrefetchRequest, PROJECTS_PREFETCH_HEADER } from "./lib/projects-prefetch-request";
+import { getAiIntegrationConfig, MCP_PATH } from "./lib/studioflow-ai/config";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const aiProtocolRoute = pathname === MCP_PATH || pathname.startsWith("/.well-known/oauth-")
+    || pathname.startsWith("/api/integrations/ai/oauth/");
+  const aiBrowserRoute = pathname === "/oauth/authorize" || pathname.startsWith("/settings/ai-integrations/actions/");
+  if (aiProtocolRoute || aiBrowserRoute) {
+    const ai = getAiIntegrationConfig();
+    // Direct Vercel deployment URLs may still be public after the domain moves.
+    if (!ai || request.headers.get("Host")?.toLowerCase() !== new URL(ai.origin).host) {
+      return new NextResponse(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
+    }
+    if (aiProtocolRoute) return NextResponse.next();
+  }
   // Server integrations authenticate signatures/bearers independently of cookies.
   if (["/api/integrations/meta-leads/webhook", "/api/integrations/meta-leads/worker",
-    "/api/integrations/space-design/leads", "/api/mcp"].includes(pathname)
-    || pathname.startsWith("/.well-known/oauth-")
-    || pathname.startsWith("/api/integrations/ai/oauth/")) {
+    "/api/integrations/space-design/leads"].includes(pathname)) {
     return NextResponse.next();
   }
   request.headers.delete(PROJECTS_PREFETCH_HEADER);
@@ -30,8 +40,7 @@ export async function proxy(request: NextRequest) {
     return response;
   }
   const response = await updateSession(request);
-  if (pathname === "/oauth/authorize" || pathname === "/settings/ai-integrations"
-    || pathname.startsWith("/settings/ai-integrations/actions/")) {
+  if (aiBrowserRoute || pathname === "/settings/ai-integrations") {
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("X-Robots-Tag", "noindex, nofollow");

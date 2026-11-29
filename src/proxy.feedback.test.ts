@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({ updateSession: vi.fn() }));
 vi.mock("./lib/supabase/proxy", () => ({ updateSession: mocks.updateSession }));
 import { proxy } from "./proxy";

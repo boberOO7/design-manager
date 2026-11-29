@@ -27,8 +27,8 @@ function deadline(overrides: Partial<Extract<CalendarItem, { source: "project_de
 function task(overrides: Partial<Extract<CalendarItem, { source: "task_deadline" }>> = {}): Extract<CalendarItem, { source: "task_deadline" }> {
   return { source: "task_deadline", key: "task_deadline:t1", id: "t1", title: "Task", startDate: "2026-07-28", endDate: "2026-07-28", allDay: true, projectId: "p1", personIds: ["u2"], task: { id: "t1", projectId: "p1", projectName: "Project", description: null, status: "todo", priority: "normal", assigneeId: "u2", assigneeName: "Taylor" }, ...overrides };
 }
-function loggedWork(overrides: Partial<Extract<CalendarItem, { source: "work_log_entry" }>> = {}): Extract<CalendarItem, { source: "work_log_entry" }> {
-  return { source: "work_log_entry", key: "work_log_entry:w1", id: "w1", title: "Task", startDate: "2026-07-28", endDate: "2026-07-28", allDay: true, projectId: "p1", personIds: ["u1"], activityKind: "task", minutes: 90, taskId: "t1", projectName: "Project", userId: "u1", ...overrides };
+function loggedWork(): Extract<CalendarItem, { source: "work_log_entry" }> {
+  return { source: "work_log_entry", key: "work_log_entry:w1", id: "w1", title: "Task", startDate: "2026-07-28", endDate: "2026-07-28", allDay: true, projectId: "p1", personIds: ["u1"], activityKind: "task", minutes: 90, taskId: "t1", projectName: "Project", userId: "u1" };
 }
 
 function absence(id: string, userId: string, startDate: string, endDate: string): Extract<CalendarItem, { source: "time_off" }> {

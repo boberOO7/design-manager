@@ -88,7 +88,8 @@ select ok(not exists(select 1 from public.ai_integration_grants where id='cb1000
 select ok(exists(select 1 from public.ai_integration_daily_digest_preferences
   where user_id='cb100000-0000-0000-0000-000000000011' and grant_id is null and not enabled),
   'pruning detaches and disables the preference while keeping its deduplication row');
-select is((select schedule from cron.job where jobname='studioflow-ai-daily-digest' and active and database=current_database()),'0 * * * *','digest checks on the local hour boundary');
+select is((select schedule from cron.job where jobname='studioflow-ai-daily-digest' and database=current_database()),'0 * * * *','digest is scheduled on the local hour boundary');
+select is((select active from cron.job where jobname='studioflow-ai-daily-digest' and database=current_database()),false,'scheduled digest delivery requires operator activation');
 select ok(not has_function_privilege('anon','public.ai_integration_set_digest_preference(boolean,uuid)','execute'),'anonymous users cannot opt in');
 
 select * from finish();

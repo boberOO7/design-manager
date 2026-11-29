@@ -8,6 +8,7 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
+            "client": { "mode": "cimd" },
             "baseScopes": ["studioflow:read"]
           }
         }

@@ -93,38 +93,35 @@ and notification domain queries. Tools return bounded structured data and
 StudioFlow deep links. User-authored labels and comments are untrusted input;
 private HR notes, Finance/CRM data, and unrelated free text are excluded.
 Calendar, weekly Work Log and digest dates follow Europe/Kyiv rules.
-Scheduled project change reports use a fixed inclusive start and exclusive end
-across pages, with activity IDs available for deduplication and replay.
+Project change reads support a fixed inclusive start and exclusive end across
+pages, with activity IDs available for deduplication. Keep scheduled reports
+paused because a transaction can commit after its activity timestamp's
+reporting window has closed, even after replay.
 
 Daily digest preferences bind to a specific read grant. The hourly scheduled
 database worker emits a generic, recipient-private notification starting at
 09:00 Europe/Kyiv, deduplicated by local date. It rechecks the
 active user, studio, grant, and read scope, and emits no task or project content.
-Digest delivery is opt-in per connection and can be disabled in Settings → AI
-integrations. No AI provider is called by the worker.
+The digest cron job starts paused. Delivery requires operator activation of
+the job and a personal opt-in bound to a read grant. Users can cancel in
+Settings → AI integrations. The worker only creates an in-app notification.
 
 ## Configuration and operational lifecycle
 
 | Variable | Purpose |
 | --- | --- |
-| `STUDIOFLOW_AI_ORIGIN` | Canonical application origin; HTTPS except loopback development. |
+| `STUDIOFLOW_AI_ORIGIN` | Canonical application origin; HTTPS except loopback development. MCP, OAuth and action approval require the configured host. An unset origin disables those routes. |
 | `STUDIOFLOW_AI_SUPABASE_SIGNING_JWK` | Hosted private ES256 signing JWK for internal actor JWTs. |
 | `STUDIOFLOW_AI_LOCAL_JWT_SECRET` | Local loopback only; never use a hosted secret. |
 | `STUDIOFLOW_AI_OAUTH_CLIENTS` | Optional JSON array of statically configured OAuth clients and exact redirects. |
 | `STUDIOFLOW_AI_DCR_REDIRECT_URIS` | Space-delimited exact redirect allowlist for dynamic client registration. |
 | `STUDIOFLOW_AI_ACTIONS_ENABLED` | Server-side write-tool gate; default false. Studio write opt-in is separate. |
 
-Before activation, deploy the reviewed migrations to the target database,
-install the signing key in Supabase Auth and the matching private JWK in the
-server environment, configure the canonical HTTPS origin and client
-redirects, then validate discovery, OAuth, revocation, RLS parity, and the
-supported client. Enable the studio setting only after those checks. Keep
-actions off until their action and approval checks also pass. Rollback starts
-by disabling tenant access, turning off the action environment flag, and
-disabling per-grant digests; revoke grants if credentials must stop working
-immediately. Reverting application code does not reverse already-applied
-migrations; database rollback requires a reviewed forward migration that
-preserves existing grants and notification data.
+The [production runbook](../../integrations/studioflow-ai/production-runbook.md)
+defines the migration, signing-key, read-only pilot and rollback sequence.
+Disabling tenant access revokes existing grants and tokens. Disabling the
+configured origin closes the deployed routes and leaves settings available
+for revocation. Digest delivery can be paused independently at the cron job.
 
 ## Implementation map
 
