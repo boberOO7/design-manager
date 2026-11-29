@@ -62,14 +62,17 @@ select public.ai_integration_exchange_code(
 select is(jsonb_typeof(payload),'object','authorization code exchanges atomically into a grant') from ai_oauth_exchange;
 select is(payload->>'user_id','ca100000-0000-0000-0000-000000000010','exchange binds the approved user') from ai_oauth_exchange;
 select is(payload->>'studio_id','ca100000-0000-0000-0000-000000000001','exchange binds the approved tenant') from ai_oauth_exchange;
-select is((select count(*)::integer from public.ai_integration_tokens),2,'only token hashes are stored for the issued pair');
-select is((select count(*)::integer from public.ai_integration_authorization_codes where used_at is not null),1,'authorization code is single use');
+select is((select count(*)::integer from public.ai_integration_tokens
+  where grant_id in (select (payload->>'grant_id')::uuid from ai_oauth_exchange)),2,'only token hashes are stored for the issued pair');
+select is((select count(*)::integer from public.ai_integration_authorization_codes
+  where code_hash='code_hash_for_ai_oauth_test_000000000001000000000000000000000000' and used_at is not null),1,'authorization code is single use');
 select throws_ok($$select public.ai_integration_exchange_code(
   'code_hash_for_ai_oauth_test_000000000001000000000000000000000000','abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
   'https://client.example/callback','studioflow-test-client','https://studio.example',
   'https://studio.example/api/mcp','next_access_hash_for_ai_oauth_test_00100000000000000000000000000','next_refresh_hash_for_ai_oauth_test_0010000000000000000000000000',300,86400
 )$$,'P0001',null,'used authorization code cannot be exchanged twice');
-select is((select count(*)::integer from public.ai_integration_tokens),2,'code replay creates no additional tokens');
+select is((select count(*)::integer from public.ai_integration_tokens
+  where grant_id in (select (payload->>'grant_id')::uuid from ai_oauth_exchange)),2,'code replay creates no additional tokens');
 select is((select count(*)::integer from public.ai_integration_resolve_access(
   'access_hash_for_ai_oauth_test_0000001000000000000000000000000000','https://studio.example',
   'https://studio.example/api/mcp')),1,'valid access token resolves to bound actor');
@@ -85,7 +88,8 @@ select public.ai_integration_rotate_refresh(
   'refresh_hash_for_ai_oauth_test_000000100000000000000000000000000','rotated_access_hash_for_ai_oauth_test_00000100000000000000000000',
   'rotated_refresh_hash_for_ai_oauth_test_0000010000000000000000000','studioflow-test-client',
   'https://studio.example','https://studio.example/api/mcp',300,86400);
-select is((select count(*)::integer from public.ai_integration_tokens),4,'refresh rotates atomically to new token hashes');
+select is((select count(*)::integer from public.ai_integration_tokens
+  where grant_id in (select (payload->>'grant_id')::uuid from ai_oauth_exchange)),4,'refresh rotates atomically to new token hashes');
 select throws_ok($$select public.ai_integration_rotate_refresh(
   'refresh_hash_for_ai_oauth_test_000000100000000000000000000000000','replay_access_hash_for_ai_oauth_test_000000010000000000000000000',
   'replay_refresh_hash_for_ai_oauth_test_00000010000000000000000000','wrong-client',
@@ -104,7 +108,8 @@ select is((select count(*)::integer from public.ai_integration_resolve_access(
   'https://studio.example/api/mcp')),0,'refresh replay revokes grant and token family');
 
 set local role postgres;
-select is((select count(*)::integer from public.ai_integration_tokens),4,'rotated token records contain only stored hashes');
+select is((select count(*)::integer from public.ai_integration_tokens
+  where grant_id in (select (payload->>'grant_id')::uuid from ai_oauth_exchange)),4,'rotated token records contain only stored hashes');
 set local request.jwt.claim.sub='ca100000-0000-0000-0000-000000000010';
 set local role authenticated;
 select is((select count(*)::integer from public.ai_integration_list_grants()),0,'revoked grants are omitted from active integrations');

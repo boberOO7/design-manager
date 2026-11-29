@@ -79,7 +79,7 @@ export function registerStudioFlowIntelligence(server: McpServer, { isAdmin }: {
     "weekly-productivity-review",
     {
       title: "Weekly productivity review",
-      description: "Review personal recorded work and completion attribution for a date range.",
+      description: "Review personal Work Log entries for a week.",
       argsSchema: z.object({
         from: z.string().date(),
         through: z.string().date(),
@@ -92,8 +92,8 @@ export function registerStudioFlowIntelligence(server: McpServer, { isAdmin }: {
           type: "text" as const,
           text: [
             `Review StudioFlow personal productivity from ${from} through ${through}.`,
-            "Call personal_productivity with the closest supported period and clearly disclose if it does not match these exact dates.",
-            "Summarize recorded time and attributed completion measures separately. Mention sample counts and any truncation.",
+            "Call list_work_log with weekOf for each overlapping Europe/Kyiv calendar week. Summarize only the returned days in the requested range.",
+            "Report recorded task, review and internal minutes separately. Mention coverage and truncation. Identify weekly completion credit as unavailable.",
             "Do not convert hours into performance judgments or compare people.",
             sharedAnalysisRules,
           ].join("\n\n"),

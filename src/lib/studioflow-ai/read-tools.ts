@@ -93,6 +93,6 @@ export function registerStudioFlowReads(
     "Summarize your visible open tasks due or overdue and your unread work notifications for a Kyiv calendar day.",
     dailyBriefingInput, dailyBriefing);
   register("list_project_changes", "Project changes",
-    "Read recorded activity metadata for a visible project since a specified instant.",
+    "Read recorded activity for a visible project. Use the same inclusive since and optional exclusive until for each page.",
     listProjectChangesInput, listProjectChanges);
 }

@@ -162,6 +162,8 @@ select ok(exists(select 1 from public.ai_integration_action_intents a join ai_ac
     and a.guarded_write_at is not null),'pruning preserves the recorded outcome, guarded marker and idempotency hash');
 select ok((select payload<>'{}'::jsonb from public.ai_integration_action_intents
   where id=(select id from ai_action_test_intents where label='revoked')),'pruning keeps payloads in their approval window');
+select is((select schedule from cron.job where jobname='studioflow-ai-prune-expired' and active),'* * * * *',
+  'payload pruning checks each minute');
 select ok(not has_table_privilege('authenticated','public.ai_integration_action_intents','SELECT'),'authenticated users cannot directly read action intent storage');
 select ok(not has_table_privilege('authenticated','public.ai_integration_action_intents','INSERT'),'authenticated users cannot forge action intents');
 select ok(not has_function_privilege('authenticated','public.ai_integration_prepare_action(uuid,uuid,uuid,text,text,uuid,text,jsonb,jsonb)','execute'),'authenticated user cannot prepare service-side actions');

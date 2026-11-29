@@ -13,6 +13,7 @@ import { summarizeLoggedTime } from "@/lib/work-log";
 import { getCanonicalProductivityAttributions } from "@/data/queries/productivity-attributions";
 import { occurrenceBounds, parseRecurrenceRule, recurrenceDates } from "@/lib/calendar-recurrence";
 import { getStageLabel } from "@/lib/task-stages";
+import { projectWorkspaceHref } from "@/lib/project-workspace-navigation";
 import { getTranslations } from "next-intl/server";
 
 const pageSchema = z.object({
@@ -36,11 +37,13 @@ export const productivityInput = z.object({ period: z.enum(["month", "quarter", 
 export const listNotificationsInput = z.object({ limit: z.number().int().min(1).max(30).default(20) });
 export const listWorkLogInput = z.object({ weekOf: z.string().date().optional() });
 export const dailyBriefingInput = z.object({ date: z.string().date().optional() });
-export const listProjectChangesInput = z.object({
+export const listProjectChangesInput = pageSchema.extend({
   projectId: z.string().uuid(),
   since: z.string().datetime({ offset: true }),
-  limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().min(0).max(5000).default(0),
+  until: z.string().datetime({ offset: true }).optional(),
+}).refine(({ since, until }) => !until || Date.parse(since) < Date.parse(until), {
+  message: "The project change window must end after it starts.",
+  path: ["until"],
 });
 
 export async function listMyTasks(input: z.input<typeof listMyTasksInput> = {}) {
@@ -302,17 +305,23 @@ export async function dailyBriefing(input: z.input<typeof dailyBriefingInput> = 
 }
 
 export async function listProjectChanges(input: z.input<typeof listProjectChangesInput>) {
-  const { projectId, since, limit, offset } = listProjectChangesInput.parse(input);
+  const { projectId, since, until, limit, offset } = listProjectChangesInput.parse(input);
   const client = await createClient();
-  const result = await client.from("project_activity").select("id,action_type,entity_type,entity_id,created_at")
-    .eq("project_id", projectId).gte("created_at", since).order("created_at", { ascending: false }).order("id", { ascending: false })
-    .range(offset, offset + limit);
+  let query = client.from("project_activity").select("id,action_type,entity_type,entity_id,created_at")
+    .eq("project_id", projectId).gte("created_at", since);
+  if (until) query = query.lt("created_at", until);
+  const result = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + limit);
   if (result.error) throw new Error("Unable to load project changes.", { cause: result.error });
+  const href = projectWorkspaceHref(projectId, "activity", null);
+  const hasMore = (result.data?.length ?? 0) > limit;
   return {
+    since,
+    until: until ?? null,
     items: (result.data ?? []).slice(0, limit).map((row) => ({
       id: row.id, action: row.action_type, entityType: row.entity_type, entityId: row.entity_id, occurredAt: row.created_at,
+      href,
     })),
-    hasMore: (result.data?.length ?? 0) > limit,
-    nextOffset: (result.data?.length ?? 0) > limit ? offset + limit : null,
+    hasMore,
+    nextOffset: hasMore && offset + limit <= 5000 ? offset + limit : null,
   };
 }

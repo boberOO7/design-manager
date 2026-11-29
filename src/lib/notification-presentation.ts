@@ -50,6 +50,8 @@ export type NotificationMessageKey =
   | "submissionRequestCreatedTitle"
   | "submissionRequestUpdatedTitle"
   | "submissionUpdatedBody"
+  | "studioflowDailyDigestBody"
+  | "studioflowDailyDigestTitle"
   | "taskAssignedBody"
   | "taskAssignedTitle"
   | "taskCollaboratorAssignedBody"
@@ -219,6 +221,8 @@ export function getNotificationPresentation(item: NotificationItem, locale: stri
   const subject = metadataString(metadata, "subject") ?? metadataString(metadata, "taskTitle") ?? metadataString(metadata, "eventTitle") ?? quotedValue(item.body);
 
   switch (item.notification_type) {
+    case "studioflow_daily_digest":
+      return { title: t("studioflowDailyDigestTitle"), body: t("studioflowDailyDigestBody") };
     case "meta_lead_created": {
       const lead = metadataString(metadata, "leadName");
       return { title: t("metaLeadCreatedTitle"), body: lead ? t("metaLeadCreatedBody", { lead }) : t("metaLeadCreatedFallbackBody") };

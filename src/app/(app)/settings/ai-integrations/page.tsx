@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import { DomainMessages } from "@/i18n/domain-messages";
 import { AiIntegrationEnableForm, AiIntegrationRevokeForm, AiIntegrationWriteForm } from "./ai-integration-controls";
+import { DailyDigestControls } from "./daily-digest-controls";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("AiIntegrations");
@@ -21,15 +22,18 @@ export default async function AiIntegrationsPage() {
   const t = await getTranslations("AiIntegrations");
   const config = getAiIntegrationConfig();
   const client = await createClient();
-  const [{ data: settings, error: settingsError }, { data: grants, error: grantsError }] = await Promise.all([
+  const [{ data: settings, error: settingsError }, { data: grants, error: grantsError }, { data: digestPreference, error: digestPreferenceError }] = await Promise.all([
     client.rpc("ai_integration_get_settings"),
     client.rpc("ai_integration_list_grants"),
+    client.rpc("ai_integration_get_digest_preference"),
   ]);
   const isAdmin = access.membership.system_role === "admin";
   const enabled = !settingsError && settings?.[0]?.enabled === true;
   const canManageActions = enabled && process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true";
   const canConnect = enabled && Boolean(config);
   const visibleGrants = grantsError ? [] : grants ?? [];
+  const digestGrants = visibleGrants.filter((grant) => grant.scopes.includes("studioflow:read"));
+  const digest = digestPreferenceError ? null : digestPreference?.[0] ?? null;
 
   return <DomainMessages scope="aiIntegrations">
     <div className="mx-auto w-full max-w-4xl space-y-7 pb-8 sm:space-y-8">
@@ -54,6 +58,17 @@ export default async function AiIntegrationsPage() {
           <AiIntegrationWriteForm enabled={settings?.[0]?.write_enabled === true} />
         </div> : null}
         {settingsError ? <p role="status" className="mt-4 text-sm text-[var(--ui-danger-text)]">{t("error")}</p> : null}
+      </Panel> : null}
+
+      {enabled || digest?.enabled ? <Panel className="p-4 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-xl">
+            <h2 className="text-sm font-semibold text-[var(--ui-text)]">{t("digestTitle")}</h2>
+            <p className="mt-1 text-sm leading-5 text-[var(--ui-text-secondary)]">{t("digestDescription")}</p>
+          </div>
+          {digest ? <DailyDigestControls enabled={digest.enabled} grantId={digest.grant_id} grants={digestGrants.map((grant) => ({ id: grant.id, displayName: grant.display_name, clientId: grant.client_id }))} /> : null}
+        </div>
+        {!digest ? <p role="status" className="mt-3 text-sm text-[var(--ui-text-secondary)]">{digestPreferenceError ? t("digestUnavailable") : digestGrants.length === 0 ? t("digestNeedsConnection") : t("digestUnavailable")}</p> : null}
       </Panel> : null}
 
       {!canConnect ? <p role="status" className="rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-subtle)] px-4 py-3 text-sm text-[var(--ui-text-secondary)]">

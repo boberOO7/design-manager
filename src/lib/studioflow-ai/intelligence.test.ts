@@ -39,6 +39,15 @@ describe("StudioFlow MCP intelligence", () => {
       const dailyText = dailyContent.type === "text" ? dailyContent.text : null;
       expect(dailyText).toContain("daily_briefing");
       expect(dailyText).toContain("read-only");
+
+      const weekly = await client.getPrompt({
+        name: "weekly-productivity-review",
+        arguments: { from: "2026-11-23", through: "2026-11-29" },
+      });
+      const weeklyContent = weekly.messages[0].content;
+      const weeklyText = weeklyContent.type === "text" ? weeklyContent.text : null;
+      expect(weeklyText).toContain("Call list_work_log with weekOf");
+      expect(weeklyText).toContain("only the returned days in the requested range");
     } finally {
       await client.close();
     }
