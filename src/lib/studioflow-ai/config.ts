@@ -29,6 +29,13 @@ export function getAiIntegrationConfig() {
 
 export type AiIntegrationConfig = NonNullable<ReturnType<typeof getAiIntegrationConfig>>;
 
+export function areLocalAiActionsEnabled() {
+  return getAiIntegrationConfig()?.loopback === true
+    && process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true"
+    && Boolean(process.env.STUDIOFLOW_AI_LOCAL_JWT_SECRET)
+    && !process.env.STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID;
+}
+
 export function protectedResourceMetadata(config: AiIntegrationConfig) {
   return new URL(`/.well-known/oauth-protected-resource${MCP_PATH}`, config.origin).href;
 }

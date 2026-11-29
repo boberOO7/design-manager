@@ -96,9 +96,7 @@ export function constantTimeMatch(first: string, second: string) {
 }
 
 export function enabledScopes() {
-  return process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true"
-    ? [MCP_READ_SCOPE, MCP_WRITE_SCOPE]
-    : [MCP_READ_SCOPE];
+  return [MCP_READ_SCOPE];
 }
 
 export function parseRequestedScopes(value: string | undefined): AiScope[] | null {

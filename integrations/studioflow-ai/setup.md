@@ -4,12 +4,11 @@ Use `https://studio-flow.space/api/mcp` after the operator enables the read-only
 
 ## Codex CLI
 
-For Codex 0.172.0, select dynamic client registration (DCR) and explicitly set the OAuth resource to the MCP endpoint. Codex registers an exact loopback callback with a temporary port. If Codex needs to authorize again, pass the same registration option.
+For Codex 0.172.0, select dynamic client registration (DCR). Codex discovers the OAuth resource and registers an exact loopback callback with a temporary port. In this version, adding `--oauth-resource` sends the resource twice and causes consent to fail. If Codex needs to authorize again, pass the same registration option.
 
 ```sh
 studioflow_endpoint=https://studio-flow.space/api/mcp
-codex mcp add studioflow --url "$studioflow_endpoint" \
-  --oauth-resource "$studioflow_endpoint" --oauth-client-registration dcr
+codex mcp add studioflow --url "$studioflow_endpoint" --oauth-client-registration dcr
 
 # If add did not complete OAuth, or to connect again
 codex mcp login studioflow --oauth-client-registration dcr --scopes studioflow:read
@@ -55,4 +54,4 @@ An admin or owner controls workspace exposure. In Business, custom MCP setup is 
 
 Run `list_projects` and `list_my_tasks`; compare results with your StudioFlow account and open one deep link. A read-only grant exposes no application mutation tools. Revoke in **StudioFlow → Settings → AI integrations** and verify the client loses access. Then remove the connection from the client. For Codex, `codex mcp logout studioflow` clears cached local OAuth credentials.
 
-The installed Codex and Claude Code versions were checked against loopback OAuth discovery, callbacks, and code exchange parameters. Those probes deliberately issued no tokens. Hosted sign-in, refresh, revocation and MCP Apps rendering must be verified on each intended host during the pilot. Follow the [production runbook](production-runbook.md) for operator activation and rollback.
+Codex CLI 0.172.0 completed local OAuth with the Supabase-backed StudioFlow broker, listed the read-only tools, and called `list_projects` through Codex App Server. The earlier Claude Code check covered discovery, callback and exchange parameters. Hosted sign-in, refresh, revocation and MCP Apps rendering still require testing on each intended host. Follow the [production runbook](production-runbook.md) for activation and rollback.

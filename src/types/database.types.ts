@@ -11384,7 +11384,40 @@ export type Database = {
         }
         Returns: undefined
       }
+      ai_integration_create_delegated_code: {
+        Args: {
+          p_access_expires_at: string
+          p_client_id: string
+          p_code_challenge: string
+          p_code_hash: string
+          p_encrypted_tokens: string
+          p_issuer: string
+          p_native_client_id: string
+          p_native_session_id: string
+          p_proof_key: string
+          p_redirect_uri: string
+          p_resource: string
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       ai_integration_exchange_code: {
+        Args: {
+          p_access_hash: string
+          p_access_ttl_seconds: number
+          p_client_id: string
+          p_code_hash: string
+          p_code_verifier: string
+          p_issuer: string
+          p_redirect_uri: string
+          p_refresh_hash: string
+          p_refresh_ttl_seconds: number
+          p_resource: string
+        }
+        Returns: Json
+      }
+      ai_integration_exchange_delegated_code: {
         Args: {
           p_access_hash: string
           p_access_ttl_seconds: number
@@ -11449,6 +11482,14 @@ export type Database = {
           scopes: string[]
         }[]
       }
+      ai_integration_pilot_allows: {
+        Args: {
+          p_native_client_id: string
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       ai_integration_prepare_action: {
         Args: {
           p_grant_id: string
@@ -11465,6 +11506,16 @@ export type Database = {
           expires_at: string
           id: string
           status: string
+        }[]
+      }
+      ai_integration_read_delegated_session: {
+        Args: { p_grant_id: string }
+        Returns: {
+          access_expires_at: string
+          encrypted_tokens: string
+          native_client_id: string
+          native_session_id: string
+          user_id: string
         }[]
       }
       ai_integration_register_client: {
@@ -11526,6 +11577,16 @@ export type Database = {
       ai_integration_set_write_enabled: {
         Args: { p_enabled: boolean }
         Returns: undefined
+      }
+      ai_integration_store_delegated_refresh: {
+        Args: {
+          p_access_expires_at: string
+          p_encrypted_tokens: string
+          p_grant_id: string
+          p_native_session_id: string
+          p_previous_expiry: string
+        }
+        Returns: boolean
       }
       allocate_finance_payment: {
         Args: {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { getVerifiedRequestUser } from "@/lib/supabase/delegated-read-context";
 import type { Database } from "@/types/database.types";
 import type { SystemRole } from "@/types";
 import { cache } from "react";
@@ -32,8 +33,7 @@ type ActiveStudioMembershipQuery = Pick<StudioMembershipRow, "joined_at" | "stud
 
 export const resolveActiveStudioMembership = cache(async (): Promise<ActiveStudioMembershipResolution> => {
   const supabase = await createClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  const user = userData.user;
+  const { user, error: userError } = await getVerifiedRequestUser(supabase);
 
   if (userError) {
     return { status: "AUTH_ERROR", cause: userError };

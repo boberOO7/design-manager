@@ -4,6 +4,8 @@
 
 **Перший production-реліз розгортає код із вимкненим MCP.** Перед змінами потрібно підтвердити Vercel environment, відновлення backup і пакет міграцій. Read-only пілот має окремий допуск після перевірки делегованого Auth. Прапорець дій, cron доставки digest і клієнтські автоматизації залишаються вимкненими.
 
+Коміт `9e94278` уже розгорнуто з вимкненим MCP. Hosted і локальна історії на момент цього релізу містили 407 однакових міграцій. Для наступного релізу використовуйте процедуру [пілоту Codex](#read-only-пілот-codex). Розділи 1–4 фіксують перший реліз і його план відновлення.
+
 | Межа | Зібрані докази |
 | --- | --- |
 | Vercel | `https://studio-flow.space/login` → 200, Vercel, HTTPS з HSTS. MCP і два discovery endpoint → 404. Останній успішний GitHub Production record має SHA `a763712beccd` та deployment `design-manager-a1ii65faw-studio-flow2.vercel.app`. Прямий URL цього деплою теж відповідає 200 на /login. Vercel Management API без доступу до проєкту повернув 403. Значення змінних, налаштування проєкту й активний alias слід звірити в dashboard. |
@@ -71,7 +73,7 @@ vercel env list --environment production --cwd "$studioflow_release_checkout" --
 
 **Рішення для production.** Підпис Supabase Auth лишається у Supabase. Імпорт приватного P-256 ключа створив би новий матеріал довіри, а його копія у Vercel дозволяла б випускати JWT із довільним користувачем і роллю для всього проєкту. Standby key видно у JWKS, а задокументоване прийняття його підписів починається після ротації. Custom OIDC теж додає довіреного issuer для Data API, Storage і Realtime, тому потребує окремого обмеження claims і RLS. [Supabase JWT Signing Keys](https://supabase.com/docs/guides/auth/signing-keys), [Custom OIDC provider](https://supabase.com/docs/guides/auth/third-party/custom-oidc).
 
-Пріоритетний шлях для майбутнього пілоту — Supabase-issued токени окремої делегованої сесії зі звичайним ES256 ключем. Перевірити модель конфіденційного StudioFlow OAuth-клієнта у Supabase Auth, за якої StudioFlow зберігає opaque MCP credentials для зовнішніх клієнтів. Внутрішній OAuth `client_id` є ознакою клієнта, а Supabase OAuth scopes керують OIDC identity. Перед пілотом потрібен аудит кожної межі запису включно з прямим Data API, Storage і RPC, щоб RLS та grants дозволяли лише погоджені reads для цієї сесії. Перевірити відмову прямого write, tenant binding, ротацію й відкликання делегованої сесії та звичайний браузерний логін. Варіант використовує наявного issuer і потребує окремої реалізації та рев’ю перед пілотом. [Supabase OAuth 2.1](https://supabase.com/docs/guides/auth/oauth-server), [OAuth token security і RLS](https://supabase.com/docs/guides/auth/oauth-server/token-security).
+Кандидат пілоту використовує Supabase-issued ES256 і конфіденційний внутрішній OAuth-клієнт. Production signing keys лишаються у Supabase. Змінні внутрішнього підписанта першого релізу можна залишити порожніми. [Supabase OAuth 2.1](https://supabase.com/docs/guides/auth/oauth-server), [OAuth token security і RLS](https://supabase.com/docs/guides/auth/oauth-server/token-security).
 
 ## 3. DDL і контрольований Vercel deployment
 
@@ -134,9 +136,51 @@ JS
 
 Перевірити чинний StudioFlow login і refresh, Work Log, збереження обіду, планування слота календаря та workday guide. Перевірити неактивний AI digest у `cron.job` і відсутність активних студій. Якщо очікувані статуси або звичайна авторизація не збігаються, виконати rollback.
 
-### Окремий read-only пілот
+## Read-only пілот Codex
 
-Починати після незалежного рев’ю і hosted smoke безпечного делегованого Auth. Після окремого дозволу встановити `STUDIOFLOW_AI_ORIGIN=https://studio-flow.space`. Дії та digest залишити вимкненими.
+Починати після незалежного рев’ю, проходження локальних перевірок і окремого дозволу на hosted зміни. Зафіксувати release SHA, поточний deployment для rollback, перевірений backup, UUID однієї студії та UUID її погоджених учасників. Версія managed Auth може відрізнятися від локальної. Повторити перевірку реальних токенів для Auth, Data API, Storage та RPC у hosted середовищі до відкриття пілоту учасникам.
+
+1. Звірити hosted міграції, відсутність існуючого Custom Access Token Hook і чужого PostgREST `db_pre_request`, включно з конфігурацією рівня БД. Якщо один із механізмів уже зайнято, зупинитися й погодити сумісну конфігурацію. В Auth OAuth Server перевірити відсутність інших клієнтів. Цей сервер резервується для внутрішнього клієнта StudioFlow.
+2. Виконати dry run. Очікувана єдина нова міграція — `20261129201500_ai_integration_delegated_auth`. Після окремого дозволу застосувати її і підтвердити її наявність у hosted історії. Перевірити звичайний вхід і основні сторінки з вимкненим MCP. Міграція додає ізольовану роль та викликає попередню перевірку PostgREST також на звичайних запитах. Для звичайних сесій функція повертається без зміни ролі або claims.
+
+```sh
+test "$(cat supabase/.temp/project-ref)" = znzarmgdhddwuxzgvchq
+pnpm exec supabase migration list --linked
+pnpm exec supabase db push --linked --dry-run
+pnpm exec supabase db push --linked
+pnpm exec supabase migration list --linked
+```
+
+3. У Supabase Auth Hooks увімкнути `private.ai_integration_oauth_token_hook` як Custom Access Token Hook. Повторити звичайний вхід. Увімкнути Supabase OAuth 2.1 Server із Site URL `https://studio-flow.space`, Authorization Path `/oauth/supabase-consent` і вимкненою нативною динамічною реєстрацією. Створити один конфіденційний OAuth-клієнт із точним redirect URI `https://studio-flow.space/oauth/supabase-return`, методами `authorization_code`, `refresh_token` і `client_secret_basic`. Зареєстровані шляхи використовує сервер під час існуючої згоди StudioFlow. Користувач погоджує кожен зовнішній клієнт окремо на `/oauth/authorize`. [Налаштування OAuth Server](https://supabase.com/docs/guides/auth/oauth-server/getting-started), [Custom Access Token Hook](https://supabase.com/docs/guides/auth/auth-hooks/custom-access-token-hook).
+
+4. Додати UUID конфіденційного клієнта і погоджених користувачів у SQL Editor. Спочатку використати лише погоджений обліковий запис для hosted smoke. Додати решту учасників після цього smoke. Tenant access лишати вимкненим до перевірки конфігурації.
+
+```sql
+insert into private.ai_integration_pilot (studio_id, native_client_id, user_ids)
+values ('<PILOT_STUDIO_UUID>'::uuid, '<NATIVE_CLIENT_UUID>'::uuid, array['<PILOT_USER_UUID>'::uuid]);
+```
+
+5. У Vercel Production зберегти `STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID` і конфіденційні `STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_SECRET` та `STUDIOFLOW_AI_DELEGATION_KEY`. `STUDIOFLOW_AI_DELEGATION_KEY` — 32 випадкові байти в Base64URL без доповнення. Вона шифрує внутрішні токени й використовується для короткочасного HMAC запитів. Відсутність або втрата ключа вимагає повторної згоди. `STUDIOFLOW_AI_ORIGIN=https://studio-flow.space` додати лише перед погодженою промоцією. `STUDIOFLOW_AI_ACTIONS_ENABLED` лишити порожньою або `false`. Signing keys та наявні Supabase змінні лишаються під поточним керуванням.
+
+```sh
+vercel env add STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID production --scope studio-flow2
+vercel env add STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_SECRET production --sensitive --scope studio-flow2
+vercel env add STUDIOFLOW_AI_DELEGATION_KEY production --sensitive --scope studio-flow2
+vercel env add STUDIOFLOW_AI_ORIGIN production --scope studio-flow2
+```
+
+6. З чистого checkout погодженого SHA виконати staged deployment. Після `READY` перевірити `/login`, попередні основні сторінки та `404` для AI routes на прямому deployment URL. Після погодження промоції та smoke опублікувати SHA у GitHub main. Якщо Git integration створить наступний deployment, перевірити SHA й канонічний alias повторно.
+
+```sh
+vercel deploy --prod --skip-domain --cwd "$studioflow_release_checkout" \
+  --scope studio-flow2 --meta "studioflowReleaseSHA=$studioflow_release_sha"
+vercel inspect "$studioflow_candidate_url" --wait --scope studio-flow2
+vercel promote "$studioflow_candidate_url" --scope studio-flow2
+git push origin "$studioflow_release_sha":refs/heads/main
+vercel inspect https://studio-flow.space --scope studio-flow2
+```
+
+7. Перевірити discovery та challenge на канонічному домені зі студією, ще вимкненою в Settings.
 
 ```sh
 STUDIOFLOW_SMOKE_ORIGIN=https://studio-flow.space node --input-type=module <<'JS'
@@ -163,15 +207,23 @@ console.log('OAuth discovery and the read-only MCP challenge passed.');
 JS
 ```
 
-1. Після налаштування origin перевірити `401` з `WWW-Authenticate` для запиту без токена. На прямому deployment URL очікується `404` або відмова захисту Vercel. У звичайному StudioFlow перевірити логін, refresh та читання чинного Work Log і календаря.
-2. Підтвердити production env і стан `write_enabled=false`. Домовитися про конкретних учасників пілоту. Перемикач StudioFlow відкриває згоду всім активним членам студії. Обмежити доступ до конфігурації конектора у workspace і використовувати StudioFlow-акаунт із найменшими достатніми правами. Якщо потрібна жорстка StudioFlow ізоляція підмножини, використовувати наявну ізольовану студію або відкласти відкриття.
-3. Увімкнути **Settings → AI integrations → Tenant access** тільки для пілотної студії. Для кожного наміченого клієнта пройти [підключення](setup.md), перевірити `list_projects` і `list_my_tasks`, deep link, видимість учасника й адміністратора та відсутність mutation tools. Перевірити недоступний проєкт і чужу студію, використовуючи лише погоджені тестові записи. Перевірити, що читання використовує підтвердженого користувача Auth і дотримується RLS у Data API. Перевірити refresh після 10-хвилинного access TTL, відкликання з Settings і відмову в читанні та refresh після відкликання. Вести запис результатів окремо для Codex, Claude та ChatGPT. MCP Apps перевіряти на хості, де потрібен рендеринг.
-4. Перевірити, що digest job `active=false`, Vercel cron не отримав AI задач і в клієнтах відсутні автоматизації. Якщо Auth почав відхиляти дійсні сеанси, контроль доступу не збігається, або smoke конектора не проходить, вимкнути tenant і повернутися до gate. Продовжувати пілот лише для клієнтів із пройденими перевірками.
+8. Увімкнути **Settings → AI integrations → Tenant access** тільки для пілотної студії. Погоджений користувач проходить OAuth у Codex і перевіряє `list_projects`, `list_my_tasks`, посилання на записи та збіг із StudioFlow. Звірити видимість адміністратора й працівника та відмову для учасника поза списком. Після refresh і відкликання перевірити, що старий доступ закритий. Тільки після hosted smoke додати інших погоджених учасників. Дайджести, mutation tools і автоматизації `list_project_changes` залишити вимкненими.
+
+```sh
+codex mcp add studioflow --url https://studio-flow.space/api/mcp \
+  --oauth-client-registration dcr
+codex mcp login studioflow --oauth-client-registration dcr --scopes studioflow:read --no-browser
+```
+
+Якщо `mcp add` уже успішно відкрив OAuth і зберіг доступ, повторний `mcp login` зайвий. У режимі `--no-browser` відкрити URL із термінала, увійти до StudioFlow, підтвердити згоду і вставити повний URL повернення в Codex. Codex 0.172.0 отримує `resource` із discovery. Явний `--oauth-resource` у цій версії дублює параметр. [Codex MCP](https://developers.openai.com/codex/mcp).
+
+Зовнішній клієнт отримує opaque credentials. GoTrue підписує внутрішній JWT зі спеціальним `sub`, який не має Auth account, і окремим signed actor ID. Внутрішні токени зберігаються зашифрованими. Data API приймає тільки GET/HEAD у read-only транзакції на дозволених маршрутах із короткочасним HMAC і живим зв’язком між сесією, грантом, учасником та пілотом. Браузерний Auth зберігає звичайний `sub` і `auth.getUser()`. Після оновлення managed Auth або PostgREST перевірити ці межі на фактично виданих токенах. [GoTrue v2.193.0](https://github.com/supabase/auth/blob/v2.193.0/internal/api/auth.go), [PostgREST transaction access mode](https://docs.postgrest.org/en/stable/references/transactions.html).
 
 ## 5. Вимкнення і rollback
 
 1. Вимкнути **Tenant access** у StudioFlow для кожної активованої студії. Це негайно відкликає гранти й токени та скасовує pending action intents. Для однієї особи використати **Revoke** на рядку її підключення. Запити, які вже пройшли перевірку доступу, можуть завершитись. Наступна перевірка має відхилити відкликаний bearer.
 2. Зняти `STUDIOFLOW_AI_ORIGIN`, залишити `STUDIOFLOW_AI_ACTIONS_ENABLED=false` і розгорнути конфігурацію або повернути попередній відомий добрий deployment. AI endpoint на канонічному домені мають повернути 404. Поки tenant доступ вимкнений, попередні OAuth креденшіали лишаються відкликаними. Видалити або поставити на паузу клієнтські schedules. Якщо delivery job був активований після пілоту, виконати погоджене вимкнення в SQL Editor.
+3. Для повного згортання пілоту вимкнути Supabase OAuth Server або видалити виділений конфіденційний клієнт перед відключенням Auth Hook. Відкликання в StudioFlow закриває окремий грант і видаляє зашифровані токени. Supabase може зберігати внутрішній запис сесії до закінчення або відкликання в Auth. Сесія, створена до збою видачі коду StudioFlow, також не має активного гранту. Глобальне відкликання на рівні внутрішнього OAuth-клієнта застосовувати лише для повного вимкнення.
 
 ```sql
 select cron.alter_job(jobid, active := false)
@@ -183,11 +235,11 @@ vercel rollback "$studioflow_previous_deployment_url" --scope studio-flow2
 vercel inspect https://studio-flow.space --scope studio-flow2
 ```
 
-Перевірити логін, Work Log і календар на live alias. Вже застосовані міграції та історію залишити в БД. Якщо DDL потребує відкату, підготувати нову цільову міграцію. [Vercel rollback](https://vercel.com/docs/cli/rollback).
+Перевірити логін, Work Log і календар на live alias. Якщо звичайний Data API регресував через новий `db_pre_request`, після вимкнення native OAuth відключити саме встановлений StudioFlow hook і забрати SET membership ролі через окрему погоджену forward migration. Вже застосовані міграції та історію залишити в БД. [Vercel rollback](https://vercel.com/docs/cli/rollback).
 
-## 6. Окреме ввімкнення дій і digest
+## 6. Майбутній допуск дій і digest
 
-Після успішного read-only пілоту погодити активацію дій. Змінити `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, розгорнути та окремо ввімкнути studio write opt-in. Видавати новий `studioflow:write` грант лише через явну згоду. На погоджених записах перевірити, що кожна дія чекає підтвердження у StudioFlow, неправильне схвалення відхиляється, повторний idempotency key не змінює дані вдруге, а відкликання блокує незавершені дії. У ChatGPT адміністратор оновлює каталог інструментів, якщо workspace зберіг snapshot.
+Пілот підтримує лише `studioflow:read`. Production дії потребують окремої реалізації делегованого запису, рев’ю та релізу. Під час того допуску перевірити явну згоду, одноразове підтвердження, idempotency й відкликання незавершених дій.
 
 Digest має окремий погоджений крок. Перевірити, хто вже зберіг персональний opt-in, і дозволити доставку тільки після готовності цієї групи. Запуск без персонального opt-in і чинного read grant не створює повідомлення.
 
@@ -200,6 +252,20 @@ from cron.job where jobname = 'studioflow-ai-daily-digest';
 
 ## Локальна валідація фінальних змін
 
+Для тесту делегованого Auth використати локальний Supabase з міграцією `20261129201500`, увімкнути `auth.oauth_server` з `authorization_url_path = "/oauth/supabase-consent"` і `auth.hook.custom_access_token` з URI `pg-functions://postgres/private/ai_integration_oauth_token_hook`. `auth.site_url` має збігатися з loopback-адресою застосунку. Створити тимчасовий конфіденційний клієнт із callback `/oauth/supabase-return` і передати застосунку локальні значення змінних з кроку 5. Перед виконанням фікстур локальна таблиця `private.ai_integration_pilot` має бути порожня. Тест створює та прибирає власну пілотну студію, акаунти, OAuth-підключення і Storage фікстуру.
+
+```sh
+STUDIOFLOW_AI_TEST_ORIGIN=http://127.0.0.1:3837 \
+STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID="$STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID" \
+STUDIOFLOW_AI_TEST_DELEGATION_KEY="$STUDIOFLOW_AI_DELEGATION_KEY" \
+STUDIOFLOW_AI_TEST_CODEX=1 \
+pnpm exec playwright test -c tests/ai-integration.config.ts
+```
+
+На локальному production build пройшли всі шість сценаріїв Playwright. OAuth використовував реально видані токени Supabase Auth v2.193.0 для адміністратора і працівника. Підтверджено прямі відмови на Auth, Data API, finance view, SECURITY DEFINER RPC, приватний Storage object і Work Log API з підставленою сесією. Звичайний Realtime клієнт отримав тестове сповіщення, делегований не отримав. Перевірено всі read tools, звичайний вхід і Work Log, відкликання, native refresh, зміну ролі й штатне видалення учасника через `remove_studio_member`. Відновлення учасника не відновило старий грант. Codex CLI 0.172.0 завершив OAuth і виконав `list_projects` через власний App Server. У тому самому білді з порожнім `STUDIOFLOW_AI_ORIGIN` логін повернув `200`, а MCP і OAuth routes — `404`.
+
+Перевірки першого релізу наведені нижче як історія базового кандидата.
+
 - `pnpm build` пройшов компіляцію, TypeScript і статичну генерацію. Спочатку стандартна збірка зупинилася на compile в обмеженому оточенні. Повтор із доступом до loopback пройшов.
 - Вузький Vitest перевірив 20 випадків Proxy, OAuth і MCP transport. Окремо перевірено 66 випадків календаря після виправлення типу тестової фікстури.
 - `pnpm exec supabase migration up --local` застосував лише `20261129162400`. `pnpm exec supabase test db supabase/tests/ai_integration_daily_digest.test.sql --local` пройшов 34 перевірки. Поточний локальний digest job paused, prune job active.
@@ -209,5 +275,5 @@ from cron.job where jobname = 'studioflow-ai-daily-digest';
 
 ## Потрібна участь власника
 
-- Погодити release SHA локального main, усі 16 міграцій та одне вікно для DDL і Vercel deployment з вимкненим MCP. Для попередньої перевірки достатньо доступу до read-only Vercel view або підтвердження project, SHA, alias, build command і наявності потрібних environment names.
-- Після окремого допуску пілоту вказати студію та учасників OAuth. Погодити дії й digest після read-only перевірок.
+- Погодити release SHA локального main і контрольоване вікно для однієї нової міграції, конфігурації Auth та Vercel deployment.
+- Вказати одну студію й погоджених учасників, включно з акаунтом для першого hosted smoke.

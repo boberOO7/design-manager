@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
-import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { areLocalAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { pilotAllows } from "@/lib/studioflow-ai/oauth/native-session";
 import { DomainMessages } from "@/i18n/domain-messages";
 import { AiIntegrationEnableForm, AiIntegrationRevokeForm, AiIntegrationWriteForm } from "./ai-integration-controls";
 import { DailyDigestControls } from "./daily-digest-controls";
@@ -29,8 +30,11 @@ export default async function AiIntegrationsPage() {
   ]);
   const isAdmin = access.membership.system_role === "admin";
   const enabled = !settingsError && settings?.[0]?.enabled === true;
-  const canManageActions = enabled && process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true";
-  const canConnect = enabled && Boolean(config);
+  const canManageActions = enabled && areLocalAiActionsEnabled();
+  const canConnect = config && enabled && await pilotAllows(config, {
+    userId: access.membership.authenticatedUserId,
+    studioId: access.membership.studio_id,
+  }).catch(() => false);
   const visibleGrants = grantsError ? [] : grants ?? [];
   const digestGrants = visibleGrants.filter((grant) => grant.scopes.includes("studioflow:read"));
   const digest = digestPreferenceError ? null : digestPreference?.[0] ?? null;

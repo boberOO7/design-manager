@@ -6,7 +6,7 @@ import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
 
 export async function createClient() {
   const delegated = delegatedReadClient.getStore();
-  if (delegated) return delegated;
+  if (delegated) return delegated.client;
 
   const cookieStore = await cookies();
   const sessionOnly = cookieStore.get(SESSION_ONLY_COOKIE)?.value === "1";

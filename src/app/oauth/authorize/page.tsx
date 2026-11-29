@@ -5,11 +5,12 @@ import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
-import { getAiIntegrationConfig, MCP_WRITE_SCOPE } from "@/lib/studioflow-ai/config";
+import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import {
   authorizationRedirect, authorizeSchema, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
 } from "@/lib/studioflow-ai/oauth/parameters";
 import { consumeOAuthRate, issueAuthorizationCode, loadOAuthClient } from "@/lib/studioflow-ai/oauth/store";
+import { pilotAllows } from "@/lib/studioflow-ai/oauth/native-session";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -71,18 +72,15 @@ export default async function AiConsentPage({
   if (access.status !== "ACTIVE_STUDIO") {
     redirect(authorizationRedirect(config, request.data, { error: "access_denied" }));
   }
-  const settings = await getTenantSettings();
-  if (!settings?.enabled) {
-    redirect(authorizationRedirect(config, request.data, { error: "access_denied" }));
-  }
-  const offerWrite = scopes.includes(MCP_WRITE_SCOPE) && settings.write_enabled;
-
   const approvedRequest = request.data;
-  const approvedScopeText = scopes.join(" ");
   const actor = {
     userId: access.membership.authenticatedUserId,
     studioId: access.membership.studio_id,
   };
+  const [settings, permitted] = await Promise.all([getTenantSettings(), pilotAllows(config, actor).catch(() => false)]);
+  if (!settings?.enabled || !permitted) {
+    redirect(authorizationRedirect(config, request.data, { error: "access_denied" }));
+  }
   const deadline = consentDeadline();
   const issuer = config.origin;
 
@@ -106,22 +104,19 @@ export default async function AiConsentPage({
       liveConfig.resource !== approvedRequest.resource) {
       redirect(destination({ error: "access_denied" }));
     }
-    const liveScopes = parseRequestedScopes(approvedRequest.scope);
-    if (!liveScopes || liveScopes.join(" ") !== approvedScopeText) {
+    if (!parseRequestedScopes(approvedRequest.scope)) {
       redirect(destination({ error: "invalid_scope" }));
     }
-    const status = await getTenantSettings();
-    const wantsWrite = form.get("allowWrite") === "yes";
-    if (!status?.enabled || (wantsWrite && (!offerWrite || !status.write_enabled))) {
+    const [status, allowed] = await Promise.all([getTenantSettings(), pilotAllows(liveConfig, actor).catch(() => false)]);
+    if (!status?.enabled || !allowed) {
       redirect(destination({ error: "access_denied" }));
     }
-    const grantedScopes = wantsWrite ? liveScopes : liveScopes.filter((scope) => scope !== MCP_WRITE_SCOPE);
     if (!await consumeOAuthRate(`oauth:consent:${actor.userId}`, 15).catch(() => false)) {
       redirect(destination({ error: "temporarily_unavailable" }));
     }
     let code: string | null;
     try {
-      code = await issueAuthorizationCode(liveConfig, approvedRequest, grantedScopes, actor);
+      code = await issueAuthorizationCode(liveConfig, approvedRequest, actor);
     } catch {
       redirect(destination({ error: "temporarily_unavailable" }));
     }
@@ -147,11 +142,6 @@ export default async function AiConsentPage({
           </ul>
         </section>
         <form action={decide} className="space-y-4">
-          {offerWrite ? <label className="flex items-start gap-3 rounded-md bg-[var(--ui-surface-subtle)] p-3 text-sm text-[var(--ui-text)]">
-            <input type="checkbox" name="allowWrite" value="yes" aria-label={t("consentWriteOptIn")}
-              aria-describedby="oauth-write-description" className="mt-1 size-4 shrink-0 accent-[var(--ui-action-primary)]" />
-            <span><span className="block font-medium">{t("consentWriteOptIn")}</span><span id="oauth-write-description" className="mt-1 block text-[var(--ui-text-secondary)]">{t("consentWrite")}</span></span>
-          </label> : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="submit" name="decision" value="deny" variant="outline">{t("consentDeny")}</Button>
             <Button type="submit" name="decision" value="allow">{t("consentAllow")}</Button>

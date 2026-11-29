@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
 import type { McpAuthorization } from "../transport";
+import { createNativeSession, loadNativeSession, refreshNativeSession, type NativeSession } from "./native-session";
 import {
   configuredOAuthClient, constantTimeMatch, digest, generateCredential, type AiScope, type AuthorizationRequest,
 } from "./parameters";
@@ -62,13 +63,13 @@ function boundOAuthResource(config: AiIntegrationConfig) {
 export async function issueAuthorizationCode(
   config: AiIntegrationConfig,
   request: AuthorizationRequest,
-  scopes: AiScope[],
   actor: { userId: string; studioId: string },
 ) {
   const configured = configuredOAuthClient(request.client_id);
   if (configured) await storeOAuthClient(configured.id, configured.label, configured.redirects);
+  const delegated = await createNativeSession(config, actor);
   const code = generateCredential("sf_ac_");
-  const { error } = await createAdminClient().rpc("ai_integration_create_code", {
+  const { error } = await createAdminClient().rpc("ai_integration_create_delegated_code", {
     ...boundOAuthResource(config),
     p_code_hash: digest(code),
     p_code_challenge: request.code_challenge,
@@ -76,7 +77,11 @@ export async function issueAuthorizationCode(
     p_client_id: request.client_id,
     p_user_id: actor.userId,
     p_studio_id: actor.studioId,
-    p_scopes: scopes,
+    p_native_session_id: delegated.id,
+    p_native_client_id: delegated.nativeClientId,
+    p_proof_key: delegated.proofKey,
+    p_encrypted_tokens: delegated.encryptedTokens,
+    p_access_expires_at: delegated.accessExpiresAt,
   });
   if (error?.code === "P0001" || error?.code === "23505") return null;
   if (error) throw new Error("Could not issue authorization code");
@@ -99,7 +104,7 @@ export async function issueTokens(
     p_refresh_ttl_seconds: refreshTtlSeconds,
   };
   const { data, error } = "code" in grant
-    ? await admin.rpc("ai_integration_exchange_code", {
+    ? await admin.rpc("ai_integration_exchange_delegated_code", {
       ...common,
       p_code_hash: digest(grant.code),
       p_code_verifier: grant.verifier,
@@ -117,6 +122,15 @@ export async function issueTokens(
   if (z.object({ error: z.literal("invalid_grant") }).safeParse(data).success) return null;
   if (z.object({ error: z.literal("invalid_scope") }).safeParse(data).success) return { error: "invalid_scope" as const };
   const binding = grantBinding.parse(data);
+  const usable = await loadNativeSession(config, binding.grant_id, binding.user_id)
+    .then((session) => session !== null && refreshNativeSession(session, accessTtlSeconds + 30))
+    .catch(() => false);
+  if (!usable) {
+    // No newly issued credential may outlive the brokered native session.
+    // The client starts a new consent flow after a failed native rotation.
+    await revokeOAuthToken(config, clientId, refreshToken);
+    return null;
+  }
   return {
     access_token: accessToken,
     token_type: "Bearer",
@@ -164,6 +178,7 @@ export type McpActor = {
   userId: string;
   studioId: string;
   writeAllowed: boolean;
+  delegation: NativeSession;
 };
 
 export async function authorizeMcpAccess(
@@ -184,13 +199,16 @@ export async function authorizeMcpAccess(
   if (grant.issuer !== config.origin || grant.resource !== config.resource) return { status: "invalid_token" };
   if (!grant.scopes.includes(MCP_READ_SCOPE)) return { status: "insufficient_scope" };
   if (!await consumeOAuthRate(`mcp:user:${grant.user_id}`, 90)) return { status: "rate_limited" };
+  const delegation = await loadNativeSession(config, grant.grant_id, grant.user_id);
+  if (!delegation || Date.parse(delegation.accessExpiresAt) <= Date.now()) return { status: "invalid_token" };
   return {
     status: "authorized",
     actor: {
       grantId: grant.grant_id,
       userId: grant.user_id,
       studioId: grant.studio_id,
-      writeAllowed: row.write_allowed && grant.scopes.includes(MCP_WRITE_SCOPE),
+      writeAllowed: false,
+      delegation,
     },
   };
 }

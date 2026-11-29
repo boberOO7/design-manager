@@ -11,7 +11,7 @@ import { resolveActiveStudioMembership } from "@/data/queries/active-studio-memb
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { storedActionSchema, type StudioFlowAction } from "@/lib/studioflow-ai/action-inputs";
-import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { areLocalAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import { executeApprovedAction } from "@/lib/studioflow-ai/execute-action";
 import { withApprovedAiAction } from "@/lib/studioflow-ai/read-actor";
 
@@ -57,7 +57,7 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
   const intentId = z.uuid().safeParse((await params).intentId);
   const config = getAiIntegrationConfig();
   const access = await resolveActiveStudioMembership();
-  const enabled = process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true";
+  const enabled = areLocalAiActionsEnabled();
   const lookup = config && enabled && access.status === "ACTIVE_STUDIO" && intentId.success
     ? await (await createClient()).rpc("ai_integration_get_action_intent", { p_id: intentId.data }) : null;
   const row = lookup?.error ? null : lookup?.data?.[0];
@@ -72,7 +72,7 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
   async function decide(form: FormData) {
     "use server";
     const liveConfig = getAiIntegrationConfig();
-    if (!id || !fingerprint || !liveConfig || process.env.STUDIOFLOW_AI_ACTIONS_ENABLED !== "true"
+    if (!id || !fingerprint || !liveConfig || !areLocalAiActionsEnabled()
       || liveConfig.origin !== renderedOrigin || (await headers()).get("Origin") !== liveConfig.origin) return;
     const actor = await resolveActiveStudioMembership();
     if (actor.status !== "ACTIVE_STUDIO" || actor.membership.authenticatedUserId !== renderedUser) return;

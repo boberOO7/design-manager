@@ -7,6 +7,7 @@ import {
   getProjectById,
 } from "@/data/mock";
 import { createClient } from "@/lib/supabase/server";
+import { getVerifiedRequestUser } from "@/lib/supabase/delegated-read-context";
 import { getCanonicalProductivityAttributions } from "@/data/queries/productivity-attributions";
 import { cache } from "react";
 import type {
@@ -42,11 +43,7 @@ export const getCurrentUserProfile = cache(async (): Promise<Profile | null> => 
 
   const supabase = await createClient();
 
-  // getUser() verifies the session with Supabase Auth instead of trusting JWT
-  // claims alone. A deleted Auth user can otherwise retain a locally valid JWT
-  // until it expires (for example, after a local database reset).
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  const user = userData.user;
+  const { user, error: userError } = await getVerifiedRequestUser(supabase);
 
   if (userError || !user) {
     return null;

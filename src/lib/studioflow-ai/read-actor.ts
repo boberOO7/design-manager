@@ -1,28 +1,22 @@
 import "server-only";
 
-import { createHmac, createPrivateKey, sign } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
 import type { ApplicationDatabase } from "@/types/application-database";
 import { isLoopback } from "./config";
+import type { McpActor } from "./oauth/store";
+import { nativeReadCredentials } from "./oauth/native-session";
 
-const signingJwk = z.object({
-  kty: z.literal("EC"),
-  crv: z.literal("P-256"),
-  kid: z.string().min(1),
-  x: z.string().min(1),
-  y: z.string().min(1),
-  d: z.string().min(1),
-});
 const delegatedReadRpcs = new Set(["/rest/v1/rpc/get_personal_task_ids"]);
 
 function encode(value: object) {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
-function mintUserAssertion(supabaseUrl: URL, userId: string, actionId?: string) {
+function mintLocalActionAssertion(supabaseUrl: URL, userId: string, actionId: string) {
   const now = Math.floor(Date.now() / 1000);
   const payload = encode({
     sub: z.uuid().parse(userId),
@@ -31,17 +25,8 @@ function mintUserAssertion(supabaseUrl: URL, userId: string, actionId?: string) 
     role: "authenticated",
     iat: now,
     exp: now + 90,
-    ...(actionId ? { studioflow_ai_action: z.uuid().parse(actionId) } : {}),
+    studioflow_ai_action: z.uuid().parse(actionId),
   });
-
-  const configuredJwk = process.env.STUDIOFLOW_AI_SUPABASE_SIGNING_JWK;
-  if (configuredJwk) {
-    const key = signingJwk.parse(JSON.parse(configuredJwk));
-    const message = `${encode({ alg: "ES256", typ: "JWT", kid: key.kid })}.${payload}`;
-    const privateKey = createPrivateKey({ key, format: "jwk" });
-    const signature = sign("sha256", Buffer.from(message), { key: privateKey, dsaEncoding: "ieee-p1363" });
-    return `${message}.${signature.toString("base64url")}`;
-  }
 
   const localKey = process.env.STUDIOFLOW_AI_LOCAL_JWT_SECRET;
   if (!localKey || !isLoopback(supabaseUrl.hostname) || localKey.length < 32) {
@@ -65,12 +50,29 @@ export function readOnlySupabaseFetch(origin: string, fetcher: typeof fetch = fe
   };
 }
 
-/** Accept only an actor selected by the validated OAuth credential or by a trusted worker. */
 export async function withAiReadActor<T>(
-  actor: { userId: string; studioId: string },
+  actor: McpActor,
   callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
 ) {
-  return withDelegatedActor(actor, callback);
+  const session = actor.delegation;
+  const { token, proveRead } = await nativeReadCredentials(session);
+  const fetchRead = readOnlySupabaseFetch(session.native.api.origin, async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (!url.pathname.startsWith("/rest/v1/")) throw new Error("Delegated reads require the Data API gate");
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    headers.set("x-studioflow-delegated-read", proveRead(method, url.pathname.slice("/rest/v1".length)));
+    return fetch(input, { ...init, headers });
+  });
+  const client = createClient<ApplicationDatabase>(session.native.api.href, session.native.apiKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: `Bearer ${token}` }, fetch: fetchRead },
+  });
+  return delegatedReadClient.run({ client, userId: actor.userId }, async () => {
+    const membership = await resolveMembership(actor);
+    if (!membership) return { authorized: false as const };
+    return { authorized: true as const, value: await callback(membership) };
+  });
 }
 
 type Actor = { userId: string; studioId: string };
@@ -98,35 +100,27 @@ function actionSupabaseFetch(origin: string, operation: ApprovedOperation): type
   };
 }
 
-export function withApprovedAiAction<T>(
+export async function withApprovedAiAction<T>(
   actor: Actor,
   action: { id: string; operation: ApprovedOperation },
   callback: () => Promise<T>,
 ) {
-  return withDelegatedActor(actor, callback, action);
-}
-
-async function withDelegatedActor<T>(
-  actor: Actor,
-  callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
-  action?: { id: string; operation: ApprovedOperation },
-) {
   const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
   const apiKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!apiKey) throw new Error("StudioFlow AI actor connection is unavailable");
-  const token = mintUserAssertion(base, actor.userId, action?.id);
+  const token = mintLocalActionAssertion(base, actor.userId, action.id);
   const client = createClient<ApplicationDatabase>(base.href, apiKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: {
       headers: { Authorization: `Bearer ${token}` },
-      fetch: action ? actionSupabaseFetch(base.origin, action.operation) : readOnlySupabaseFetch(base.origin),
+      fetch: actionSupabaseFetch(base.origin, action.operation),
     },
   });
 
-  return delegatedReadClient.run(client, async () => {
+  return delegatedReadClient.run({ client }, async () => {
     const membership = await resolveMembership(actor);
     if (!membership) return { authorized: false as const };
-    return { authorized: true as const, value: await callback(membership) };
+    return { authorized: true as const, value: await callback() };
   });
 }
 

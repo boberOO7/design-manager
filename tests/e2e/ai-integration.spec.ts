@@ -1,10 +1,12 @@
 import { artifactPath } from "../helpers/local-artifacts.cjs";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import { createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
+import { createInterface } from "node:readline";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { z } from "zod";
 import { signInLocalTestUser } from "../helpers/auth";
 import { automaticLaborSql } from "../helpers/automatic-labor-fixture";
@@ -16,6 +18,8 @@ const local = z.object({
   EQUIPMENT_TEST_SERVICE_KEY: z.string().min(1),
   EQUIPMENT_TEST_PUBLISHABLE_KEY: z.string().min(1),
   STUDIOFLOW_AI_TEST_ORIGIN: z.url(),
+  STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID: z.uuid(),
+  STUDIOFLOW_AI_TEST_DELEGATION_KEY: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 }).parse(process.env);
 for (const value of [local.EQUIPMENT_TEST_SUPABASE_URL, local.STUDIOFLOW_AI_TEST_ORIGIN]) {
   if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(value).hostname)) {
@@ -38,6 +42,8 @@ const foreignStudio = randomUUID();
 const ownProjectId = randomUUID();
 const foreignProjectId = randomUUID();
 const workDay = getKyivDateOnly(new Date());
+const storageBucket = `studioflow-native-${randomUUID()}`;
+const storagePolicy = `native-auth-${randomUUID()}`;
 const dynamicClients: string[] = [];
 const sqlUuid = (value: string) => `'${z.uuid().parse(value)}'::uuid`;
 const sqlText = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -120,6 +126,89 @@ async function createAccount(account: typeof accounts[number]) {
   }).throwOnError();
 }
 
+function subscribe(channel: RealtimeChannel) {
+  return new Promise<string>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("The local Realtime channel did not respond")), 12_000);
+    channel.subscribe((status) => {
+      clearTimeout(timeout);
+      resolve(status);
+    });
+  });
+}
+
+async function expectDirectDelegationDenied(accessToken: string, account: typeof accounts[number]) {
+  const hash = createHash("sha256").update(accessToken).digest("hex");
+  const encryptedSession = automaticLaborSql(`select delegate.native_session_id, delegate.encrypted_tokens
+    from private.ai_integration_delegated_sessions delegate
+    join public.ai_integration_tokens token on token.grant_id=delegate.grant_id
+    where token.token_hash='${hash}';`);
+  const [sessionId, envelope] = encryptedSession.split("|");
+  const [nonce, tag, ciphertext] = envelope.split(".").map((part) => Buffer.from(part, "base64url"));
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(local.STUDIOFLOW_AI_TEST_DELEGATION_KEY, "base64url"), nonce);
+  decipher.setAAD(Buffer.from(`studioflow:mcp:native-session:v1:${local.STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID}:${account.id}:${sessionId}`));
+  decipher.setAuthTag(tag);
+  const native = z.object({ access_token: z.string(), refresh_token: z.string() }).parse(JSON.parse(
+    Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8"),
+  ));
+  const normal = createClient<Database>(local.EQUIPMENT_TEST_SUPABASE_URL, local.EQUIPMENT_TEST_PUBLISHABLE_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: baseline } = await normal.auth.signInWithPassword(account);
+  const normalAccess = z.string().parse(baseline.session?.access_token);
+  const headers = { apikey: local.EQUIPMENT_TEST_PUBLISHABLE_KEY };
+  const direct = (path: string, jwt: string, init?: RequestInit) => fetch(local.EQUIPMENT_TEST_SUPABASE_URL + path, {
+    ...init, headers: { ...headers, Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+  });
+  const storageRead = `/storage/v1/object/authenticated/${storageBucket}/test.txt`;
+  expect((await direct(storageRead, normalAccess)).status).toBe(200);
+  expect((await direct("/auth/v1/user", normalAccess)).status).toBe(200);
+  for (const [method, path, body] of [
+    ["GET", "/rest/v1/projects?select=id&limit=1"],
+    ["GET", "/rest/v1/finance_account_balances?select=id&limit=1"],
+    ["GET", "/rest/v1/rpc/ai_integration_get_settings"],
+    ["PATCH", `/rest/v1/profiles?id=eq.${account.id}`, { full_name: "Delegated test fixture" }],
+    ["GET", storageRead],
+    ["GET", "/auth/v1/user"],
+    ["PUT", "/auth/v1/user", { data: { studioflow_delegated_test: true } }],
+    ["GET", "/auth/v1/oauth/userinfo"],
+    ["POST", "/auth/v1/token?grant_type=refresh_token", { refresh_token: native.refresh_token }],
+  ] as const) {
+    const response = await direct(path, native.access_token, { method, body: body && JSON.stringify(body) });
+    expect([400, 401, 403, 404], `${method} ${path}`).toContain(response.status);
+  }
+  const supabaseHost = new URL(local.EQUIPMENT_TEST_SUPABASE_URL).hostname.split(".")[0];
+  const cookie = Buffer.from(JSON.stringify({ ...native, expires_at: Math.floor(Date.now() / 1000) + 300,
+    user: { id: account.id } })).toString("base64url");
+  const app = await fetch(`${appOrigin}/api/work-log?mode=week&date=${workDay}`,
+    { headers: { Cookie: `sb-${supabaseHost}-auth-token=base64-${cookie}` }, redirect: "manual" });
+  expect(app.status).toBe(403);
+
+  if (account.role === "admin") {
+    const delegated = createClient<Database>(local.EQUIPMENT_TEST_SUPABASE_URL, local.EQUIPMENT_TEST_PUBLISHABLE_KEY,
+      { accessToken: async () => native.access_token });
+    const eventId = randomUUID();
+    const subscription = { event: "INSERT", schema: "public", table: "notifications", filter: `id=eq.${eventId}` } as const;
+    let ordinaryReceived = false;
+    let delegatedReceived = false;
+    const ordinaryChannel = normal.channel(`native-probe-normal:${eventId}`)
+      .on("postgres_changes", subscription, () => { ordinaryReceived = true; });
+    const nativeChannel = delegated.channel(`native-probe-reader:${eventId}`)
+      .on("postgres_changes", subscription, () => { delegatedReceived = true; });
+    try {
+      const [ordinaryStatus, nativeStatus] = await Promise.all([subscribe(ordinaryChannel), subscribe(nativeChannel)]);
+      expect(ordinaryStatus).toBe("SUBSCRIBED");
+      expect(["SUBSCRIBED", "CHANNEL_ERROR"]).toContain(nativeStatus);
+      automaticLaborSql(`insert into public.notifications (id,studio_id,recipient_id,notification_type,title,body,href)
+        values (${sqlUuid(eventId)},${sqlUuid(account.studio)},${sqlUuid(account.id)},
+          'task_assigned','Realtime fixture','Realtime fixture','/my-tasks');`);
+      await expect.poll(() => ordinaryReceived).toBe(true);
+      expect(delegatedReceived).toBe(false);
+    } finally {
+      await Promise.all([normal.removeChannel(ordinaryChannel), delegated.removeChannel(nativeChannel)]);
+      automaticLaborSql(`delete from public.notifications where id=${sqlUuid(eventId)};`);
+    }
+  }
+}
+
 async function authorizeInBrowser(page: Page, clientId: string, state: string, target = resource, redirectUri = callbackUrl, scope = "studioflow:read") {
   const { verifier, challenge } = pkcePair();
   const params = new URLSearchParams({
@@ -175,7 +264,17 @@ test.beforeAll(async () => {
   await createAccount(accounts[0]);
   await createAccount(accounts[1]);
   await createAccount(accounts[2]);
-  automaticLaborSql(`insert into public.projects(id,studio_id,name,project_type,total_area_m2,start_date,status,created_by) values
+  const bucket = await service.storage.createBucket(storageBucket, { public: false });
+  if (bucket.error) throw bucket.error;
+  const upload = await service.storage.from(storageBucket).upload("test.txt", Buffer.from("StudioFlow delegation fixture"));
+  if (upload.error) throw upload.error;
+  automaticLaborSql(`insert into private.ai_integration_pilot (studio_id,native_client_id,user_ids)
+    values (${sqlUuid(ownStudio)},${sqlUuid(local.STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID)},
+      array[${sqlUuid(accounts[0].id)},${sqlUuid(accounts[1].id)}]);
+    create policy "${storagePolicy}" on storage.objects for select to authenticated using (
+      bucket_id=${sqlText(storageBucket)} and (select auth.uid()) in (${sqlUuid(accounts[0].id)},${sqlUuid(accounts[1].id)})
+    );
+    insert into public.projects(id,studio_id,name,project_type,total_area_m2,start_date,status,created_by) values
     (${sqlUuid(ownProjectId)},${sqlUuid(ownStudio)},'MCP visible project','private',10,date '2026-01-01','active',${sqlUuid(accounts[0].id)}),
     (${sqlUuid(foreignProjectId)},${sqlUuid(foreignStudio)},'MCP foreign project secret','private',10,date '2026-01-01','active',${sqlUuid(accounts[2].id)});
     insert into public.work_log_entries(studio_id,user_id,work_date,activity_kind,internal_activity_type,minutes)
@@ -190,8 +289,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (callbackServer?.listening) await new Promise<void>((resolve) => callbackServer?.close(() => resolve()));
+  await service.storage.from(storageBucket).remove(["test.txt"]);
+  await service.storage.deleteBucket(storageBucket);
   automaticLaborSql(`
     begin;
+    drop policy if exists "${storagePolicy}" on storage.objects;
     set local session_replication_role = replica;
     delete from public.calendar_event_invites i using public.calendar_events e
       where i.event_id=e.id and e.studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
@@ -287,6 +389,7 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
     token_type: z.literal("Bearer"),
     expires_in: z.number().positive(),
   }).parse(await tokenResponse.json());
+  await expectDirectDelegationDenied(tokens.access_token, accounts[0]);
 
   const supabaseBypass = await fetch(
     `${local.EQUIPMENT_TEST_SUPABASE_URL}/rest/v1/studio_members?select=user_id&limit=1`,
@@ -354,30 +457,14 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
 
     const foreignContext = await browser.newContext({ baseURL: appOrigin });
     const foreignPage = await foreignContext.newPage();
-    const foreignMcp = new Client({ name: "studioflow-concurrent-tenant-e2e", version: "1.0.0" });
     try {
       await signInLocalTestUser(foreignPage, accounts[2]);
       await foreignPage.goto("/settings/ai-integrations");
       await foreignPage.getByRole("button", { name: "Enable", exact: true }).click();
       await expect(foreignPage.getByText("Enabled", { exact: true })).toBeVisible();
       const foreignApproval = await authorizeInBrowser(foreignPage, client.client_id, randomUUID());
-      await foreignPage.getByRole("button", { name: "Allow access", exact: true }).click();
-      const foreignTokens = await exchangeAuthorizationCode(foreignPage.request, authorizationMetadata.token_endpoint,
-        client.client_id, await foreignApproval.callback, foreignApproval.verifier, callbackUrl);
-      await foreignMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
-        requestInit: { headers: { Authorization: `Bearer ${foreignTokens.access_token}` } },
-      }));
-      const [firstTenant, secondTenant] = await Promise.all([
-        mcp.callTool({ name: "list_projects", arguments: {} }),
-        foreignMcp.callTool({ name: "list_projects", arguments: {} }),
-      ]);
-      const items = (id: string) => expect.arrayContaining([expect.objectContaining({ id })]);
-      expect(firstTenant.structuredContent).toHaveProperty("data.items", items(ownProjectId));
-      expect(firstTenant.structuredContent).not.toHaveProperty("data.items", items(foreignProjectId));
-      expect(secondTenant.structuredContent).toHaveProperty("data.items", items(foreignProjectId));
-      expect(secondTenant.structuredContent).not.toHaveProperty("data.items", items(ownProjectId));
+      expect(await foreignApproval.callback).toMatchObject({ error: "access_denied" });
     } finally {
-      await foreignMcp.close();
       await foreignContext.close();
     }
 
@@ -391,6 +478,17 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
     const productivity = await mcp.callTool({ name: "personal_productivity", arguments: {} });
     expect(productivity.isError).toBeFalsy();
     expect(productivity.structuredContent).toHaveProperty("data.workLog.internalMinutes", totals.internalMinutes);
+    for (const tool of [
+      { name: "project_health", arguments: { projectId: ownProjectId } },
+      { name: "list_calendar", arguments: { start: workDay, end: workDay } },
+      { name: "list_my_tasks", arguments: {} },
+      { name: "list_notifications", arguments: {} },
+      { name: "team_productivity", arguments: {} },
+    ]) {
+      const result = await mcp.callTool(tool);
+      expect(result.isError, tool.name).toBeFalsy();
+      expect(result.structuredContent, tool.name).toHaveProperty("data");
+    }
 
     const reusedCode = await request.post(authorizationMetadata.token_endpoint, {
       form: {
@@ -467,6 +565,7 @@ test("employee cannot change tenant AI integration settings", async ({ page }) =
     approval.verifier,
     callbackUrl,
   );
+  await expectDirectDelegationDenied(tokens.access_token, accounts[1]);
 
   const employeeMcp = new Client({ name: "studioflow-employee-read-e2e", version: "1.0.0" });
   await employeeMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
@@ -545,6 +644,12 @@ test("expired credentials and removed studio membership both reject the MCP bear
   const authorization = await approval.callback;
   const initialTokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, authorization, approval.verifier, callbackUrl);
   const hash = createHash("sha256").update(initialTokens.access_token).digest("hex");
+  const updatedNativeSession = automaticLaborSql(`
+    update private.ai_integration_delegated_sessions delegate set access_expires_at=now()-interval '1 second'
+    from public.ai_integration_tokens token where token.token_hash='${hash}' and delegate.grant_id=token.grant_id
+    returning delegate.native_session_id;
+  `).split("\n")[0];
+  const nativeSessionId = sqlUuid(updatedNativeSession);
   automaticLaborSql(`update public.ai_integration_tokens set created_at=now()-interval '2 hours',expires_at=now()-interval '1 second' where token_hash='${hash}';`);
   const expired = await page.request.post(resource, {
     data: { jsonrpc: "2.0", id: "expired-token", method: "tools/list", params: {} },
@@ -556,14 +661,29 @@ test("expired credentials and removed studio membership both reject the MCP bear
     form: { grant_type: "refresh_token", client_id: clientId, refresh_token: initialTokens.refresh_token, resource },
   });
   expect(refreshResponse.ok()).toBe(true);
+  expect(automaticLaborSql(`select access_expires_at > now()+interval '10 minutes'
+    from private.ai_integration_delegated_sessions where native_session_id=${nativeSessionId};`)).toBe("t");
   const refreshed = z.object({ access_token: z.string().startsWith("sf_at_"), refresh_token: z.string().startsWith("sf_rt_") })
     .parse(await refreshResponse.json());
-  automaticLaborSql(`update public.studio_members set is_active=false where studio_id=${sqlUuid(ownStudio)} and user_id=${sqlUuid(accounts[1].id)};`);
+  const admin = createClient<Database>(local.EQUIPMENT_TEST_SUPABASE_URL, local.EQUIPMENT_TEST_PUBLISHABLE_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } });
+  const adminLogin = await admin.auth.signInWithPassword(accounts[0]);
+  if (adminLogin.error) throw adminLogin.error;
+  await admin.rpc("remove_studio_member", {
+    p_user_id: accounts[1].id, p_reassignments: [], p_allow_unassigned: false,
+  }).throwOnError();
   const removedMembership = await page.request.post(resource, {
     data: { jsonrpc: "2.0", id: "removed-membership", method: "tools/list", params: {} },
     headers: { Authorization: `Bearer ${refreshed.access_token}`, "Content-Type": "application/json" },
   });
   expect(removedMembership.status()).toBe(401);
+  const refreshedAfterRemoval = await page.request.post(metadata.token_endpoint, {
+    form: { grant_type: "refresh_token", client_id: clientId, refresh_token: refreshed.refresh_token, resource },
+  });
+  expect(refreshedAfterRemoval.status()).toBe(400);
+  await admin.rpc("restore_studio_member", { p_user_id: accounts[1].id }).throwOnError();
+  const afterRestore = await page.request.get(resource, { headers: { Authorization: `Bearer ${refreshed.access_token}` } });
+  expect(afterRestore.status()).toBe(401);
 });
 
 test("ChatGPT pinned OAuth client returns to its fixed callback and persists the grant", async ({ page }) => {
@@ -592,111 +712,114 @@ test("ChatGPT pinned OAuth client returns to its fixed callback and persists the
   await page.unroute(`${chatgptRedirectUri}**`);
 });
 
-test("MCP write actions wait for approval and replay the same idempotency key", async ({ page }) => {
-  test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS_ENABLED !== "1", "Requires the local app actions flag and STUDIOFLOW_AI_TEST_ACTIONS_ENABLED=1.");
+test("the delegated pilot does not issue a write grant", async ({ page }) => {
+  await signInLocalTestUser(page, accounts[0]);
+  await page.goto("/settings/ai-integrations");
+  await expect(page.getByRole("button", { name: "Allow actions", exact: true })).toHaveCount(0);
+  const metadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
+  const metadata = z.object({ scopes_supported: z.array(z.string()), registration_endpoint: z.url() })
+    .parse(await metadataResponse.json());
+  expect(metadata.scopes_supported).toEqual(["studioflow:read"]);
+  const registration = await page.request.post(metadata.registration_endpoint, { data: {
+    client_name: "StudioFlow read-only scope test", redirect_uris: [callbackUrl], token_endpoint_auth_method: "none",
+  } });
+  expect(registration.status()).toBe(201);
+  const clientId = z.object({ client_id: z.uuid() }).parse(await registration.json()).client_id;
+  dynamicClients.push(clientId);
+  const consent = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, "studioflow:read studioflow:write");
+  expect(await consent.callback).toMatchObject({ error: "invalid_scope" });
+});
+
+test("Codex CLI completes OAuth and reads StudioFlow through its MCP connection", async ({ page }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_CODEX !== "1", "Requires the local Codex CLI.");
   await signInLocalTestUser(page, accounts[0]);
   await page.goto("/settings/ai-integrations");
   const enable = page.getByRole("button", { name: "Enable", exact: true });
-  if (await enable.isVisible()) {
-    await enable.click();
-    await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
-  }
-  const allowActions = page.getByRole("button", { name: "Allow actions", exact: true });
-  await allowActions.click();
-  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+  if (await enable.isVisible()) await enable.click();
+  await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
 
-  const metadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
-  const metadata = z.object({ token_endpoint: z.string().url(), registration_endpoint: z.string().url() }).parse(await metadataResponse.json());
-  const registration = await page.request.post(metadata.registration_endpoint, { data: {
-    client_name: "StudioFlow controlled actions test", redirect_uris: [callbackUrl], token_endpoint_auth_method: "none",
-    grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
-  } });
-  expect(registration.status()).toBe(201);
-  const clientId = z.object({ client_id: z.string().min(1) }).parse(await registration.json()).client_id;
-  dynamicClients.push(clientId);
-
-  const consent = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, "studioflow:read studioflow:write");
-  await expect(page.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
-  await page.getByLabel("Allow this connection to request write actions", { exact: true }).check();
-  await page.getByRole("button", { name: "Allow access", exact: true }).click();
-  const callback = await consent.callback;
-  const tokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, callback, consent.verifier, callbackUrl);
-  const mcp = new Client({ name: "studioflow-controlled-actions-e2e", version: "1.0.0" });
-  await mcp.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } } }));
+  const name = `studioflow_pilot_${randomUUID().replaceAll("-", "")}`;
+  const overrides = ["-c", `mcp_servers={${name}={url=${JSON.stringify(resource)}}}`,
+    "-c", 'mcp_oauth_credentials_store="file"'];
+  const login = spawn("codex", [...overrides, "mcp", "login", name,
+    "--no-browser", "--oauth-client-registration", "dcr", "--scopes", "studioflow:read"], { stdio: "pipe" });
+  const loginEnd = new Promise<number | null>((resolve, reject) => {
+    login.once("error", reject);
+    login.once("exit", resolve);
+  });
+  login.stderr.resume();
+  let appServer: ReturnType<typeof spawn> | undefined;
   try {
-    const names = (await mcp.listTools()).tools.map((tool) => tool.name);
-    for (const name of ["create_task", "update_task_status", "add_task_comment", "create_calendar_event"]) expect(names).toContain(name);
-
-    const title = "MCP approved task " + randomUUID();
-    const key = randomUUID();
-    const createArgs = { projectId: ownProjectId, title, stage: "stage_1", idempotencyKey: key };
-    const first = await mcp.callTool({ name: "create_task", arguments: createArgs });
-    expect(first.isError).toBeFalsy();
-    const intent = z.object({ id: z.uuid(), status: z.literal("pending"), approvalUrl: z.url() }).parse(first.structuredContent);
-    expect(automaticLaborSql(`select count(*) from public.tasks where title=${sqlText(title)};`)).toBe("0");
-    const replay = await mcp.callTool({ name: "create_task", arguments: createArgs });
-    expect(replay.structuredContent).toEqual(first.structuredContent);
-    const conflict = await mcp.callTool({ name: "create_task", arguments: { ...createArgs, title: title + " conflict" } });
-    expect(conflict.isError).toBe(true);
-    await approveAction(page, intent.approvalUrl, true);
-    const [taskId, taskStatus] = automaticLaborSql(`select id,status from public.tasks where title=${sqlText(title)};`).split("|");
-    const parsedTaskId = z.uuid().parse(taskId);
-    expect(taskStatus).toBe("todo");
-
-    const statusIntent = await requestAction(mcp, "update_task_status", { taskId: parsedTaskId, status: "in_progress", idempotencyKey: randomUUID() });
-    expect(automaticLaborSql(`select status from public.tasks where id=${sqlUuid(parsedTaskId)};`)).toBe("todo");
-    await approveAction(page, statusIntent.approvalUrl);
-    const updated = automaticLaborSql(`select status from public.tasks where id=${sqlUuid(parsedTaskId)};`);
-    expect(updated).toBe("in_progress");
-
-    const stale = await requestAction(mcp, "update_task_status", { taskId: parsedTaskId, status: "todo", idempotencyKey: randomUUID() });
-    automaticLaborSql(`begin;
-      set local request.jwt.claim.sub=${sqlText(accounts[0].id)};
-      set local role authenticated;
-      update public.tasks set title=title || ' edited' where id=${sqlUuid(parsedTaskId)};
-      commit;`);
-    await page.goto(stale.approvalUrl);
-    await page.getByRole("button", { name: "Approve action", exact: true }).click();
-    await expect(page.getByText(/^The change could not be applied\./)).toBeVisible();
-    expect(automaticLaborSql(`select status from public.tasks where id=${sqlUuid(parsedTaskId)};`)).toBe("in_progress");
-
-    const commentBody = "MCP approved comment " + randomUUID();
-    const commentIntent = await requestAction(mcp, "add_task_comment", { taskId: parsedTaskId, body: commentBody, idempotencyKey: randomUUID() });
-    expect(automaticLaborSql(`select count(*) from public.task_comments where task_id=${sqlUuid(parsedTaskId)} and body=${sqlText(commentBody)};`)).toBe("0");
-    await approveAction(page, commentIntent.approvalUrl);
-    const commentCount = automaticLaborSql(`select count(*) from public.task_comments where task_id=${sqlUuid(parsedTaskId)} and body=${sqlText(commentBody)};`);
-    expect(commentCount).toBe("1");
-
-    const start = new Date();
-    start.setDate(start.getDate() + 2);
-    start.setHours(12, 0, 0, 0);
-    const eventTitle = "MCP approved event " + randomUUID();
-    const eventIntent = await requestAction(mcp, "create_calendar_event", {
-      title: eventTitle, startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 30 * 60_000).toISOString(),
-      location: "StudioFlow local E2E room", attendeeIds: [accounts[0].id], idempotencyKey: randomUUID(),
+    const authorization = await new Promise<URL>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Codex did not start an OAuth authorization")), 20_000);
+      const lines = createInterface({ input: login.stdout });
+      lines.on("line", (line) => {
+        const match = line.match(/https?:\/\/\S+\/oauth\/authorize\?\S+/);
+        if (match) {
+          clearTimeout(timeout);
+          resolve(new URL(match[0]));
+        }
+      });
+      void loginEnd.finally(() => clearTimeout(timeout)).then(() => reject(new Error("Codex OAuth login exited")), reject);
     });
-    expect(automaticLaborSql(`select count(*) from public.calendar_events where studio_id=${sqlUuid(ownStudio)} and title=${sqlText(eventTitle)};`)).toBe("0");
-    await approveAction(page, eventIntent.approvalUrl);
-    const eventCount = automaticLaborSql(`select count(*) from public.calendar_events where studio_id=${sqlUuid(ownStudio)} and title=${sqlText(eventTitle)};`);
-    expect(eventCount).toBe("1");
-    const inviteCount = automaticLaborSql(`select count(*) from public.calendar_event_invites i
-      join public.calendar_events e on e.id=i.event_id
-      where e.studio_id=${sqlUuid(ownStudio)} and e.title=${sqlText(eventTitle)}
-        and i.user_id=${sqlUuid(accounts[0].id)};`);
-    expect(inviteCount).toBe("1");
+    expect(authorization.origin).toBe(appOrigin);
+    const callback = new URL(z.string().parse(authorization.searchParams.get("redirect_uri")));
+    expect(callback.hostname).toBe("127.0.0.1");
+    dynamicClients.push(z.uuid().parse(authorization.searchParams.get("client_id")));
+    await page.route(`${callback.href}**`, (route) => route.fulfill({ status: 200, body: "Codex callback captured" }));
+    await page.goto(authorization.href);
+    const allow = page.getByRole("button", { name: "Allow access", exact: true });
+    await expect(allow).toBeVisible();
+    const callbackRequest = page.waitForRequest((request) => request.url().startsWith(callback.href + "?"));
+    await allow.click();
+    const redirected = new URL((await callbackRequest).url());
+    expect(redirected.searchParams.get("code")).toMatch(/^sf_ac_/);
+    login.stdin.end(redirected.href + "\n");
+    expect(await loginEnd).toBe(0);
+
+    const server = spawn("codex", [...overrides, "app-server", "--stdio"], { stdio: "pipe" });
+    appServer = server;
+    server.stderr.resume();
+    const lines = createInterface({ input: server.stdout });
+    let requestId = 0;
+    function call(method: string, params: object) {
+      const id = ++requestId;
+      return new Promise<unknown>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          lines.off("line", read);
+          reject(new Error(`Codex app-server ${method} timed out`));
+        }, 20_000);
+        function read(line: string) {
+          const response = z.object({ id: z.number(), result: z.unknown().optional(), error: z.unknown().optional() })
+            .safeParse(JSON.parse(line));
+          if (!response.success || response.data.id !== id) return;
+          clearTimeout(timeout);
+          lines.off("line", read);
+          if (response.data.error) reject(new Error(`Codex app-server ${method} rejected the request`));
+          else resolve(response.data.result);
+        }
+        lines.on("line", read);
+        server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+      });
+    }
+    await call("initialize", { clientInfo: { name: "studioflow-pilot-smoke", version: "1.0.0" }, capabilities: { experimentalApi: true } });
+    server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized" }) + "\n");
+    const { data: [status] } = z.object({ data: z.array(z.object({ name: z.string(),
+      tools: z.record(z.string(), z.unknown()) })) }).parse(await call("mcpServerStatus/list", { serverName: name, detail: "toolsAndAuthOnly" }));
+    expect(status?.name).toBe(name);
+    expect(Object.keys(status.tools)).toContain("list_projects");
+    expect(Object.keys(status.tools)).not.toContain("create_task");
+    const { thread } = z.object({ thread: z.object({ id: z.string() }) })
+      .parse(await call("thread/start", { cwd: process.cwd(), ephemeral: true }));
+    const result = await call("mcpServer/tool/call", { server: name, threadId: thread.id, tool: "list_projects", arguments: { limit: 25 } });
+    expect(result).toHaveProperty("structuredContent.data.items", expect.arrayContaining([expect.objectContaining({ id: ownProjectId })]));
+    expect(JSON.stringify(result)).not.toContain(foreignProjectId);
   } finally {
-    await mcp.close();
+    login.kill();
+    appServer?.kill();
+    spawnSync("codex", [...overrides, "mcp", "logout", name], { stdio: "ignore", timeout: 10_000 });
   }
 });
-
-async function approveAction(page: Page, approvalUrl: string, capture = false) {
-  await page.goto(approvalUrl);
-  const approve = page.getByRole("button", { name: "Approve action", exact: true });
-  await expect(approve).toBeVisible();
-  if (capture) await captureMobile(page, "ai-action-approval-mobile");
-  await approve.click();
-  await expect(page.getByText("This action was completed.", { exact: true })).toBeVisible();
-}
 
 async function captureMobile(page: Page, filename: string) {
   const original = page.viewportSize();
@@ -709,10 +832,4 @@ async function captureMobile(page: Page, filename: string) {
     await devBadge.evaluate((style) => { style.parentNode?.removeChild(style); });
     if (original) await page.setViewportSize(original);
   }
-}
-
-async function requestAction(mcp: Client, name: string, args: Record<string, unknown>) {
-  const result = await mcp.callTool({ name, arguments: args });
-  expect(result.isError).toBeFalsy();
-  return z.object({ id: z.uuid(), status: z.literal("pending"), approvalUrl: z.url() }).parse(result.structuredContent);
 }
