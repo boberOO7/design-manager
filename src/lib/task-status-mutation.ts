@@ -3,7 +3,10 @@ import type { ProjectTask } from "@/types/tasks";
 
 export type TaskStatusMutationResult =
   | { success: true; projectId: string; projectStatus: string; task: ProjectTask }
-  | { success: false; formError: string };
+  | { success: false; formError: string; conflict?: true };
+
+export type TaskStatusApprovalResult = TaskStatusMutationResult
+  | { success: true; committed: true; projectId: string; projectStatus: string; refreshPending: true };
 
 export function toTaskStatusActionState(
   result: { success: true; projectStatus: string; projectId?: string } | { success: false; formError: string },

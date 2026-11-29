@@ -23,6 +23,7 @@ export const messageScopes = {
   submissions: ["Submissions"],
   team: ["Team", "Roles"],
   profile: ["EmployeeProfile"],
+  aiIntegrations: ["AiIntegrations"],
   administration: ["Administration", "Availability", "Calendar", "TimeOff", "Templates"],
   leaderboard: ["Leaderboard", "Administration"],
   contractors: ["Contractors"],

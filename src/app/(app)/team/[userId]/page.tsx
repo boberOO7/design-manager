@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, MapPin, CalendarDays, Flag, FolderKanban, ListTodo, Check, LockKeyhole, Activity, Sparkle } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MapPin, CalendarDays, Flag, FolderKanban, ListTodo, Check, LockKeyhole, Activity, Sparkle, PlugZap } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
@@ -31,9 +31,9 @@ export default async function EmployeeProfilePage({ params, searchParams }: {
 }) {
   const { userId } = await params;
   if (!z.uuid().safeParse(userId).success) notFound();
-  const [data, t, roles, team, locale, statuses, query] = await Promise.all([
+  const [data, t, roles, team, account, locale, statuses, query] = await Promise.all([
     getEmployeeProfile(userId), getTranslations("EmployeeProfile"), getTranslations("Roles"),
-    getTranslations("Team"), getLocale(), getTranslations("Status"), searchParams,
+    getTranslations("Team"), getTranslations("Account"), getLocale(), getTranslations("Status"), searchParams,
   ]);
   if (!data) notFound();
   const { person, isOwn, isAdmin, work, activity, projects, employment, earliestParticipation, firstCompletedProject } = data;
@@ -101,7 +101,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: {
     <section className="grid items-center gap-5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-7" aria-labelledby="employee-name">
       {ownProfile ? <ProfilePhotoEditor avatarUrl={ownProfile.avatar_url} fullName={ownProfile.full_name} userId={userId} /> : <UserAvatar imageUrl={profile.avatar_url} name={profile.full_name} size="directoryPortrait" decorative className="size-28 rounded-[1.25rem] text-4xl sm:size-40 sm:rounded-[1.5rem] sm:text-5xl" />}
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 id="employee-name" className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere] text-[1.875rem] leading-tight font-semibold tracking-tight text-[var(--ui-text)] sm:text-[2.125rem]">{profile.full_name}</h1>{profileSettings}</div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 id="employee-name" className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere] text-[1.875rem] leading-tight font-semibold tracking-tight text-[var(--ui-text)] sm:text-[2.125rem]">{profile.full_name}</h1>{profileSettings}{isOwn ? <Link href="/settings/ai-integrations" className={`inline-flex min-h-9 items-center gap-2 rounded-[var(--ui-radius-control)] px-2 text-sm font-medium text-[var(--ui-text-muted)] transition-colors duration-200 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] ${focusClass}`}><PlugZap className="size-4" aria-hidden="true" />{account("integrations")}</Link> : null}</div>
         {profile.job_title ? <p className="mt-2 text-lg text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{jobTitleKey ? roles(jobTitleKey) : profile.job_title}</p> : null}
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[var(--ui-text-muted)]">
           {location ? <p className="flex min-w-0 items-start gap-1.5"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">{location}</span></p> : null}

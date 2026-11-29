@@ -40,6 +40,7 @@ import { getCanonicalRoleTranslationKey } from "@/lib/professional-roles";
 import type { StudioChecklistTemplate } from "@/lib/studio-checklist-templates";
 import { TaskCorrectionsSection } from "@/components/tasks/task-corrections-section";
 import { TaskSpentTime } from "@/components/tasks/task-spent-time";
+import { TaskComments } from "@/components/tasks/task-comments";
 import { Tooltip } from "@/components/ui/tooltip";
 
 type TaskEditResponse =
@@ -488,6 +489,7 @@ export function TaskDetailsDrawer({
                 <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t("description")}</h3>
                 <p className="mt-2 max-w-prose whitespace-pre-wrap text-sm leading-7 text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{task.description}</p>
               </section> : null}
+              {isOpen ? <TaskComments key={task.id} taskId={task.id} currentUserId={currentUserId} locale={locale} readOnly={isProjectReadOnly} /> : null}
               <section className="border-t border-[var(--ui-border-subtle)] pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t("taskInformation")}</h3>

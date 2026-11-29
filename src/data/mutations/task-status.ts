@@ -12,7 +12,7 @@ import { canCompleteAttributedTask, doesTaskCompletionRequireProductivityAttribu
 import { createClient } from "@/lib/supabase/server";
 import { isTaskStage, taskStageSchema } from "@/lib/task-stages";
 import { canWorkOnTaskInProject } from "@/lib/project-lifecycle";
-import type { TaskStatusMutationResult } from "@/lib/task-status-mutation";
+import type { TaskStatusApprovalResult, TaskStatusMutationResult } from "@/lib/task-status-mutation";
 import { projectTemplateStageApplicationSchema, taskBulkAssignmentPayloadSchema, taskBulkDeadlinePayloadSchema, taskBulkStageAssignmentPayloadSchema, taskBulkStatusMovePayloadSchema, taskStatusUpdateSchema } from "@/lib/validation/task";
 import type { TaskUpdate } from "@/types/tasks";
 
@@ -55,9 +55,18 @@ export async function authorizeTaskMutation(taskId: string): Promise<TaskMutatio
   return { isStudioAdmin, success: true, task };
 }
 
+type TaskStatusApprovalOptions = {
+  expectedUpdatedAt?: string;
+  expectedStatus?: TaskUpdate["status"];
+  reportCommittedOnRefreshFailure?: boolean;
+};
+
+export function updateTaskStatusMutation(input: unknown): Promise<TaskStatusMutationResult>;
+export function updateTaskStatusMutation(input: unknown, options: TaskStatusApprovalOptions): Promise<TaskStatusApprovalResult>;
 export async function updateTaskStatusMutation(
   input: unknown,
-): Promise<TaskStatusMutationResult> {
+  options?: TaskStatusApprovalOptions,
+): Promise<TaskStatusApprovalResult> {
   const parsed = taskStatusUpdateSchema.safeParse(input);
   if (!parsed.success) return { formError: "Choose a valid task status.", success: false };
 
@@ -88,15 +97,17 @@ export async function updateTaskStatusMutation(
   if (!isTaskStage(authorization.task.stage) || !stageColumns[authorization.task.stage].includes(parsed.data.status)) return { success: false, formError: "Choose a status enabled for this task stage." };
   const update: Pick<TaskUpdate, "status"> = { status: parsed.data.status };
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("tasks")
     .update(update)
-    .eq("id", authorization.task.id)
-    .select("id, project_id")
-    .maybeSingle();
+    .eq("id", authorization.task.id);
+  if (options?.expectedUpdatedAt !== undefined) query = query.eq("updated_at", options.expectedUpdatedAt);
+  if (options?.expectedStatus !== undefined) query = query.eq("status", options.expectedStatus);
+  const { data, error } = await query.select("id, project_id").maybeSingle();
 
   if (error || !data) {
     console.error("Unable to update task status", error);
+    if (!error && options?.expectedUpdatedAt !== undefined) return { formError: "The task changed after approval. Refresh it and approve the current state.", success: false, conflict: true };
     return { formError: error?.message || "The task status could not be updated. Please try again.", success: false };
   }
   revalidatePath("/leaderboard");
@@ -104,6 +115,9 @@ export async function updateTaskStatusMutation(
   revalidatePath("/dashboard");
   revalidatePath("/my-tasks");
 
+  if (options?.reportCommittedOnRefreshFailure) {
+    return { committed: true, projectId: data.project_id, projectStatus: authorization.task.project.status, refreshPending: true, success: true };
+  }
   const { data: project, error: projectError } = await supabase
     .from("projects")
     .select("status")
