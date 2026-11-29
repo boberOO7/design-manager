@@ -169,12 +169,16 @@ export async function getMyTaskStageNames(projectIds: string[]): Promise<Record<
   return names;
 }
 
-export async function getMyTasks(): Promise<MyTask[]> {
+export async function getMyTasks({ refreshSchedules = true }: { refreshSchedules?: boolean } = {}): Promise<MyTask[]> {
   const profile = await getCurrentUserProfile();
   if (!profile || !profile.is_active) throw new Error("An active authenticated profile is required.");
 
   const supabase = await createClient();
-  const { data: personalTaskIds, error: personalTaskIdsError } = await supabase.rpc("get_personal_task_ids");
+  const { data: personalTaskIds, error: personalTaskIdsError } = await supabase.rpc(
+    "get_personal_task_ids",
+    {},
+    refreshSchedules ? undefined : { get: true },
+  );
   if (personalTaskIdsError || !personalTaskIds) throw new Error("Unable to load tasks assigned to the current user.", { cause: personalTaskIdsError });
   if (personalTaskIds.length === 0) return [];
   // Keep UUID filters plus the nested drawer selection below the API URL limit.
@@ -183,7 +187,7 @@ export async function getMyTasks(): Promise<MyTask[]> {
     .select("project_id").in("id", ids)));
   const projectError = projectResults.find(result => result.error)?.error;
   if (projectError) throw new Error("Unable to load personal task projects.", { cause: projectError });
-  await refreshProjectTaskSchedules([...new Set(projectResults.flatMap(result => (result.data ?? []).map(row => row.project_id)))]);
+  if (refreshSchedules) await refreshProjectTaskSchedules([...new Set(projectResults.flatMap(result => (result.data ?? []).map(row => row.project_id)))]);
   const results = await Promise.all(batches.map(ids => supabase
     .from("tasks")
     .select(`${TASK_SELECT}, project:projects!tasks_project_id_fkey!inner(id, name, status, archived_at)`)

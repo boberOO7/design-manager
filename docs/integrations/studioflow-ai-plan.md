@@ -5,7 +5,7 @@ Implementation record for `feature/studioflow-ai-integration`. Production and re
 | Phase | Acceptance criteria | State and evidence |
 | --- | --- | --- |
 | 0 Architecture | Verify current product boundaries, official protocol/client contracts, tool inventory and threat model. Independent design review. | Complete. Repo and official source review done. Independent reviewer verified revised plan after four findings. |
-| 1 Foundation | SDK handshake and tool calls, bounded input/output, deep links, calendar dates and canonical reads for seven domains. | Pending. |
+| 1 Foundation | SDK handshake and tool calls, bounded input/output, deep links, calendar dates and canonical reads for seven domains. | Read catalog and transport implemented. Official SDK passed in-process Streamable HTTP, tool schema and payload smoke checks. Live account/data checks continue with Phase 2. |
 | 2 OAuth | Browser consent, scoped isolated MCP tokens, discovery, expiry, rotation, revocation, tenant kill switch, current roles, audit and rate limits; local negative integration tests. | Pending. Writes stay unavailable until verified. |
 | 3 Intelligence | Four business workflows and Codex diagnostics with portable skills, MCP resources/prompts and reported data gaps. | Pending. |
 | 4 Actions | User approves exact intent in StudioFlow; scope is opt-in; existing workflow and notification consequences; duplicate/uncertain outcomes never silently repeat. | Pending Phase 2 security verification. |
@@ -26,7 +26,7 @@ After validating a grant, the resource server constructs a short-lived **interna
 | `list_my_tasks` | Assigned or collaborating tasks, canonical personal visibility | Same | |
 | `list_projects`, `project_health` | RLS-visible projects and workflow | Studio projects and workflow | |
 | `list_calendar` | Visible events/deadlines; no private HR notes | Visible events/deadlines; no private HR notes | |
-| `personal_productivity` | Own Work Log and actual activity | Own Work Log and actual activity | |
+| `list_work_log`, `personal_productivity` | Own saved Work Log and actual activity | Own saved Work Log and actual activity | |
 | `team_productivity` | | Authorized production/work statistics only | |
 | `list_notifications` | Own, with an allowlist of metadata | Own, with an allowlist of metadata | |
 | `daily_briefing`, `list_project_changes` | Personal and RLS-visible data | Same with admin project visibility | |

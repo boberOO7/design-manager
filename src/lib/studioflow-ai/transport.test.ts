@@ -1,0 +1,94 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+vi.mock("server-only", () => ({}));
+
+import { createMcpResourceHandler } from "./transport";
+import { readOnlySupabaseFetch } from "./read-actor";
+
+const origin = "http://localhost:3500";
+const resource = origin + "/api/mcp";
+const token = "sf_at_" + "a".repeat(43);
+
+function fixture() {
+  const authorize = vi.fn(async (credential: string) => credential === token
+    ? { status: "authorized" as const, actor: "first" }
+    : { status: "invalid_token" as const });
+  const handler = createMcpResourceHandler({ origin, resource, loopback: true }, authorize, async (actor, serve) => {
+    const server = new McpServer({ name: "StudioFlow fixture", version: "1.0.0" });
+    server.registerTool("fixture", { inputSchema: z.object({ value: z.string().max(8) }) }, async ({ value }) => ({
+      content: [{ type: "text", text: value }],
+      structuredContent: { actor, value },
+    }));
+    return serve(server);
+  });
+  return { handler, authorize };
+}
+
+describe("StudioFlow Streamable HTTP resource", () => {
+  it("provides OAuth discovery and rejects a foreign browser origin before doing work", async () => {
+    const { handler, authorize } = fixture();
+    const challenge = await handler(new Request(resource));
+    expect(challenge.status).toBe(401);
+    expect(challenge.headers.get("WWW-Authenticate")).toContain(
+      origin + "/.well-known/oauth-protected-resource/api/mcp",
+    );
+    const foreign = await handler(new Request(resource, {
+      headers: { Origin: "https://foreign.example", Authorization: "Bearer " + token },
+    }));
+    expect(foreign.status).toBe(403);
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it("serves a tool over the official MCP client's Streamable HTTP transport", async () => {
+    const { handler } = fixture();
+    const transport = new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { Authorization: "Bearer " + token } },
+      fetch: (input, init) => handler(new Request(input, init)),
+    });
+    const client = new Client({ name: "StudioFlow smoke client", version: "1.0.0" });
+    try {
+      await client.connect(transport);
+      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(["fixture"]);
+      const result = await client.callTool({ name: "fixture", arguments: { value: "ok" } });
+      expect(result.structuredContent).toEqual({ actor: "first", value: "ok" });
+      const invalid = await client.callTool({ name: "fixture", arguments: { value: "too long for this tool" } });
+      expect(invalid.isError).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("bounds the request body before MCP execution", async () => {
+    const { handler } = fixture();
+    const response = await handler(new Request(resource, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ padding: " ".repeat(34 * 1024) }),
+    }));
+    expect(response.status).toBe(413);
+  });
+});
+
+describe("delegated read-only Supabase transport", () => {
+  it("allows canonical verification and denies every write shape and credential forwarding", async () => {
+    const downstream = vi.fn(async () => new Response());
+    const readonlyFetch = readOnlySupabaseFetch(origin, downstream);
+    await readonlyFetch(origin + "/auth/v1/user");
+    await readonlyFetch(origin + "/rest/v1/tasks?select=id");
+    await readonlyFetch(origin + "/rest/v1/rpc/get_personal_task_ids");
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      await expect(readonlyFetch(origin + "/rest/v1/rpc/update_task_status", { method })).rejects.toThrow();
+    }
+    await expect(readonlyFetch(origin + "/rest/v1/rpc/update_task_status")).rejects.toThrow();
+    await expect(readonlyFetch(origin + "/auth/v1/token")).rejects.toThrow();
+    await expect(readonlyFetch("https://foreign.example/rest/v1/tasks")).rejects.toThrow();
+    expect(downstream).toHaveBeenCalledTimes(3);
+  });
+});
