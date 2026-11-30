@@ -6,7 +6,7 @@ import { z } from "zod";
 vi.mock("server-only", () => ({}));
 
 import { createMcpResourceHandler } from "./transport";
-import { readOnlySupabaseFetch } from "./read-actor";
+import { actionSupabaseFetch, readOnlySupabaseFetch } from "./read-actor";
 
 const origin = "http://localhost:3500";
 const resource = origin + "/api/mcp";
@@ -122,4 +122,17 @@ describe("delegated read-only Supabase transport", () => {
     await expect(readonlyFetch("https://foreign.example/rest/v1/tasks")).rejects.toThrow();
     expect(downstream).toHaveBeenCalledTimes(6);
   });
+});
+
+it("sends the approval ticket only to the authorized mutation on the configured origin", async () => {
+  const downstream = vi.fn<typeof fetch>(async () => new Response());
+  const action = { id: "approved-intent", operation: "create_task" as const, ticket: "server-ticket" };
+  const execute = actionSupabaseFetch(origin, action, downstream);
+  await execute(origin + "/rest/v1/projects");
+  await execute(origin + "/rest/v1/rpc/get_project_stage_configuration", { method: "POST" });
+  await execute(origin + "/rest/v1/rpc/create_task_with_checklist", { method: "POST" });
+  await expect(execute(origin + "/rest/v1/task_comments", { method: "POST" })).rejects.toThrow();
+  await expect(execute("https://other.example/rest/v1/rpc/create_task_with_checklist", { method: "POST" })).rejects.toThrow();
+  const tickets = downstream.mock.calls.map(([, init]) => new Headers(init?.headers).get("x-studioflow-approved-action"));
+  expect(tickets).toEqual([null, null, "approved-intent.server-ticket"]);
 });

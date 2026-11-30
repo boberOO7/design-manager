@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
-import { areLocalAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { areAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import { pilotAllows } from "@/lib/studioflow-ai/oauth/native-session";
 import { DomainMessages } from "@/i18n/domain-messages";
 import { AiIntegrationEnableForm, AiIntegrationRevokeForm, AiIntegrationWriteForm } from "./ai-integration-controls";
@@ -32,7 +32,7 @@ export default async function AiIntegrationsPage() {
   ]);
   const isAdmin = access.membership.system_role === "admin";
   const enabled = !settingsError && settings?.[0]?.enabled === true;
-  const canManageActions = enabled && areLocalAiActionsEnabled();
+  const canManageActions = enabled && config && areAiActionsEnabled();
   const pilotAccess = config && enabled ? await pilotAllows(config, {
     userId: access.membership.authenticatedUserId,
     studioId: access.membership.studio_id,

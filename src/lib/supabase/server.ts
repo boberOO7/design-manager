@@ -6,8 +6,10 @@ import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
 
 export async function createClient() {
   const delegated = delegatedReadClient.getStore();
-  if (delegated) return delegated.client;
+  return delegated?.client ?? createCookieClient();
+}
 
+export async function createCookieClient(fetcher?: typeof fetch) {
   const cookieStore = await cookies();
   const sessionOnly = cookieStore.get(SESSION_ONLY_COOKIE)?.value === "1";
 
@@ -15,6 +17,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      ...(fetcher ? { global: { fetch: fetcher } } : {}),
       cookies: {
         getAll() {
           return cookieStore.getAll();

@@ -96,9 +96,16 @@ select set_config('request.jwt.claims',jsonb_build_object(
   'studioflow_ai_action',(select id::text from ai_action_test_intents where label='first'))::text,true);
 select set_config('request.jwt.claim.sub','cd100000-0000-0000-0000-000000000010',true);
 set local role authenticated;
+select set_config('request.headers',jsonb_build_object('x-studioflow-approved-action',
+  (select id::text from ai_action_test_intents where label='first')||'.'||repeat('0',64))::text,true);
+select throws_ok($$update public.tasks set status='in_progress' where id='cd100000-0000-0000-0000-000000000041'$$,
+  '42501',null,'a forged execution ticket cannot authorize the guarded mutation');
+select set_config('request.headers','{}',true);
 select throws_ok($$update public.tasks set status='review' where id='cd100000-0000-0000-0000-000000000041'$$,
   'P0001',null,'status write that differs from the immutable approved payload is rejected');
 select is((select status from public.tasks where id='cd100000-0000-0000-0000-000000000041'),'todo','rejected payload leaves the task unchanged');
+select throws_ok($$update public.tasks set status='in_progress',title='Unapproved title' where id='cd100000-0000-0000-0000-000000000041'$$,
+  'P0001',null,'an approved status change cannot also modify the task title');
 select lives_ok($$update public.tasks set status='in_progress' where id='cd100000-0000-0000-0000-000000000041'$$,
   'the matching approved status write commits under the signed action claim');
 select throws_ok($$update public.tasks set status='review' where id='cd100000-0000-0000-0000-000000000041'$$,
@@ -118,6 +125,37 @@ select is((select status from public.ai_integration_prepare_action(
   'https://studio.example','https://studio.example/api/mcp','cd100000-0000-0000-0000-000000000032','update_task_status',
   '{"taskId":"cd100000-0000-0000-0000-000000000041","status":"in_progress"}'::jsonb,
   (select payload from public.ai_integration_action_intents where id=(select id from ai_action_test_intents where label='first')))),'completed','idempotent replay returns the recorded terminal status');
+
+insert into ai_action_test_intents(label,id,status)
+select 'checklist',prepared.id,prepared.status
+from lateral (select '{
+  "projectId":"cd100000-0000-0000-0000-000000000040","title":"Guarded checklist task","stage":"stage_1","priority":"normal",
+  "deadlines":[{"targetStatus":"review","dueDate":"2027-01-10"}],"checklist":[{"title":"Approved item","weight":1}]
+}'::jsonb as request) req
+cross join lateral public.ai_integration_prepare_action(
+  'cd100000-0000-0000-0000-000000000020','cd100000-0000-0000-0000-000000000010','cd100000-0000-0000-0000-000000000001',
+  'https://studio.example','https://studio.example/api/mcp','cd100000-0000-0000-0000-000000000034','create_task',
+  req.request,jsonb_build_object('request',req.request)) prepared;
+set local role authenticated;
+select count(*) from public.ai_integration_claim_action((select id from ai_action_test_intents where label='checklist'),
+  (select fingerprint from public.ai_integration_get_action_intent((select id from ai_action_test_intents where label='checklist'))),true);
+select set_config('request.jwt.claims',jsonb_build_object(
+  'sub','cd100000-0000-0000-0000-000000000010','role','authenticated',
+  'studioflow_ai_action',(select id::text from ai_action_test_intents where label='checklist'))::text,true);
+select throws_ok($$do $probe$
+begin
+  perform public.create_task_with_checklist(
+    '{"project_id":"cd100000-0000-0000-0000-000000000040","title":"Guarded checklist task","stage":"stage_1",
+      "priority":"normal","deadlines":[{"target_status":"review","due_date":"2027-01-11"}]}',
+    '[{"title":"Unapproved item","weight":1}]');
+  set constraints ai_integration_guard_task_options immediate;
+end;
+$probe$
+$$,'P0001','Task creation contains unapproved options','altered checklist and deadline roll back with the task');
+select ok(not exists(select 1 from public.tasks where title='Guarded checklist task'),'no parent task survives a deferred approval mismatch');
+set local role service_role;
+select ok((select guarded_write_at is null from public.ai_integration_action_intents
+  where id=(select id from ai_action_test_intents where label='checklist')),'the guarded marker rolls back with an unapproved child write');
 
 insert into ai_action_test_intents(label,id,status)
 select 'revoked',prepared.id,prepared.status
@@ -168,6 +206,7 @@ select ok(not has_table_privilege('authenticated','public.ai_integration_action_
 select ok(not has_table_privilege('authenticated','public.ai_integration_action_intents','INSERT'),'authenticated users cannot forge action intents');
 select ok(not has_function_privilege('authenticated','public.ai_integration_prepare_action(uuid,uuid,uuid,text,text,uuid,text,jsonb,jsonb)','execute'),'authenticated user cannot prepare service-side actions');
 select ok(not has_function_privilege('authenticated','public.ai_integration_finish_action(uuid,uuid,text)','execute'),'authenticated user cannot report execution outcomes');
+select ok(not has_function_privilege('authenticated','public.ai_integration_issue_execution_ticket(uuid,uuid,uuid)','execute'),'only the server can issue an execution ticket');
 select ok(not has_function_privilege('anon','public.ai_integration_claim_action(uuid,text,boolean)','execute'),'anonymous users cannot approve actions');
 select * from finish();
 rollback;

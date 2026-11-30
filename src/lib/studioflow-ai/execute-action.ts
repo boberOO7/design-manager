@@ -4,7 +4,7 @@ import { createProjectTask } from "@/app/(app)/projects/[projectId]/task-actions
 import { POST as createCalendarEvent } from "@/app/api/calendar/events/route";
 import { POST as addTaskComment } from "@/app/api/tasks/[taskId]/comments/route";
 import { updateTaskStatusMutation } from "@/data/mutations/task-status";
-import { calendarMeetingPayload, type StudioFlowAction } from "./action-inputs";
+import { calendarEventPayload, type StudioFlowAction } from "./action-inputs";
 
 type ExecutionStatus = "completed" | "failed" | "uncertain";
 
@@ -16,6 +16,11 @@ export async function executeApprovedAction(action: StudioFlowAction, origin: st
       form.set("title", input.title);
       form.set("stage", input.stage);
       form.set("priority", input.priority);
+      form.set("deadlines", JSON.stringify(input.deadlines.map(({ targetStatus, dueDate }) => ({
+        target_status: targetStatus,
+        due_date: dueDate,
+      }))));
+      form.set("checklist_items", JSON.stringify(input.checklist));
       if (input.description) form.set("description", input.description);
       if (input.assigneeId) form.set("assignee_id", input.assigneeId);
       const result = await createProjectTask(input.projectId, {}, form);
@@ -38,7 +43,7 @@ export async function executeApprovedAction(action: StudioFlowAction, origin: st
       return response.ok ? "completed" : response.status >= 500 ? "uncertain" : "failed";
     }
     case "create_calendar_event": {
-      const response = await createCalendarEvent(jsonRequest(origin, "/api/calendar/events", calendarMeetingPayload(action.request)));
+      const response = await createCalendarEvent(jsonRequest(origin, "/api/calendar/events", calendarEventPayload(action.request)));
       return response.ok ? "completed" : response.status >= 500 ? "uncertain" : "failed";
     }
   }

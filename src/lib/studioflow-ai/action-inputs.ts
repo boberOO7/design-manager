@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { instantToDateOnly, zonedWallTimeToIso } from "@/lib/calendar";
 import { isTaskStage } from "@/lib/task-stages";
 import { taskStatusUpdateSchema } from "@/lib/validation/task";
 import { calendarEventSchema } from "@/lib/validation/calendar";
 import { TASK_PRIORITY_VALUES, TASK_STATUS_VALUES } from "@/types/tasks";
+import { TASK_MILESTONE_STATUSES } from "@/lib/task-deadlines";
 
 const requestKey = { idempotencyKey: z.uuid() };
 const createTask = z.strictObject({
@@ -12,24 +14,58 @@ const createTask = z.strictObject({
   stage: z.string().refine(isTaskStage, "Choose a valid project stage."),
   priority: z.enum(TASK_PRIORITY_VALUES).default("normal"),
   assigneeId: z.uuid().optional(),
+  deadlines: z.array(z.strictObject({
+    targetStatus: z.enum(TASK_MILESTONE_STATUSES),
+    dueDate: z.iso.date(),
+  })).max(TASK_MILESTONE_STATUSES.length).default([])
+    .refine((deadlines) => new Set(deadlines.map(({ targetStatus }) => targetStatus)).size === deadlines.length,
+      "Choose each workflow point only once."),
+  checklist: z.array(z.strictObject({
+    title: z.string().trim().min(1).max(200),
+    weight: z.number().int().positive().max(1000).default(1),
+  })).max(50).default([]),
 });
 const setStatus = z.strictObject({ taskId: z.uuid(), status: taskStatusUpdateSchema.shape.status });
 const addComment = z.strictObject({ taskId: z.uuid(), body: z.string().trim().min(1).max(2000) });
-const calendarMeeting = z.strictObject({
+const calendarEventBase = z.strictObject({
   title: z.string().trim().min(1).max(200),
   startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }),
   projectId: z.uuid().optional(),
-  location: z.string().trim().min(1).max(300),
+  eventType: z.enum(["general", "meeting", "presentation"]).default("meeting"),
+  allDay: z.boolean().default(false),
+  meetingMode: z.enum(["offline", "online"]).nullable().optional(),
+  location: z.string().trim().max(300).optional(),
+  meetingUrl: z.string().trim().max(1000).optional(),
+  description: z.string().trim().max(5000).optional(),
   attendeeIds: z.array(z.uuid()).max(12).default([]),
-}).refine((value) => calendarEventSchema.safeParse(calendarMeetingPayload(value)).success, {
-  message: "Choose valid timed meeting details in one Europe/Kyiv calendar day.",
 });
+
+function normalizedCalendarEvent<Input extends z.infer<typeof calendarEventBase>>(value: Input) {
+  return {
+    ...value,
+    meetingMode: value.eventType === "meeting" || value.eventType === "presentation"
+      ? value.meetingMode ?? "offline"
+      : null,
+  };
+}
+function validateCalendarEvent(value: ReturnType<typeof normalizedCalendarEvent>, context: z.RefinementCtx) {
+  const result = calendarEventSchema.safeParse(calendarEventPayload(value));
+  if (!result.success) {
+    for (const issue of result.error.issues) context.addIssue({ ...issue, path: issue.path });
+  } else if (value.allDay && [value.startsAt, value.endsAt].some((timestamp) =>
+    Date.parse(timestamp) !== Date.parse(zonedWallTimeToIso(`${instantToDateOnly(timestamp)}T00:00`)))) {
+    context.addIssue({ code: "custom", message: "All-day events start and end at midnight in Europe/Kyiv." });
+  }
+}
+
+const calendarEvent = calendarEventBase.transform(normalizedCalendarEvent).superRefine(validateCalendarEvent);
 
 export const createTaskActionInput = createTask.extend(requestKey);
 export const updateStatusActionInput = setStatus.extend(requestKey);
 export const addTaskCommentActionInput = addComment.extend(requestKey);
-export const createCalendarEventActionInput = calendarMeeting.safeExtend(requestKey);
+export const createCalendarEventActionInput = calendarEventBase.extend(requestKey)
+  .transform((value) => normalizedCalendarEvent(value)).superRefine(validateCalendarEvent);
 
 const taskTarget = { taskTitle: z.string(), projectId: z.uuid(), projectName: z.string() };
 export const storedActionSchema = z.discriminatedUnion("operation", [
@@ -42,28 +78,23 @@ export const storedActionSchema = z.discriminatedUnion("operation", [
     updatedAt: z.iso.datetime({ offset: true }),
   }),
   z.object({ operation: z.literal("add_task_comment"), request: addComment, ...taskTarget }),
-  z.object({ operation: z.literal("create_calendar_event"), request: calendarMeeting, projectName: z.string().optional() }),
+  z.object({ operation: z.literal("create_calendar_event"), request: calendarEvent, projectName: z.string().optional() }),
 ]);
 
 export type StudioFlowAction = z.infer<typeof storedActionSchema>;
 
-export function calendarMeetingPayload(value: {
-  title: string;
-  startsAt: string;
-  endsAt: string;
-  projectId?: string;
-  location: string;
-  attendeeIds: string[];
-}) {
+export function calendarEventPayload(value: ReturnType<typeof normalizedCalendarEvent>) {
   return {
     title: value.title,
     startsAt: value.startsAt,
     endsAt: value.endsAt,
     projectId: value.projectId ?? null,
-    location: value.location,
+    location: value.location ?? "",
+    meetingUrl: value.meetingUrl ?? "",
+    description: value.description ?? "",
     attendeeIds: value.attendeeIds,
-    eventType: "meeting",
-    meetingMode: "offline",
-    allDay: false,
+    eventType: value.eventType,
+    meetingMode: value.meetingMode,
+    allDay: value.allDay,
   };
 }

@@ -31,6 +31,15 @@ describe("StudioFlow OAuth discovery and request validation", () => {
     expect(parseRequestedScopes("studioflow:read unknown")).toBeNull();
   });
 
+  it("requires a read scope alongside optional action consent", async () => {
+    vi.stubEnv("STUDIOFLOW_AI_ORIGIN", "https://studio.example");
+    vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
+    expect(await resourceMetadata().json()).toMatchObject({ scopes_supported: ["studioflow:read", "studioflow:write"] });
+    expect(parseRequestedScopes(undefined)).toEqual(["studioflow:read"]);
+    expect(parseRequestedScopes("studioflow:write studioflow:read")).toEqual(["studioflow:read", "studioflow:write"]);
+    expect(parseRequestedScopes("studioflow:write")).toBeNull();
+  });
+
   it("echoes validated client state and issuer on success and denial", () => {
     vi.stubEnv("STUDIOFLOW_AI_ORIGIN", "https://studio.example");
     const config = getAiIntegrationConfig();

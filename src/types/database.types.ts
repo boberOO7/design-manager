@@ -38,6 +38,7 @@ export type Database = {
         Row: {
           created_at: string
           decided_at: string | null
+          execution_ticket_hash: string | null
           expires_at: string
           finished_at: string | null
           grant_id: string
@@ -54,6 +55,7 @@ export type Database = {
         Insert: {
           created_at?: string
           decided_at?: string | null
+          execution_ticket_hash?: string | null
           expires_at?: string
           finished_at?: string | null
           grant_id: string
@@ -70,6 +72,7 @@ export type Database = {
         Update: {
           created_at?: string
           decided_at?: string | null
+          execution_ticket_hash?: string | null
           expires_at?: string
           finished_at?: string | null
           grant_id?: string
@@ -11520,6 +11523,7 @@ export type Database = {
           p_proof_key: string
           p_redirect_uri: string
           p_resource: string
+          p_scopes?: string[]
           p_studio_id: string
           p_user_id: string
         }
@@ -11591,6 +11595,10 @@ export type Database = {
           enabled: boolean
           write_enabled: boolean
         }[]
+      }
+      ai_integration_issue_execution_ticket: {
+        Args: { p_grant_id: string; p_id: string; p_user_id: string }
+        Returns: string
       }
       ai_integration_list_grants: {
         Args: never

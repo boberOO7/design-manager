@@ -94,7 +94,7 @@ export function registerStudioFlowActions(
       const project = await visibleProject(request.projectId, actor.studioId);
       return { operation: "create_task", request, projectName: project.name };
     });
-    register("create_calendar_event", "Request an in-person meeting", createCalendarEventActionInput, async (request) => {
+    register("create_calendar_event", "Request a calendar event", createCalendarEventActionInput, async (request) => {
       const project = request.projectId ? await visibleProject(request.projectId, actor.studioId) : null;
       return { operation: "create_calendar_event", request, ...(project ? { projectName: project.name } : {}) };
     });

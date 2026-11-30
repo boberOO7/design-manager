@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { isLoopback, MCP_READ_SCOPE, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
+import { areAiActionsEnabled, isLoopback, MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
 
 export const OAUTH_AUTHORIZE_PATH = "/oauth/authorize";
 export const OAUTH_TOKEN_PATH = "/api/integrations/ai/oauth/token";
@@ -95,8 +95,8 @@ export function constantTimeMatch(first: string, second: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function enabledScopes() {
-  return [MCP_READ_SCOPE];
+export function enabledScopes(): readonly AiScope[] {
+  return areAiActionsEnabled() ? MCP_SCOPES : [MCP_READ_SCOPE];
 }
 
 export function parseRequestedScopes(value: string | undefined): AiScope[] | null {

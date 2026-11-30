@@ -1,12 +1,11 @@
 import "server-only";
 
-import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
+import { createCookieClient } from "@/lib/supabase/server";
 import type { ApplicationDatabase } from "@/types/application-database";
-import { isLoopback } from "./config";
+import type { StudioFlowAction } from "./action-inputs";
 import type { McpActor } from "./oauth/store";
 import { nativeReadCredentials } from "./oauth/native-session";
 
@@ -16,30 +15,6 @@ const delegatedReadRpcs = new Set([
   "/rest/v1/rpc/get_work_log_aggregation",
   "/rest/v1/rpc/get_work_calendar_override_keys",
 ]);
-
-function encode(value: object) {
-  return Buffer.from(JSON.stringify(value)).toString("base64url");
-}
-
-function mintLocalActionAssertion(supabaseUrl: URL, userId: string, actionId: string) {
-  const now = Math.floor(Date.now() / 1000);
-  const payload = encode({
-    sub: z.uuid().parse(userId),
-    iss: new URL("/auth/v1", supabaseUrl).href,
-    aud: "authenticated",
-    role: "authenticated",
-    iat: now,
-    exp: now + 90,
-    studioflow_ai_action: z.uuid().parse(actionId),
-  });
-
-  const localKey = process.env.STUDIOFLOW_AI_LOCAL_JWT_SECRET;
-  if (!localKey || !isLoopback(supabaseUrl.hostname) || localKey.length < 32) {
-    throw new Error("StudioFlow AI actor signing is unavailable");
-  }
-  const message = `${encode({ alg: "HS256", typ: "JWT" })}.${payload}`;
-  return `${message}.${createHmac("sha256", localKey).update(message).digest("base64url")}`;
-}
 
 export function readOnlySupabaseFetch(origin: string, fetcher: typeof fetch = fetch): typeof fetch {
   return async (input, init) => {
@@ -81,7 +56,7 @@ export async function withAiReadActor<T>(
 }
 
 type Actor = { userId: string; studioId: string };
-type ApprovedOperation = "create_task" | "update_task_status" | "add_task_comment" | "create_calendar_event";
+type ApprovedOperation = StudioFlowAction["operation"];
 const permittedMutations: Record<ApprovedOperation, string> = {
   create_task: "POST /rest/v1/rpc/create_task_with_checklist",
   update_task_status: "PATCH /rest/v1/tasks",
@@ -89,38 +64,39 @@ const permittedMutations: Record<ApprovedOperation, string> = {
   create_calendar_event: "POST /rest/v1/rpc/create_calendar_event_with_invites",
 };
 
-function actionSupabaseFetch(origin: string, operation: ApprovedOperation): typeof fetch {
-  const read = readOnlySupabaseFetch(origin);
+export function actionSupabaseFetch(
+  origin: string,
+  action: { id: string; operation: ApprovedOperation; ticket: string },
+  fetcher: typeof fetch = fetch,
+): typeof fetch {
+  const read = readOnlySupabaseFetch(origin, fetcher);
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (method === "GET" || method === "HEAD") return read(input, init);
     const endpoint = `${method} ${url.pathname}`;
-    const needsStageConfiguration = operation === "create_task" || operation === "update_task_status";
-    if (url.origin !== origin || (
-      endpoint !== permittedMutations[operation]
-      && !(needsStageConfiguration && endpoint === "POST /rest/v1/rpc/get_project_stage_configuration")
-    )) throw new Error("The approved StudioFlow action cannot use this endpoint");
-    return fetch(input, { ...init, redirect: "error", cache: "no-store" });
+    const needsStageConfiguration = action.operation === "create_task" || action.operation === "update_task_status";
+    if (url.origin !== origin) throw new Error("The approved StudioFlow action cannot use this origin");
+    if ((needsStageConfiguration && endpoint === "POST /rest/v1/rpc/get_project_stage_configuration")
+      || (endpoint === "POST /auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token")) {
+      return fetcher(input, { ...init, redirect: "error", cache: "no-store" });
+    }
+    if (endpoint !== permittedMutations[action.operation]) {
+      throw new Error("The approved StudioFlow action cannot use this endpoint");
+    }
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    headers.set("x-studioflow-approved-action", `${action.id}.${action.ticket}`);
+    return fetcher(input, { ...init, headers, redirect: "error", cache: "no-store" });
   };
 }
 
 export async function withApprovedAiAction<T>(
   actor: Actor,
-  action: { id: string; operation: ApprovedOperation },
+  action: { id: string; operation: ApprovedOperation; ticket: string },
   callback: () => Promise<T>,
 ) {
   const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
-  const apiKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!apiKey) throw new Error("StudioFlow AI actor connection is unavailable");
-  const token = mintLocalActionAssertion(base, actor.userId, action.id);
-  const client = createClient<ApplicationDatabase>(base.href, apiKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: {
-      headers: { Authorization: `Bearer ${token}` },
-      fetch: actionSupabaseFetch(base.origin, action.operation),
-    },
-  });
+  const client = await createCookieClient(actionSupabaseFetch(base.origin, action));
 
   return delegatedReadClient.run({ client }, async () => {
     const membership = await resolveMembership(actor);

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
-import { areLocalAiActionsEnabled } from "@/lib/studioflow-ai/config";
+import { areAiActionsEnabled } from "@/lib/studioflow-ai/config";
 
 const enabledSchema = z.enum(["true", "false"]);
 const grantIdSchema = z.uuid();
@@ -58,7 +58,7 @@ export async function setAiIntegrationWriteEnabled(_previousState: AiIntegration
   const enabled = enabledSchema.safeParse(formData.get("enabled"));
   if (!enabled.success) return { status: "invalid" };
   const access = await resolveActiveStudioMembership();
-  if (!areLocalAiActionsEnabled() || access.status !== "ACTIVE_STUDIO"
+  if (!areAiActionsEnabled() || access.status !== "ACTIVE_STUDIO"
     || access.membership.system_role !== "admin") return { status: "forbidden" };
   const { error } = await (await createClient()).rpc("ai_integration_set_write_enabled", { p_enabled: enabled.data === "true" });
   if (error) return { status: "error" };

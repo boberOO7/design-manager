@@ -3,7 +3,7 @@ import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
+import { areAiActionsEnabled, MCP_READ_SCOPE, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
 import type { McpAuthorization } from "../transport";
 import { createNativeSession, loadNativeSession, refreshNativeSession, type NativeSession } from "./native-session";
 import {
@@ -64,6 +64,7 @@ export async function issueAuthorizationCode(
   config: AiIntegrationConfig,
   request: AuthorizationRequest,
   actor: { userId: string; studioId: string },
+  scopes: AiScope[],
 ) {
   const configured = configuredOAuthClient(request.client_id);
   if (configured) await storeOAuthClient(configured.id, configured.label, configured.redirects);
@@ -77,6 +78,7 @@ export async function issueAuthorizationCode(
     p_client_id: request.client_id,
     p_user_id: actor.userId,
     p_studio_id: actor.studioId,
+    ...(scopes.includes(MCP_WRITE_SCOPE) ? { p_scopes: scopes } : {}),
     p_native_session_id: delegated.id,
     p_native_client_id: delegated.nativeClientId,
     p_proof_key: delegated.proofKey,
@@ -207,7 +209,7 @@ export async function authorizeMcpAccess(
       grantId: grant.grant_id,
       userId: grant.user_id,
       studioId: grant.studio_id,
-      writeAllowed: false,
+      writeAllowed: areAiActionsEnabled() && row.write_allowed && grant.scopes.includes(MCP_WRITE_SCOPE),
       delegation,
     },
   };

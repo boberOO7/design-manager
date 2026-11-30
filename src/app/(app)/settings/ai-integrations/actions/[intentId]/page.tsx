@@ -8,10 +8,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
+import { getInclusiveAllDayEndDate } from "@/lib/calendar-event-form";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { storedActionSchema, type StudioFlowAction } from "@/lib/studioflow-ai/action-inputs";
-import { areLocalAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { areAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import { executeApprovedAction } from "@/lib/studioflow-ai/execute-action";
 import { withApprovedAiAction } from "@/lib/studioflow-ai/read-actor";
 
@@ -25,6 +26,7 @@ async function actionDetails(action: StudioFlowAction) {
   const t = await getTranslations("AiIntegrationActions");
   const locale = await getLocale();
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv" });
+  const dateOnly = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "Europe/Kyiv" });
   const peopleIds = action.operation === "create_calendar_event" ? action.request.attendeeIds
     : action.operation === "create_task" && action.request.assigneeId ? [action.request.assigneeId] : [];
   const members = peopleIds.length ? await (await createClient()).from("profiles").select("id,full_name").in("id", peopleIds) : null;
@@ -36,6 +38,9 @@ async function actionDetails(action: StudioFlowAction) {
         [t("project"), action.projectName], [t("name"), action.request.title],
         [t("stage"), action.request.stage], [t("priority"), action.request.priority],
         [t("assignee"), people], [t("description"), action.request.description],
+        [t("milestones"), action.request.deadlines.map(({ targetStatus, dueDate }) =>
+          `${t(`status_${targetStatus}`)} — ${dateOnly.format(new Date(`${dueDate}T12:00:00Z`))}`).join("\n")],
+        [t("checklist"), action.request.checklist.map(({ title, weight }) => `${title} (${t("weight")}: ${weight})`).join("\n")],
       ];
     case "update_task_status":
       return [[t("project"), action.projectName], [t("task"), action.taskTitle],
@@ -45,9 +50,16 @@ async function actionDetails(action: StudioFlowAction) {
     case "create_calendar_event":
       return [
         [t("name"), action.request.title], [t("project"), action.projectName],
-        [t("startsAt"), date.format(new Date(action.request.startsAt))],
-        [t("endsAt"), date.format(new Date(action.request.endsAt))],
+        [t("eventType"), t(`event_${action.request.eventType}`)],
+        ...(action.request.eventType === "general" ? [[t("allDay"), t(action.request.allDay ? "yes" : "no")]] : []),
+        [t("startsAt"), action.request.allDay
+          ? dateOnly.format(new Date(action.request.startsAt)) : date.format(new Date(action.request.startsAt))],
+        [t("endsAt"), action.request.allDay
+          ? dateOnly.format(new Date(`${getInclusiveAllDayEndDate(action.request.endsAt)}T12:00:00Z`))
+          : date.format(new Date(action.request.endsAt))],
+        ...(action.request.meetingMode ? [[t("meetingMode"), t(`mode_${action.request.meetingMode}`)]] : []),
         [t("location"), action.request.location], [t("attendees"), people],
+        [t("meetingUrl"), action.request.meetingUrl], [t("description"), action.request.description],
       ];
   }
 }
@@ -57,7 +69,7 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
   const intentId = z.uuid().safeParse((await params).intentId);
   const config = getAiIntegrationConfig();
   const access = await resolveActiveStudioMembership();
-  const enabled = areLocalAiActionsEnabled();
+  const enabled = areAiActionsEnabled();
   const lookup = config && enabled && access.status === "ACTIVE_STUDIO" && intentId.success
     ? await (await createClient()).rpc("ai_integration_get_action_intent", { p_id: intentId.data }) : null;
   const row = lookup?.error ? null : lookup?.data?.[0];
@@ -72,7 +84,7 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
   async function decide(form: FormData) {
     "use server";
     const liveConfig = getAiIntegrationConfig();
-    if (!id || !fingerprint || !liveConfig || !areLocalAiActionsEnabled()
+    if (!id || !fingerprint || !liveConfig || !areAiActionsEnabled()
       || liveConfig.origin !== renderedOrigin || (await headers()).get("Origin") !== liveConfig.origin) return;
     const actor = await resolveActiveStudioMembership();
     if (actor.status !== "ACTIVE_STUDIO" || actor.membership.authenticatedUserId !== renderedUser) return;
@@ -85,14 +97,18 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
     const claim = !error && data?.[0];
     if (claim) {
       const stored = storedActionSchema.safeParse(claim.payload).data;
-      const outcome = stored?.operation === claim.operation
+      const admin = createAdminClient();
+      const ticket = stored?.operation === claim.operation ? await admin.rpc("ai_integration_issue_execution_ticket", {
+        p_id: id, p_grant_id: claim.grant_id, p_user_id: actor.membership.authenticatedUserId,
+      }) : null;
+      const outcome = stored && ticket && !ticket.error && ticket.data
         ? await withApprovedAiAction(
           { userId: actor.membership.authenticatedUserId, studioId: actor.membership.studio_id },
-          { id, operation: stored.operation },
+          { id, operation: stored.operation, ticket: ticket.data },
           () => executeApprovedAction(stored, liveConfig.origin),
         ).then((result) => result.authorized ? result.value : "failed" as const).catch(() => "uncertain" as const)
         : "failed";
-      await createAdminClient().rpc("ai_integration_finish_action", {
+      await admin.rpc("ai_integration_finish_action", {
         p_id: id, p_grant_id: claim.grant_id, p_status: outcome,
       });
     }

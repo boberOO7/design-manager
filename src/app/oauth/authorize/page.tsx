@@ -6,7 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
-import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { getAiIntegrationConfig, MCP_READ_SCOPE, MCP_WRITE_SCOPE } from "@/lib/studioflow-ai/config";
 import {
   authorizationRedirect, authorizeSchema, matchesOAuthRedirect, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
 } from "@/lib/studioflow-ai/oauth/parameters";
@@ -85,7 +85,8 @@ export default async function AiConsentPage({
   const request = authorizeSchema.safeParse(params);
   if (!request.success) return failure("request", returnToClient);
   if (request.data.resource !== config.resource) return failure("target", returnToClient);
-  if (!parseRequestedScopes(request.data.scope)) return failure("scope", returnToClient);
+  const requestedScopes = parseRequestedScopes(request.data.scope);
+  if (!requestedScopes) return failure("scope", returnToClient);
   if (params.outcome === "expired" || params.outcome === "retry") return failure(params.outcome, returnToClient);
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(request.data)) {
@@ -105,6 +106,7 @@ export default async function AiConsentPage({
   if (!settings || permitted === null) return failure("retry", returnToClient);
   if (!settings.enabled) return failure("disabled", returnToClient);
   if (!permitted) return failure("pilot", returnToClient);
+  const canConsentToActions = settings.write_enabled && requestedScopes.includes(MCP_WRITE_SCOPE);
   const deadline = consentDeadline();
   const issuer = config.origin;
 
@@ -129,18 +131,23 @@ export default async function AiConsentPage({
       liveConfig.resource !== approvedRequest.resource) {
       redirect(`${consentUrl}&outcome=expired`);
     }
-    if (!parseRequestedScopes(approvedRequest.scope)) {
+    const scopes = parseRequestedScopes(approvedRequest.scope);
+    if (!scopes) {
       redirect(destination({ error: "invalid_scope" }));
     }
     const [status, allowed] = await Promise.all([getTenantSettings(), pilotAllows(liveConfig, actor).catch(() => null)]);
     if (!status || allowed === null) redirect(`${consentUrl}&outcome=retry`);
     if (!status.enabled || !allowed) redirect(consentUrl);
+    const wantsActions = form.get("allowActions") === "on";
+    if (wantsActions && (!canConsentToActions || !status.write_enabled || !scopes.includes(MCP_WRITE_SCOPE))) {
+      redirect(destination({ error: "invalid_scope" }));
+    }
     if (!await consumeOAuthRate(`oauth:consent:${actor.userId}`, 15).catch(() => false)) {
       redirect(`${consentUrl}&outcome=retry`);
     }
     let code: string | null;
     try {
-      code = await issueAuthorizationCode(liveConfig, approvedRequest, actor);
+      code = await issueAuthorizationCode(liveConfig, approvedRequest, actor, wantsActions ? scopes : [MCP_READ_SCOPE]);
     } catch {
       redirect(`${consentUrl}&outcome=retry`);
     }
@@ -166,6 +173,13 @@ export default async function AiConsentPage({
           </ul>
         </section>
         <form action={decide} className="space-y-4">
+          {canConsentToActions ? <label className="flex items-start gap-3 text-sm text-[var(--ui-text)]">
+            <input type="checkbox" name="allowActions" className="mt-0.5 size-4 shrink-0 accent-[var(--ui-action-primary)]" />
+            <span>
+              <span className="block font-medium">{t("consentWriteOptIn")}</span>
+              <span className="block text-[var(--ui-text-secondary)]">{t("consentWrite")}</span>
+            </span>
+          </label> : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="submit" name="decision" value="deny" variant="outline">{t("consentDeny")}</Button>
             <Button type="submit" name="decision" value="allow">{t("consentAllow")}</Button>

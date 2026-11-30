@@ -958,6 +958,7 @@ test("ChatGPT pinned OAuth client returns to its fixed callback and persists the
 });
 
 test("the delegated pilot does not issue a write grant", async ({ page }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS === "1", "Exercises the default action flag setting.");
   await signInLocalTestUser(page, accounts[0]);
   await enableStudioAi(page);
   await page.goto("/settings/ai-integrations");
@@ -976,6 +977,204 @@ test("the delegated pilot does not issue a write grant", async ({ page }) => {
   await expect(page.getByText("This connection supports read access only.", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Return to AI client" }).click();
   expect(await consent.callback).toMatchObject({ error: "invalid_scope" });
+});
+
+test("admin opts into native AI writes and approves exact task, status, comment, and calendar requests", async ({ page, request }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS !== "1", "Requires the local AI action flag.");
+  await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
+  await page.goto("/settings/ai-integrations");
+  const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
+  if (await enableActions.isVisible()) await enableActions.click();
+  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+
+  const metadataResponse = await request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
+  const metadata = z.object({ token_endpoint: z.url(), registration_endpoint: z.url() }).parse(await metadataResponse.json());
+  const registration = await request.post(metadata.registration_endpoint, { data: {
+    client_name: "StudioFlow native write acceptance",
+    redirect_uris: [callbackUrl],
+    token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+  } });
+  expect(registration.status()).toBe(201);
+  const clientId = z.object({ client_id: z.string().min(1) }).parse(await registration.json()).client_id;
+  dynamicClients.push(clientId);
+
+  const consent = async (allowActions: boolean) => {
+    const approval = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, "studioflow:read studioflow:write");
+    await expect(page.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
+    const optIn = page.getByRole("checkbox", { name: /write|create|edit/i });
+    await expect(optIn).toBeVisible();
+    if (allowActions) await optIn.check();
+    else await expect(optIn).not.toBeChecked();
+    await page.getByRole("button", { name: "Allow access" }).click();
+    const callback = await approval.callback;
+    expect(callback.error).toBeUndefined();
+    const authorization = z.object({ code: z.string(), state: z.string() }).parse(callback);
+    const tokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, authorization, approval.verifier, callbackUrl);
+    return tokens;
+  };
+
+  const readOnlyTokens = await consent(false);
+  const readOnlyMcp = new Client({ name: "studioflow-write-consent-declined-e2e", version: "1.0.0" });
+  await readOnlyMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: `Bearer ${readOnlyTokens.access_token}` } },
+  }));
+  try {
+    const tools = await readOnlyMcp.listTools();
+    expect(tools.tools.map((tool) => tool.name)).not.toContain("create_task");
+    expect(tools.tools.map((tool) => tool.name)).not.toContain("update_task_status");
+  } finally {
+    await readOnlyMcp.close();
+  }
+
+  const tokens = await consent(true);
+  await expectDirectDelegationDenied(tokens.access_token, accounts[0]);
+  const readback = createClient<Database>(local.EQUIPMENT_TEST_SUPABASE_URL, local.EQUIPMENT_TEST_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error: readbackSignInError } = await readback.auth.signInWithPassword(accounts[0]);
+  if (readbackSignInError) throw readbackSignInError;
+  const mcp = new Client({ name: "studioflow-native-write-acceptance-e2e", version: "1.0.0" });
+  await mcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
+  }));
+  const prepared = async (name: string, args: Record<string, unknown>, client = mcp) => {
+    const result = await client.callTool({ name, arguments: args });
+    expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy();
+    return z.object({ id: z.uuid(), status: z.string(), approvalUrl: z.url() }).parse(result.structuredContent);
+  };
+  const approve = async (action: { id: string; approvalUrl: string }, expectedDetails: string[]) => {
+    await page.goto(action.approvalUrl);
+    await expect(page.getByRole("heading", { name: "Review AI action", exact: true })).toBeVisible();
+    const body = await page.locator("main").innerText();
+    for (const detail of expectedDetails) expect(body).toContain(detail);
+    await page.getByRole("button", { name: "Approve action", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+  };
+
+  try {
+    const tools = await mcp.listTools();
+    expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
+      "create_task", "update_task_status", "add_task_comment", "create_calendar_event",
+    ]));
+
+    const taskTitle = `MCP approved task ${randomUUID()}`;
+    const taskArgs = {
+      idempotencyKey: randomUUID(), projectId: ownProjectId, title: taskTitle,
+      stage: "stage_1", priority: "normal",
+      deadlines: [{ targetStatus: "review", dueDate: "2027-01-10" }],
+      checklist: [{ title: "Check north elevation" }, { title: "Confirm finish schedule", weight: 3 }],
+    };
+    const createIntent = await prepared("create_task", taskArgs);
+    expect(createIntent.status).toBe("pending");
+    expect((await prepared("create_task", taskArgs)).id).toBe(createIntent.id);
+    const { data: tasksBeforeApproval } = await readback.from("tasks").select("id")
+      .eq("project_id", ownProjectId).eq("title", taskTitle).throwOnError();
+    expect(tasksBeforeApproval).toEqual([]);
+    await approve(createIntent, [taskTitle, "Check north elevation", "Confirm finish schedule", "2027"]);
+
+    const { data: createdTask } = await readback.from("tasks").select("id,status")
+      .eq("project_id", ownProjectId).eq("title", taskTitle).single().throwOnError();
+    const { data: checklist } = await readback.from("task_checklist_items").select("title,weight,position")
+      .eq("task_id", createdTask.id).order("position").throwOnError();
+    const { data: deadlines } = await readback.from("task_deadlines").select("target_status,due_date")
+      .eq("task_id", createdTask.id).throwOnError();
+    expect(checklist).toEqual([
+      { title: "Check north elevation", weight: 1, position: 0 },
+      { title: "Confirm finish schedule", weight: 3, position: 1 },
+    ]);
+    expect(deadlines).toEqual([{ target_status: "review", due_date: "2027-01-10" }]);
+    expect(createdTask.status).toBe("todo");
+
+    const statusIntent = await prepared("update_task_status", {
+      idempotencyKey: randomUUID(), taskId: createdTask.id, status: "in_progress",
+    });
+    await approve(statusIntent, [taskTitle, "in_progress"]);
+    const { data: updatedTask } = await readback.from("tasks").select("status").eq("id", createdTask.id).single().throwOnError();
+    expect(updatedTask.status).toBe("in_progress");
+
+    const comment = `Approved MCP comment ${randomUUID()}`;
+    const commentIntent = await prepared("add_task_comment", {
+      idempotencyKey: randomUUID(), taskId: createdTask.id, body: comment,
+    });
+    await approve(commentIntent, [taskTitle, comment]);
+    const { data: savedComment } = await readback.from("task_comments").select("body,author_id")
+      .eq("task_id", createdTask.id).eq("body", comment).single().throwOnError();
+    expect(savedComment).toMatchObject({ body: comment, author_id: accounts[0].id });
+
+    const eventTitle = `MCP approved presentation ${randomUUID()}`;
+    const eventIntent = await prepared("create_calendar_event", {
+      idempotencyKey: randomUUID(), title: eventTitle,
+      startsAt: `${workDay}T14:00:00+02:00`, endsAt: `${workDay}T14:30:00+02:00`,
+      eventType: "presentation", meetingMode: "online", meetingUrl: "https://meet.example.test/design-review",
+      description: "Review the design presentation", attendeeIds: [accounts[1].id],
+    });
+    await approve(eventIntent, [eventTitle, "Presentation", "Online", "Review the design presentation"]);
+    const { data: savedEvent } = await readback.from("calendar_events").select("id,event_type,meeting_mode,meeting_url,description")
+      .eq("studio_id", ownStudio).eq("title", eventTitle).single().throwOnError();
+    expect(savedEvent).toMatchObject({ event_type: "presentation", meeting_mode: "online",
+      meeting_url: "https://meet.example.test/design-review", description: "Review the design presentation" });
+    const { data: invite } = await readback.from("calendar_event_invites").select("user_id,invited_by")
+      .eq("event_id", savedEvent.id).single().throwOnError();
+    expect(invite).toMatchObject({ user_id: accounts[1].id, invited_by: accounts[0].id });
+
+    const allDayTitle = `MCP approved all-day event ${randomUUID()}`;
+    const allDayIntent = await prepared("create_calendar_event", {
+      idempotencyKey: randomUUID(), title: allDayTitle, eventType: "general", allDay: true,
+      startsAt: "2027-01-22T00:00:00+02:00", endsAt: "2027-01-23T00:00:00+02:00",
+    });
+    await approve(allDayIntent, [allDayTitle, "General", "All day", "Jan 22, 2027"]);
+    const { data: allDayEvent } = await readback.from("calendar_events").select("event_type,all_day,meeting_mode")
+      .eq("studio_id", ownStudio).eq("title", allDayTitle).single().throwOnError();
+    expect(allDayEvent).toMatchObject({ event_type: "general", all_day: true, meeting_mode: null });
+
+    const meetingTitle = `MCP approved office meeting ${randomUUID()}`;
+    const meetingIntent = await prepared("create_calendar_event", {
+      idempotencyKey: randomUUID(), title: meetingTitle, eventType: "meeting", meetingMode: "offline",
+      startsAt: `${workDay}T11:00:00+02:00`, endsAt: `${workDay}T11:30:00+02:00`, location: "Meeting room",
+    });
+    await approve(meetingIntent, [meetingTitle, "In person", "Meeting room"]);
+    const { data: meeting } = await readback.from("calendar_events").select("event_type,meeting_mode,location,meeting_url")
+      .eq("studio_id", ownStudio).eq("title", meetingTitle).single().throwOnError();
+    expect(meeting).toMatchObject({ event_type: "meeting", meeting_mode: "offline", location: "Meeting room", meeting_url: null });
+
+    const declinedTitle = `MCP declined task ${randomUUID()}`;
+    const declinedIntent = await prepared("create_task", {
+      idempotencyKey: randomUUID(), projectId: ownProjectId, title: declinedTitle,
+      stage: "stage_1", priority: "normal",
+    });
+    await page.goto(declinedIntent.approvalUrl);
+    await page.getByRole("button", { name: "Decline", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "This action was declined." })).toBeVisible();
+    const { data: declinedTasks } = await readback.from("tasks").select("id")
+      .eq("project_id", ownProjectId).eq("title", declinedTitle).throwOnError();
+    expect(declinedTasks).toEqual([]);
+  } finally {
+    await mcp.close();
+  }
+
+  await signInLocalTestUser(page, accounts[1]);
+  const employeeTokens = await consent(true);
+  const employeeMcp = new Client({ name: "studioflow-employee-write-e2e", version: "1.0.0" });
+  await employeeMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: `Bearer ${employeeTokens.access_token}` } },
+  }));
+  try {
+    const names = (await employeeMcp.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(["update_task_status", "add_task_comment"]));
+    expect(names).not.toContain("create_task");
+    expect(names).not.toContain("create_calendar_event");
+    const assignedStatus = await prepared("update_task_status", {
+      idempotencyKey: randomUUID(), taskId: coverageTaskId, status: "todo",
+    }, employeeMcp);
+    await approve(assignedStatus, ["MCP entrance layout", "todo"]);
+    const { data: assignedTask } = await readback.from("tasks").select("status").eq("id", coverageTaskId).single().throwOnError();
+    expect(assignedTask.status).toBe("todo");
+  } finally {
+    await employeeMcp.close();
+  }
 });
 
 function codexAppServer(profile: string, name: string) {
