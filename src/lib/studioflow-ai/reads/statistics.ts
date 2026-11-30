@@ -12,7 +12,7 @@ import { buildCalendarStatistics, calendarStatisticsAssignments } from "@/lib/st
 import { buildWorkStatistics, type ReviewStatisticsRound, type ReviewStatisticsSession } from "@/lib/work-log";
 import { readStatisticsPages } from "@/data/queries/statistics";
 import { suppressExcludedCalendarOverrides } from "@/data/queries/work-calendar-overrides";
-import { readText } from "./shared";
+import { readPage, readText } from "./shared";
 
 export const productivityAnalysisInput = z.object({
   start: z.string().date(),
@@ -21,7 +21,7 @@ export const productivityAnalysisInput = z.object({
   projectId: z.string().uuid().optional(),
   userId: z.string().uuid().optional(),
   limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().min(0).max(5000).default(0),
+  offset: readPage.shape.offset,
 }).refine(({ start, end }) => start <= end, {
   message: "End date must be on or after start date.",
   path: ["end"],
@@ -31,13 +31,13 @@ export const productivityComparisonInput = z.object({
   period: z.enum(["month", "quarter", "year"]).default("month"),
   userId: z.uuid().optional(),
   limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().min(0).max(5000).default(0),
+  offset: readPage.shape.offset,
 });
 
 export const productionStatisticsInput = z.object({
   period: z.enum(["3", "6", "12", "year"]).default("12"),
   limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().min(0).max(5000).default(0),
+  offset: readPage.shape.offset,
 });
 
 export const calendarStatisticsInput = productionStatisticsInput.extend({

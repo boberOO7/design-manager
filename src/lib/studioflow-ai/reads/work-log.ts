@@ -3,7 +3,10 @@ import "server-only";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
+import { readPage, readText } from "./shared";
 
+// Match the guard on the deployed aggregation function.
+const maxAggregateOffset = 5000;
 const pageSchema = z.object({
   start: z.string().date(),
   end: z.string().date(),
@@ -12,7 +15,7 @@ const pageSchema = z.object({
   projectId: z.string().uuid().optional(),
   taskId: z.string().uuid().optional(),
   limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().min(0).max(5000).default(0),
+  offset: z.number().int().min(0).max(maxAggregateOffset).default(0),
 }).refine(({ start, end }) => start <= end && (Date.parse(end) - Date.parse(start)) / 86_400_000 <= 90, {
   message: "Work Log range must be at most 90 days.",
   path: ["end"],
@@ -41,7 +44,7 @@ export const workLogEntriesInput = z.object({
   projectId: z.string().uuid().optional(),
   taskId: z.string().uuid().optional(),
   limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().min(0).max(5000).default(0),
+  offset: readPage.shape.offset,
 }).refine(({ start, end }) => start <= end && (Date.parse(end) - Date.parse(start)) / 86_400_000 <= 90, {
   message: "Work Log range must be at most 90 days.",
   path: ["end"],
@@ -55,14 +58,14 @@ export async function listWorkLogEntries(input: z.input<typeof workLogEntriesInp
   const { membership } = access;
   const isAdmin = membership.system_role === "admin";
   if (userId && !isAdmin && userId !== membership.authenticatedUserId) return null;
-  const selectedUserId = userId ?? membership.authenticatedUserId;
+  const selectedUserId = isAdmin ? userId : membership.authenticatedUserId;
   const client = await createClient();
   const taskSelection = "task:tasks!work_log_entries_task_id_fkey(id,title,project_id,project:projects!tasks_project_id_fkey(id,name))";
   const filteredTaskSelection = "task:tasks!work_log_entries_task_id_fkey!inner(id,title,project_id,project:projects!tasks_project_id_fkey(id,name))";
   let query = client.from("work_log_entries")
     .select(`id,user_id,work_date,activity_kind,internal_activity_type,minutes,task_id,review_round_id,${projectId || taskId ? filteredTaskSelection : taskSelection}`, { count: "exact" })
-    .eq("studio_id", membership.studio_id).eq("user_id", selectedUserId)
-    .gte("work_date", start).lte("work_date", end);
+    .eq("studio_id", membership.studio_id).gte("work_date", start).lte("work_date", end);
+  if (selectedUserId) query = query.eq("user_id", selectedUserId);
   if (projectId) query = query.eq("task.project_id", projectId);
   if (taskId) query = query.eq("task_id", taskId);
   const result = await query.order("work_date", { ascending: false }).order("id", { ascending: false })
@@ -71,7 +74,7 @@ export async function listWorkLogEntries(input: z.input<typeof workLogEntriesInp
   return {
     start,
     end,
-    userId: selectedUserId,
+    userId: selectedUserId ?? null,
     filters: { projectId: projectId ?? null, taskId: taskId ?? null },
     items: result.data.map((entry) => ({
       id: entry.id,
@@ -81,8 +84,8 @@ export async function listWorkLogEntries(input: z.input<typeof workLogEntriesInp
       minutes: entry.minutes,
       taskId: entry.task_id,
       reviewRoundId: entry.review_round_id,
-      project: entry.task?.project ? { id: entry.task.project.id, name: entry.task.project.name } : null,
-      task: entry.task ? { id: entry.task.id, title: entry.task.title } : null,
+      project: entry.task?.project ? { id: entry.task.project.id, name: readText(entry.task.project.name, 160) } : null,
+      task: entry.task ? { id: entry.task.id, title: readText(entry.task.title, 200) } : null,
     })),
     total: result.count,
     nextOffset: offset + limit < result.count ? offset + limit : null,
@@ -117,6 +120,8 @@ export async function workLogAnalysis(input: z.input<typeof workLogAnalysisInput
     throw new Error("Unable to load Work Log aggregation.", { cause: result.error });
   }
   const aggregate = aggregationResultSchema.parse(result.data);
+  const next = offset + limit;
+  const pagingLimitReached = next < aggregate.total && next > maxAggregateOffset;
   return {
     start,
     end,
@@ -125,17 +130,18 @@ export async function workLogAnalysis(input: z.input<typeof workLogAnalysisInput
     filters: { userId: userId ?? null, projectId: projectId ?? null, taskId: taskId ?? null },
     items: aggregate.items.map((item) => ({
       id: item.group_id,
-      label: item.label,
+      label: readText(item.label, 200),
       userId: item.user_id,
       projectId: item.project_id,
       taskId: item.task_id,
       activityKind: item.activity_kind,
       internalActivityType: isAdmin ? item.internal_activity_type : null,
-      entryCount: Number(item.entry_count),
-      minutes: Number(item.minutes),
+      entryCount: item.entry_count,
+      minutes: item.minutes,
     })),
-    total: Number(aggregate.total),
-    nextOffset: offset + limit < Number(aggregate.total) ? offset + limit : null,
+    total: aggregate.total,
+    nextOffset: next < aggregate.total && !pagingLimitReached ? next : null,
+    ...(pagingLimitReached ? { dataGaps: ["Use a narrower date range or additional filters to page through more groups."] } : {}),
     dataSource: "Saved Work Log entries only. Calendar-derived time and live timer estimates are excluded.",
   };
 }

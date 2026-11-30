@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ resolve: vi.fn(), createClient: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/data/queries/active-studio-membership", () => ({ resolveActiveStudioMembership: mocks.resolve }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 
-import { calendarStatistics, productionStatistics, productivityAnalysis, workStatistics } from "./statistics";
+import { calendarStatistics, calendarStatisticsInput, productionStatistics, productivityAnalysis, workStatistics } from "./statistics";
 
 const attribution = {
   id: "entry-1", project_id: "project-1", task_id: "task-1", contributor_id: "person-1",
@@ -25,12 +25,15 @@ function queryResult(data: unknown[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
   mocks.resolve.mockResolvedValue({ status: "ACTIVE_STUDIO", membership: { studio_id: "studio-1", system_role: "admin" } });
   const attributions = queryResult([attribution]);
   const projects = queryResult([{ id: "project-1", include_in_productivity: true }]);
   const members = queryResult([{ profile: { id: "person-1", full_name: "Avery", job_title: "Designer", avatar_url: null, is_active: true } }]);
   mocks.createClient.mockResolvedValue({ from: vi.fn((table: string) => table === "projects" ? projects : table === "studio_members" ? members : attributions) });
 });
+afterEach(() => vi.useRealTimers());
 
 describe("MCP productivity analysis", () => {
   it("uses delegated admin reads and canonical attribution totals", async () => {
@@ -81,25 +84,49 @@ describe("MCP production statistics", () => {
 });
 
 describe("MCP calendar and work statistics", () => {
-  it("builds the compact calendar report from non-recruiting event roots", async () => {
-    const empty = queryResult([]);
-    const from = vi.fn(() => empty);
+  it("accepts later pages of a statistics breakdown", () => {
+    expect(calendarStatisticsInput.parse({ offset: 5050 }).offset).toBe(5050);
+  });
+
+  it("reports canonical event duration and accepted attendee time", async () => {
+    const sources: Record<string, unknown[]> = {
+      calendar_events: [{ id: "event-1", event_type: "meeting", starts_at: "2026-11-04T09:00:00Z", ends_at: "2026-11-04T10:00:00Z",
+        all_day: false, project_id: "project-1", organizer_id: "organizer-1", assignee_id: null, cancelled_at: null,
+        recurrence_rule: null, series_id: null, occurrence_start: null, compensates_time_off_request_id: null }],
+      calendar_event_invites: [{ event_id: "event-1", user_id: "person-1", status: "accepted" }],
+      studio_members: [{ user_id: "person-1", is_active: true, profile: { full_name: "Avery", is_active: true } }],
+      projects: [{ id: "project-1", name: "Lobby" }],
+    };
+    const eventQuery = queryResult(sources.calendar_events);
+    const from = vi.fn((table: string) => table === "calendar_events" ? eventQuery : queryResult(sources[table] ?? []));
     mocks.createClient.mockResolvedValue({ from });
     const result = await calendarStatistics({ period: "3" });
-    expect(result).toMatchObject({ period: "3", totals: { count: 0, hours: 0 }, people: { items: [], total: 0 }, projects: { items: [], total: 0 } });
+    expect(result).toMatchObject({ period: "3", totals: { count: 1, hours: 1 },
+      people: { items: [expect.objectContaining({ id: "person-1", hours: 1 })], total: 1 },
+      projects: { items: [expect.objectContaining({ id: "project-1", hours: 1 })], total: 1 } });
     expect(result?.categories.some(({ eventType }) => eventType === "interview")).toBe(false);
-    expect(empty.neq).toHaveBeenCalledWith("event_type", "interview");
-    expect(empty.is).toHaveBeenCalledWith("recruiting_cycle_id", null);
+    expect(eventQuery.neq).toHaveBeenCalledWith("event_type", "interview");
+    expect(eventQuery.is).toHaveBeenCalledWith("recruiting_cycle_id", null);
     expect(from.mock.calls.map(([table]) => table)).not.toContain("crm_leads");
     expect(from.mock.calls.map(([table]) => table)).not.toContain("time_off_requests");
   });
 
-  it("builds the compact review report without HR or finance roots", async () => {
-    const empty = queryResult([]);
-    const from = vi.fn(() => empty);
+  it("counts completed reviews and sessions without adding timer duration to saved minutes", async () => {
+    const sources: Record<string, unknown[]> = {
+      work_log_entries: [{ id: "entry-1", user_id: "person-1", work_date: "2026-11-04", activity_kind: "review",
+        internal_activity_type: null, task_id: "task-1", review_round_id: "round-1", minutes: 20, task: { project_id: "project-1" } }],
+      task_review_rounds: [{ id: "round-1", reviewer_id: "person-1", completed_at: "2026-11-04T10:00:00Z", result: "approved",
+        reviewers: [{ reviewer_id: "person-1", approved_at: "2026-11-04T10:00:00Z" }] }],
+      review_timer_sessions: [{ id: "timer-1", work_session_id: "session-1", user_id: "person-1", state: "completed", elapsed_us: 1_200_000_000,
+        members: [{ round_id: "round-1", finished_at: "2026-11-04T10:00:00Z" }] }],
+      studio_members: [{ user_id: "person-1", is_active: true, profile: { full_name: "Avery", is_active: true } }],
+      projects: [{ id: "project-1", name: "Lobby" }],
+    };
+    const from = vi.fn((table: string) => queryResult(sources[table] ?? []));
     mocks.createClient.mockResolvedValue({ from });
     const result = await workStatistics({ period: "3" });
-    expect(result).toMatchObject({ period: "3", totals: { reviewsCompleted: 0, reviewSessionsCompleted: 0 }, employees: { items: [], total: 0 } });
+    expect(result).toMatchObject({ period: "3", totals: { reviewsCompleted: 1, reviewSessionsCompleted: 1, reviewMinutes: 20, totalMinutes: 20 },
+      employees: { items: [expect.objectContaining({ id: "person-1", reviewsCompleted: 1, reviewSessionsCompleted: 1 })], total: 1 } });
     expect(from.mock.calls.map(([table]) => table)).not.toContain("time_off_requests");
     expect(from.mock.calls.map(([table]) => table)).not.toContain("finance_labor_capacity_revisions");
   });

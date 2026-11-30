@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/data/queries/active-studio-membership", () => ({ resolveActiveStudioMembership: mocks.resolve }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 
-import { workLogAnalysis } from "./work-log";
+import { listWorkLogEntries, workLogAnalysis } from "./work-log";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -50,5 +50,26 @@ describe("MCP Work Log aggregation", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("get_work_log_aggregation", expect.objectContaining({
       p_user_id: "10000000-0000-4000-8000-000000000002",
     }), { get: true });
+  });
+
+  it("does not return an offset beyond the aggregation RPC's bound", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: { total: 5200, items: [] }, error: null });
+    await expect(workLogAnalysis({ start: "2026-11-01", end: "2026-11-30", offset: 5000 })).resolves.toMatchObject({
+      total: 5200, nextOffset: null, dataGaps: [expect.stringContaining("narrower date range")],
+    });
+  });
+});
+
+describe("MCP Work Log entries", () => {
+  it("lets administrators follow a project aggregate into entries from any visible member", async () => {
+    const query = {
+      select: vi.fn(() => query), eq: vi.fn(() => query), gte: vi.fn(() => query), lte: vi.fn(() => query),
+      order: vi.fn(() => query), range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+    };
+    mocks.createClient.mockResolvedValue({ from: vi.fn(() => query) });
+    const projectId = "30000000-0000-4000-8000-000000000001";
+    await expect(listWorkLogEntries({ start: "2026-11-01", end: "2026-11-30", projectId })).resolves.toMatchObject({ userId: null });
+    expect(query.eq).toHaveBeenCalledWith("task.project_id", projectId);
+    expect(query.eq).not.toHaveBeenCalledWith("user_id", expect.any(String));
   });
 });
