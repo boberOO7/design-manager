@@ -66,7 +66,7 @@ alter table public.ai_integration_audit
     'team_productivity','list_notifications','daily_briefing','list_project_changes','list_work_log',
     'search_tasks','task_detail','task_collection','search_projects','project_detail',
     'team_directory','team_member_detail','team_activity','productivity_analysis','work_log_analysis','list_work_log_entries',
-    'production_statistics','productivity_comparison','calendar_event_details','list_time_off','list_work_notifications'
+    'production_statistics','calendar_statistics','work_statistics','productivity_comparison','calendar_event_details','list_time_off','list_work_notifications'
   ));
 
 create or replace function public.ai_integration_audit_tool(
@@ -80,7 +80,7 @@ begin
     'team_productivity','list_notifications','daily_briefing','list_project_changes','list_work_log',
     'search_tasks','task_detail','task_collection','search_projects','project_detail',
     'team_directory','team_member_detail','team_activity','productivity_analysis','work_log_analysis','list_work_log_entries',
-    'production_statistics','productivity_comparison','calendar_event_details','list_time_off','list_work_notifications'
+    'production_statistics','calendar_statistics','work_statistics','productivity_comparison','calendar_event_details','list_time_off','list_work_notifications'
   ) then raise exception 'Invalid integration operation'; end if;
   select g.* into v_grant from public.ai_integration_grants g
   join public.ai_integration_settings s on s.studio_id=g.studio_id and s.enabled
@@ -91,7 +91,9 @@ begin
       where active_member.user_id=g.user_id and active_member.is_active)=1
   for update of g;
   if not found then raise exception 'Active integration grant not found'; end if;
-  if p_success and p_operation in ('team_productivity','team_activity','production_statistics','productivity_analysis','productivity_comparison') and not exists (
+  if p_success and p_operation in (
+    'team_productivity','team_activity','production_statistics','calendar_statistics','work_statistics','productivity_analysis','productivity_comparison'
+  ) and not exists (
     select 1 from public.studio_members sm where sm.user_id=v_grant.user_id
       and sm.studio_id=v_grant.studio_id and sm.is_active and sm.system_role='admin'
   ) then

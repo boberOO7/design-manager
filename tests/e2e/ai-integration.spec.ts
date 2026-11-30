@@ -589,6 +589,10 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
     const day = { start: workDay, end: workDay };
     await readCoverageTool(mcp, "team_activity", { month: workDay.slice(0, 7) });
     await readCoverageTool(mcp, "production_statistics", { period: "3" });
+    const calendarStatistics = await readCoverageTool(mcp, "calendar_statistics", { period: "3" });
+    expect(calendarStatistics).toMatchObject({ totals: expect.any(Object), categories: expect.any(Array) });
+    const workStatistics = await readCoverageTool(mcp, "work_statistics", { period: "3" });
+    expect(workStatistics).toMatchObject({ totals: { taskMinutes: 28, internalMinutes: 37 } });
     await readCoverageTool(mcp, "productivity_analysis", { ...day, groupBy: "project", projectId: ownProjectId });
     await readCoverageTool(mcp, "productivity_comparison", { period: "month" });
     const savedTime = await readCoverageTool(mcp, "work_log_analysis", { ...day, groupBy: "task", projectId: ownProjectId });
@@ -711,6 +715,8 @@ test("employee cannot change tenant AI integration settings", async ({ page }) =
     expect(tools.tools.map((tool) => tool.name)).not.toContain("productivity_analysis");
     expect(tools.tools.map((tool) => tool.name)).not.toContain("team_activity");
     expect(tools.tools.map((tool) => tool.name)).not.toContain("production_statistics");
+    expect(tools.tools.map((tool) => tool.name)).not.toContain("calendar_statistics");
+    expect(tools.tools.map((tool) => tool.name)).not.toContain("work_statistics");
     const detail = await readCoverageTool(employeeMcp, "task_detail", { taskId: coverageTaskId, includeTimeSummary: true });
     expect(detail).toMatchObject({ timeSummary: { taskMinutes: 28, ownTimeOnly: true } });
     const personal = await readCoverageTool(employeeMcp, "search_tasks", { query: "MCP entrance", mineOnly: true });

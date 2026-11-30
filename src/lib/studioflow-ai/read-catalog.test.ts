@@ -80,7 +80,7 @@ function createCatalogFixture(isAdmin: boolean, recurringMeeting = false, exclud
       }
     } },
   });
-  const audit = vi.fn(async (_name: string, _success: boolean) => {});
+  const audit = vi.fn<(name: string, success: boolean) => Promise<void>>(async () => {});
   const handle = createMcpResourceHandler({ origin, resource, loopback: true }, async () => ({
     status: "authorized", actor: userId,
   }), (actor, serve) => {
@@ -108,10 +108,16 @@ describe("StudioFlow read catalog over Streamable HTTP", () => {
       expect(names).not.toContain("productivity_comparison");
       expect(names).not.toContain("create_task");
       expect(tools.every((tool) => tool.annotations?.readOnlyHint)).toBe(true);
-      const search = await client.callTool({ name: "search_tasks", arguments: { query: "Lobby", limit: 1 } });
+      const search = await client.callTool({ name: "search_tasks", arguments: {
+        query: "Lobby", stage: "stage_1", priority: "normal", sort: "deadline", limit: 1,
+      } });
       const body = z.object({ data: z.object({ items: z.array(z.object({ id: z.uuid() })) }) }).parse(search.structuredContent);
       expect(body.data.items).toEqual([{ id: taskId }]);
-      expect(requests.find((url) => url.pathname.endsWith("/task_active_deadlines"))?.searchParams.get("project_studio_id")).toBe(`eq.${studioId}`);
+      const filters = requests.find((url) => url.pathname.endsWith("/task_active_deadlines"))?.searchParams;
+      expect(filters?.get("project_studio_id")).toBe(`eq.${studioId}`);
+      expect(filters?.get("stage")).toBe("eq.stage_1");
+      expect(filters?.get("priority")).toBe("eq.normal");
+      expect(filters?.get("order")).toContain("active_due_date.asc");
 
       const first = await client.callTool({ name: "task_detail", arguments: { taskId, descriptionLimit: 1 } });
       expect(first.structuredContent).toHaveProperty("data.description", "🧩");
@@ -132,7 +138,8 @@ describe("StudioFlow read catalog over Streamable HTTP", () => {
     await client.connect(transport);
     try {
       const names = (await client.listTools()).tools.map(({ name }) => name);
-      expect(names).toEqual(expect.arrayContaining(["team_productivity", "team_activity", "productivity_analysis", "productivity_comparison", "production_statistics"]));
+      expect(names).toEqual(expect.arrayContaining(["team_productivity", "team_activity", "productivity_analysis", "productivity_comparison",
+        "production_statistics", "calendar_statistics", "work_statistics"]));
       expect(names).not.toContain("update_task_status");
     } finally {
       await client.close();
@@ -148,6 +155,21 @@ describe("StudioFlow read catalog over Streamable HTTP", () => {
       expect(week.structuredContent).toHaveProperty("data.totals", expect.objectContaining({ taskMinutes: 17, calendarMinutes: 60, totalMinutes: 77 }));
       expect(requests.find((url) => url.pathname.endsWith("/calendar_events"))?.searchParams.get("recruiting_cycle_id")).toBe("is.null");
       expect(requests.some((url) => url.pathname.includes("/rpc/"))).toBe(false);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("filters date-only task time using Kyiv dates for offset timestamps", async () => {
+    const { client, transport, requests } = createCatalogFixture(false);
+    await client.connect(transport);
+    try {
+      const result = await client.callTool({ name: "task_collection", arguments: {
+        taskId, collection: "work_log", since: "2026-11-02T23:00:00Z", until: "2026-11-03T23:00:00Z",
+      } });
+      expect(result.isError).toBeFalsy();
+      expect(requests.find((url) => url.pathname.endsWith("/work_log_entries"))?.searchParams.getAll("work_date"))
+        .toEqual(["gte.2026-11-03", "lt.2026-11-04"]);
     } finally {
       await client.close();
     }

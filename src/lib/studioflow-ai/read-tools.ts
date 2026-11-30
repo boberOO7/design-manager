@@ -11,7 +11,7 @@ import {
 import { calendarEventDetails, calendarEventDetailsInput } from "./reads/calendar";
 import { listWorkNotifications, listWorkNotificationsInput } from "./reads/notifications";
 import { projectDetail, projectDetailInput, searchProjects, searchProjectsInput } from "./reads/projects";
-import { productionStatistics, productionStatisticsInput, productivityAnalysis, productivityAnalysisInput, productivityComparison, productivityComparisonInput } from "./reads/statistics";
+import { calendarStatistics, calendarStatisticsInput, productionStatistics, productionStatisticsInput, productivityAnalysis, productivityAnalysisInput, productivityComparison, productivityComparisonInput, workStatistics, workStatisticsInput } from "./reads/statistics";
 import { searchTasks, searchTasksInput, taskCollection, taskCollectionInput, taskDetail, taskDetailInput } from "./reads/tasks";
 import { teamActivity, teamActivityInput, teamDirectory, teamDirectoryInput, teamMemberDetail, teamMemberDetailInput } from "./reads/team";
 import { listTimeOff, listTimeOffInput } from "./reads/time-off";
@@ -141,6 +141,12 @@ export function registerStudioFlowReads(
     "Page saved Work Log entries by date, person, project, or task. Use work_log_analysis for grouped totals.",
     workLogEntriesInput, listWorkLogEntries);
   if (options.isAdmin) {
+    register("calendar_statistics", "Calendar statistics",
+      "Read StudioFlow calendar duration and scheduled involvement by event type, project, and person for a reporting period.",
+      calendarStatisticsInput, calendarStatistics);
+    register("work_statistics", "Work statistics",
+      "Read saved Work Log time and completed review and review-session counts for a StudioFlow reporting period.",
+      workStatisticsInput, workStatistics);
     register("production_statistics", "Production statistics",
       "Read canonical StudioFlow production trends, project lifecycle counts, and duration measures for a reporting period.",
       productionStatisticsInput, productionStatistics);

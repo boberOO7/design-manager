@@ -4,10 +4,13 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getActiveTaskDeadline } from "@/lib/task-deadlines";
-import { APPLICATION_TIME_ZONE } from "@/lib/calendar";
+import { APPLICATION_TIME_ZONE, instantToDateOnly } from "@/lib/calendar";
 import { literalSearchPattern, readPage, readPageResult, readText } from "./shared";
 import { getKyivDateOnly } from "@/lib/validation/project";
 import { getTaskWorkTime } from "@/data/queries/task-work-time";
+import { loadAllRows } from "@/data/queries/all-rows";
+import { isTaskStage } from "@/lib/task-stages";
+import { TASK_PRIORITY_VALUES, TASK_STATUS_VALUES } from "@/types/tasks";
 import type { Json } from "@/types/database.types";
 
 const safeTaskHistoryKeys = new Set([
@@ -29,7 +32,10 @@ function safeProfile(profile: { id: string; full_name: string; job_title: string
 const taskSearchPage = readPage.extend({
   query: z.string().trim().min(1).max(120).optional(),
   projectId: z.string().uuid().optional(),
-  status: z.enum(["todo", "in_progress", "internal_review", "review", "completed", "cancelled"]).optional(),
+  status: z.enum(TASK_STATUS_VALUES).optional(),
+  stage: z.string().refine(isTaskStage, "Choose a valid project stage.").optional(),
+  priority: z.enum(TASK_PRIORITY_VALUES).optional(),
+  sort: z.enum(["newest", "deadline", "completion"]).default("newest"),
   assigneeId: z.string().uuid().optional(),
   mineOnly: z.boolean().default(false),
   includeArchived: z.boolean().default(false),
@@ -93,16 +99,20 @@ export const taskCollectionInput = readPage.extend({
   });
 
 export async function searchTasks(input: z.input<typeof searchTasksInput>) {
-  const { limit, offset, query, projectId, status, assigneeId, mineOnly, includeArchived, dueFrom, dueThrough, completedFrom, completedThrough, overdueOnly, overdueOn } = searchTasksInput.parse(input);
+  const { limit, offset, query, projectId, status, stage, priority, sort, assigneeId, mineOnly, includeArchived,
+    dueFrom, dueThrough, completedFrom, completedThrough, overdueOnly, overdueOn } = searchTasksInput.parse(input);
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO") return { items: [], total: 0, nextOffset: null, dataGaps: [] };
   const client = await createClient();
   const showArchived = includeArchived && access.membership.system_role === "admin" && !mineOnly;
   const overdueCutoff = overdueOn ?? getKyivDateOnly(new Date());
+  const sortColumns = { newest: "created_at", deadline: "active_due_date", completion: "completed_at" } as const;
+  const sortColumn = sortColumns[sort];
+  const ascending = sort === "deadline";
   const ids: string[] | null = mineOnly ? await (async () => {
     const personalIds: string[] = [];
     for (let from = 0; ; from += 1000) {
-      const result = await client.rpc("get_personal_task_ids", undefined, { get: true }).range(from, from + 999);
+      const result = await client.rpc("get_personal_task_ids", undefined, { get: true }).order("task_id").range(from, from + 999);
       if (result.error || !result.data) throw new Error("Unable to load personal task scope.", { cause: result.error });
       personalIds.push(...result.data.map((row) => row.task_id));
       if (result.data.length < 1000) break;
@@ -117,9 +127,9 @@ export async function searchTasks(input: z.input<typeof searchTasksInput>) {
       if (result.error) throw new Error("Unable to apply personal task visibility scope.", { cause: result.error });
       const tasks = result.data ?? [];
       const projectIds = [...new Set(tasks.map((task) => task.project_id))];
-      const stageResult = projectIds.length ? await client.from("project_task_stage_columns")
+      const stageResult = projectIds.length ? await loadAllRows((first, last) => client.from("project_task_stage_columns")
         .select("project_id,stage,direction:project_work_directions(status)")
-        .in("project_id", projectIds).is("deleted_at", null) : { data: [], error: null };
+        .in("project_id", projectIds).is("deleted_at", null).order("project_id").order("stage").range(first, last)) : { data: [], error: null };
       if (stageResult.error) throw new Error("Unable to apply personal task direction scope.", { cause: stageResult.error });
       const pausedDirections = new Set((stageResult.data ?? []).flatMap((stage) =>
         stage.direction?.status === "paused" ? [`${stage.project_id}:${stage.stage}`] : []));
@@ -132,11 +142,13 @@ export async function searchTasks(input: z.input<typeof searchTasksInput>) {
     if (idBatch && idBatch.length === 0) return { data: [], count: 0, error: null };
     let request = client.from("task_active_deadlines")
       .select("id,project_id,title,status,priority,stage,assignee_id,stored_due_date,active_due_date,active_target_status,completed_at,created_at,is_blocked,is_paused,project_is_archived", { count: "exact" })
-      .eq("project_studio_id", access.membership.studio_id).order("created_at", { ascending: false }).order("id");
+      .eq("project_studio_id", access.membership.studio_id).order(sortColumn, { ascending, nullsFirst: false }).order("id");
     if (idBatch) request = request.in("id", idBatch);
     if (!showArchived) request = request.eq("project_is_archived", false);
     if (projectId) request = request.eq("project_id", projectId);
     if (status) request = request.eq("status", status);
+    if (stage) request = request.eq("stage", stage);
+    if (priority) request = request.eq("priority", priority);
     if (assigneeId) request = request.eq("assignee_id", assigneeId);
     if (query) request = request.ilike("title", literalSearchPattern(query));
     if (dueFrom) request = request.gte("active_due_date", dueFrom);
@@ -149,8 +161,12 @@ export async function searchTasks(input: z.input<typeof searchTasksInput>) {
   const failed = results.find((result) => result.error || !result.data);
   if (failed) throw new Error("Unable to search tasks.", { cause: failed.error });
   const total = results.reduce((sum, result) => sum + (result.count ?? result.data?.length ?? 0), 0);
-  const candidates = results.flatMap((result) => result.data ?? []).sort((left, right) =>
-    (right.created_at ?? "").localeCompare(left.created_at ?? "") || (left.id ?? "").localeCompare(right.id ?? ""));
+  const candidates = results.flatMap((result) => result.data ?? []);
+  if (mineOnly) candidates.sort((left, right) => {
+    const a = left[sortColumn], b = right[sortColumn];
+    const byValue = a === null ? (b === null ? 0 : 1) : b === null ? -1 : (ascending ? a.localeCompare(b) : b.localeCompare(a));
+    return byValue || (left.id ?? "").localeCompare(right.id ?? "");
+  });
   const page = mineOnly ? candidates.slice(offset, offset + limit + 1) : candidates;
 
   const rows = page.flatMap((task) => task.id && task.project_id ? [{
@@ -277,8 +293,11 @@ export async function taskCollection(input: z.input<typeof taskCollectionInput>)
     if (result.error) throw new Error("Unable to load task comments.", { cause: result.error });
     rows = (result.data ?? []).map((row) => ({ ...row, body: readText(row.body, 2000) }));
   } else if (collection === "corrections") {
-    const result = await client.from("task_corrections").select("id,description,assignee_id,created_by,due_date,status,reviewer_ids,created_at,updated_at,closed_at")
-      .eq("task_id", taskId).order("created_at", { ascending: false }).order("id").range(from, to);
+    let query = client.from("task_corrections").select("id,description,assignee_id,created_by,due_date,status,reviewer_ids,created_at,updated_at,closed_at")
+      .eq("task_id", taskId).order("created_at", { ascending: false }).order("id");
+    if (since) query = query.gte("created_at", since);
+    if (until) query = query.lt("created_at", until);
+    const result = await query.range(from, to);
     if (result.error) throw new Error("Unable to load task corrections.", { cause: result.error });
     rows = (result.data ?? []).map((row) => ({ ...row, description: readText(row.description, 5000) }));
   } else if (collection === "correction_events") {
@@ -294,9 +313,12 @@ export async function taskCollection(input: z.input<typeof taskCollectionInput>)
     if (result.error) throw new Error("Unable to load correction events.", { cause: result.error });
     rows = (result.data ?? []).map((row) => ({ ...row, changes: safeCorrectionChanges(row.changes) }));
   } else if (collection === "review_rounds") {
-    const result = await client.from("task_review_rounds")
+    let query = client.from("task_review_rounds")
       .select("id,round_number,reviewer_id,submitted_at,completed_at,result,rework_comment,correction_id,reviewers:task_review_round_reviewers(reviewer_id,position,approved_at)")
-      .eq("task_id", taskId).order("round_number", { ascending: false }).order("id").range(from, to);
+      .eq("task_id", taskId).order("round_number", { ascending: false }).order("id");
+    if (since) query = query.gte("submitted_at", since);
+    if (until) query = query.lt("submitted_at", until);
+    const result = await query.range(from, to);
     if (result.error) throw new Error("Unable to load task review rounds.", { cause: result.error });
     rows = (result.data ?? []).map(({ rework_comment, ...row }) => ({ ...row, reworkComment: readText(rework_comment, 2000) }));
   } else if (collection === "dependencies") {
@@ -322,8 +344,8 @@ export async function taskCollection(input: z.input<typeof taskCollectionInput>)
   } else if (collection === "work_log") {
     let query = client.from("work_log_entries").select("id,user_id,work_date,activity_kind,review_round_id,correction_id,minutes,created_at,updated_at")
       .eq("task_id", taskId).order("work_date", { ascending: false }).order("id");
-    if (since) query = query.gte("work_date", since.slice(0, 10));
-    if (until) query = query.lt("work_date", until.slice(0, 10));
+    if (since) query = query.gte("work_date", instantToDateOnly(since));
+    if (until) query = query.lt("work_date", instantToDateOnly(until));
     const result = await query.range(from, to);
     if (result.error) throw new Error("Unable to load task work log.", { cause: result.error });
     rows = result.data ?? [];

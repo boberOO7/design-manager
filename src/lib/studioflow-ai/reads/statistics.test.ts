@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/data/queries/active-studio-membership", () => ({ resolveActiveStudioMembership: mocks.resolve }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 
-import { productionStatistics, productivityAnalysis } from "./statistics";
+import { calendarStatistics, productionStatistics, productivityAnalysis, workStatistics } from "./statistics";
 
 const attribution = {
   id: "entry-1", project_id: "project-1", task_id: "task-1", contributor_id: "person-1",
@@ -15,7 +15,7 @@ const attribution = {
 
 function queryResult(data: unknown[]) {
   const query = {
-    select: vi.fn(() => query), eq: vi.fn(() => query), is: vi.fn(() => query),
+    select: vi.fn(() => query), eq: vi.fn(() => query), neq: vi.fn(() => query), is: vi.fn(() => query),
     gte: vi.fn(() => query), lte: vi.fn(() => query), lt: vi.fn(() => query), order: vi.fn(() => query),
     range: vi.fn(() => query), in: vi.fn(() => query), overrideTypes: vi.fn(() => query),
     then: (resolve: (value: { data: unknown[]; error: null }) => unknown) => Promise.resolve(resolve({ data, error: null })),
@@ -52,7 +52,6 @@ describe("MCP productivity analysis", () => {
 
 describe("MCP production statistics", () => {
   it("returns the bounded canonical Statistics production summary to admins", async () => {
-    const studioId = "10000000-0000-4000-8000-000000000001";
     const project = {
       id: "20000000-0000-4000-8000-000000000001", name: "Studio", status: "completed",
       archived_at: null, started_at: "2026-10-01", completed_at: "2026-10-20",
@@ -78,5 +77,30 @@ describe("MCP production statistics", () => {
     mocks.resolve.mockResolvedValue({ status: "ACTIVE_STUDIO", membership: { studio_id: "10000000-0000-4000-8000-000000000001", system_role: "employee" } });
     await expect(productionStatistics()).resolves.toBeNull();
     expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("MCP calendar and work statistics", () => {
+  it("builds the compact calendar report from non-recruiting event roots", async () => {
+    const empty = queryResult([]);
+    const from = vi.fn(() => empty);
+    mocks.createClient.mockResolvedValue({ from });
+    const result = await calendarStatistics({ period: "3" });
+    expect(result).toMatchObject({ period: "3", totals: { count: 0, hours: 0 }, people: { items: [], total: 0 }, projects: { items: [], total: 0 } });
+    expect(result?.categories.some(({ eventType }) => eventType === "interview")).toBe(false);
+    expect(empty.neq).toHaveBeenCalledWith("event_type", "interview");
+    expect(empty.is).toHaveBeenCalledWith("recruiting_cycle_id", null);
+    expect(from.mock.calls.map(([table]) => table)).not.toContain("crm_leads");
+    expect(from.mock.calls.map(([table]) => table)).not.toContain("time_off_requests");
+  });
+
+  it("builds the compact review report without HR or finance roots", async () => {
+    const empty = queryResult([]);
+    const from = vi.fn(() => empty);
+    mocks.createClient.mockResolvedValue({ from });
+    const result = await workStatistics({ period: "3" });
+    expect(result).toMatchObject({ period: "3", totals: { reviewsCompleted: 0, reviewSessionsCompleted: 0 }, employees: { items: [], total: 0 } });
+    expect(from.mock.calls.map(([table]) => table)).not.toContain("time_off_requests");
+    expect(from.mock.calls.map(([table]) => table)).not.toContain("finance_labor_capacity_revisions");
   });
 });

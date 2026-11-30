@@ -9,17 +9,24 @@ import { isTaskStage, type ProjectStageDefinition } from "@/lib/task-stages";
 import { getActiveTaskDeadline } from "@/lib/task-deadlines";
 import { getKyivDateOnly } from "@/lib/validation/project";
 import { literalSearchPattern, readPage, readPageResult, readText } from "./shared";
+import { PROJECT_LIFECYCLE_STATUSES } from "@/lib/project-lifecycle";
+import { TASK_PRIORITY_VALUES } from "@/types/tasks";
 
 export const searchProjectsInput = readPage.extend({
   query: z.string().trim().min(1).max(120).optional(),
   memberId: z.string().uuid().optional(),
-  status: z.string().trim().min(1).max(40).optional(),
-  priority: z.string().trim().min(1).max(40).optional(),
+  status: z.enum(PROJECT_LIFECYCLE_STATUSES).optional(),
+  priority: z.enum(TASK_PRIORITY_VALUES).optional(),
+  sort: z.enum(["start", "deadline", "name", "completion"]).default("start"),
   includeArchived: z.boolean().default(false),
   dueFrom: z.string().date().optional(),
   dueThrough: z.string().date().optional(),
+  completedFrom: z.iso.date().optional(),
+  completedThrough: z.iso.date().optional(),
 }).refine(({ dueFrom, dueThrough }) => !dueFrom || !dueThrough || dueFrom <= dueThrough, {
   message: "dueThrough must be on or after dueFrom.", path: ["dueThrough"],
+}).refine(({ completedFrom, completedThrough }) => !completedFrom || !completedThrough || completedFrom <= completedThrough, {
+  message: "completedThrough must be on or after completedFrom.", path: ["completedThrough"],
 });
 
 export const projectDetailInput = readPage.extend({
@@ -28,12 +35,15 @@ export const projectDetailInput = readPage.extend({
 });
 
 export async function searchProjects(input: z.input<typeof searchProjectsInput>) {
-  const { limit, offset, query, memberId, status, priority, includeArchived, dueFrom, dueThrough } = searchProjectsInput.parse(input);
+  const { limit, offset, query, memberId, status, priority, sort, includeArchived, dueFrom, dueThrough,
+    completedFrom, completedThrough } = searchProjectsInput.parse(input);
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO") return { items: [], total: 0, nextOffset: null };
   const client = await createClient();
+  const sortColumns = { start: "start_date", deadline: "due_date", name: "name", completion: "completed_at" } as const;
   let request = client.from("projects").select("id,name,project_code,status,priority,due_date,start_date,completed_at,archived_at,members:project_members()", { count: "exact" })
-    .eq("studio_id", access.membership.studio_id).order("start_date", { ascending: false }).order("id");
+    .eq("studio_id", access.membership.studio_id)
+    .order(sortColumns[sort], { ascending: sort === "deadline" || sort === "name", nullsFirst: false }).order("id");
   if (!includeArchived || access.membership.system_role !== "admin") request = request.is("archived_at", null).neq("status", "archived");
   if (status) request = request.eq("status", status);
   if (memberId) request = request.eq("members.user_id", memberId).not("members", "is", "null");
@@ -44,6 +54,8 @@ export async function searchProjects(input: z.input<typeof searchProjectsInput>)
   }
   if (dueFrom) request = request.gte("due_date", dueFrom);
   if (dueThrough) request = request.lte("due_date", dueThrough);
+  if (completedFrom) request = request.gte("completed_at", completedFrom);
+  if (completedThrough) request = request.lte("completed_at", completedThrough);
   const result = await request.range(offset, offset + limit);
   if (result.error || !result.data) throw new Error("Unable to search projects.", { cause: result.error });
   return {

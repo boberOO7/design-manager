@@ -8,7 +8,11 @@ import { createClient } from "@/lib/supabase/server";
 import { PROFESSIONAL_ROLES } from "@/lib/validation/employee-invitation";
 import { buildStatistics, statisticsRange } from "@/lib/statistics";
 import { getKyivDateOnly } from "@/lib/validation/project";
+import { buildCalendarStatistics, calendarStatisticsAssignments } from "@/lib/statistics-calendar";
+import { buildWorkStatistics, type ReviewStatisticsRound, type ReviewStatisticsSession } from "@/lib/work-log";
 import { readStatisticsPages } from "@/data/queries/statistics";
+import { suppressExcludedCalendarOverrides } from "@/data/queries/work-calendar-overrides";
+import { readText } from "./shared";
 
 export const productivityAnalysisInput = z.object({
   start: z.string().date(),
@@ -35,6 +39,104 @@ export const productionStatisticsInput = z.object({
   limit: z.number().int().min(1).max(50).default(25),
   offset: z.number().int().min(0).max(5000).default(0),
 });
+
+export const calendarStatisticsInput = productionStatisticsInput.extend({
+  limit: z.number().int().min(1).max(25).default(15),
+});
+export const workStatisticsInput = productionStatisticsInput;
+
+const pageReportRows = <T,>(rows: T[], limit: number, offset: number) => ({
+  items: rows.slice(offset, offset + limit), total: rows.length,
+  nextOffset: offset + limit < rows.length ? offset + limit : null,
+});
+
+/** Calendar duration report, excluding recruiting interviews and HR makeup events. */
+export async function calendarStatistics(input: z.input<typeof calendarStatisticsInput> = {}) {
+  const { period, limit, offset } = calendarStatisticsInput.parse(input);
+  const access = await resolveActiveStudioMembership();
+  if (access.status !== "ACTIVE_STUDIO" || access.membership.system_role !== "admin") return null;
+  const client = await createClient();
+  const today = getKyivDateOnly();
+  const range = statisticsRange(period, today, null);
+  const [events, projects, members, invites, participants] = await Promise.all([
+    readStatisticsPages((pageOffset) => client.from("calendar_events")
+      .select("id,event_type,starts_at,ends_at,all_day,project_id,organizer_id,assignee_id,cancelled_at,recurrence_rule,series_id,occurrence_start,compensates_time_off_request_id")
+      .eq("studio_id", access.membership.studio_id).neq("event_type", "interview").neq("event_type", "work_makeup").is("recruiting_cycle_id", null)
+      .order("id").range(pageOffset, pageOffset + 999)),
+    readStatisticsPages((pageOffset) => client.from("projects").select("id,name")
+      .eq("studio_id", access.membership.studio_id).order("id").range(pageOffset, pageOffset + 999)),
+    readStatisticsPages((pageOffset) => client.from("studio_members")
+      .select("user_id,is_active,profile:profiles!studio_members_user_id_fkey(id,full_name,is_active)")
+      .eq("studio_id", access.membership.studio_id).order("id").range(pageOffset, pageOffset + 999)),
+    readStatisticsPages((pageOffset) => client.from("calendar_event_invites")
+      .select("event_id,user_id,status,event:calendar_events!inner(studio_id,event_type)")
+      .eq("event.studio_id", access.membership.studio_id).neq("event.event_type", "interview").neq("event.event_type", "work_makeup").is("event.recruiting_cycle_id", null)
+      .order("id").range(pageOffset, pageOffset + 999)),
+    readStatisticsPages((pageOffset) => client.from("calendar_event_participants")
+      .select("event_id,user_id,event:calendar_events!inner(studio_id,event_type)")
+      .eq("event.studio_id", access.membership.studio_id).neq("event.event_type", "interview").neq("event.event_type", "work_makeup").is("event.recruiting_cycle_id", null)
+      .order("event_id").order("user_id").range(pageOffset, pageOffset + 999)),
+  ]);
+  const materializationRows = await suppressExcludedCalendarOverrides(client, access.membership.studio_id, events);
+  const report = buildCalendarStatistics(materializationRows, projects, range, new Date().toISOString(), {
+    members: members.map((row) => ({ id: row.user_id, name: row.profile?.full_name ?? "", active: row.is_active && !!row.profile?.is_active })),
+    assignments: calendarStatisticsAssignments(events, invites, participants),
+  });
+  const categories = report.categories.filter((category) => category.eventType !== "interview");
+  const months = report.months.map((month) => ({ ...month, types: month.types.filter((item) => item.eventType !== "interview") }));
+  const people = report.people.map((person) => ({ ...person, name: readText(person.name, 120), href: `/team/${person.id}`,
+    categories: person.categories.filter((category) => category.eventType !== "interview") }));
+  const projectRows = report.projects.map((project) => ({ ...project, name: readText(project.name, 160), href: `/projects/${project.id}` }));
+  return {
+    period, ...range, totals: report.totals, categories, months,
+    projectLinked: report.projectLinked, unlinked: report.unlinked, projectAverages: report.projectAverages,
+    people: pageReportRows(people, limit, offset), projects: pageReportRows(projectRows, limit, offset),
+    ongoingCount: report.ongoingCount, plannedCount: report.plannedCount,
+    unknownTimingCount: report.unknownTimingCount, unassignedCount: report.unassignedCount,
+    dataSource: "Canonical Statistics calendar duration aggregates by event type, project, and scheduled participant.",
+    dataGaps: ["Recruiting interviews and attendance makeup events are excluded; event titles, locations, candidates, and absence details are not returned."],
+  };
+}
+
+/** Saved Work Log and completed review measures, using the canonical Statistics builder. */
+export async function workStatistics(input: z.input<typeof workStatisticsInput> = {}) {
+  const { period, limit, offset } = workStatisticsInput.parse(input);
+  const access = await resolveActiveStudioMembership();
+  if (access.status !== "ACTIVE_STUDIO" || access.membership.system_role !== "admin") return null;
+  const client = await createClient();
+  const today = getKyivDateOnly();
+  const range = statisticsRange(period, today, null);
+  const studioId = access.membership.studio_id;
+  const [entries, rounds, sessions, members, projects] = await Promise.all([
+    readStatisticsPages((pageOffset) => client.from("work_log_entries")
+      .select("id,user_id,work_date,activity_kind,internal_activity_type,task_id,review_round_id,minutes,task:tasks!work_log_entries_task_id_fkey(project_id)")
+      .eq("studio_id", studioId).gte("work_date", range.from).lte("work_date", range.through)
+      .order("id").range(pageOffset, pageOffset + 999)),
+    readStatisticsPages((pageOffset) => client.from("task_review_rounds")
+      .select("id,reviewer_id,completed_at,result,reviewers:task_review_round_reviewers(reviewer_id,approved_at),project:projects!inner(studio_id)")
+      .eq("project.studio_id", studioId).order("id").range(pageOffset, pageOffset + 999)
+      .overrideTypes<ReviewStatisticsRound[], { merge: false }>()),
+    readStatisticsPages((pageOffset) => client.from("review_timer_sessions")
+      .select("id,work_session_id,user_id,state,elapsed_us,members:review_timer_members(round_id,finished_at)")
+      .eq("studio_id", studioId).order("id").range(pageOffset, pageOffset + 999)
+      .overrideTypes<ReviewStatisticsSession[], { merge: false }>()),
+    readStatisticsPages((pageOffset) => client.from("studio_members")
+      .select("user_id,is_active,profile:profiles!studio_members_user_id_fkey(id,full_name,is_active)")
+      .eq("studio_id", studioId).order("id").range(pageOffset, pageOffset + 999)),
+    readStatisticsPages((pageOffset) => client.from("projects").select("id,name")
+      .eq("studio_id", studioId).order("id").range(pageOffset, pageOffset + 999)),
+  ]);
+  const report = buildWorkStatistics(entries.map((entry) => ({ ...entry, project_id: entry.task?.project_id ?? null })), rounds,
+    members.map((row) => ({ id: row.user_id, name: row.profile?.full_name ?? "", active: row.is_active && !!row.profile?.is_active })), range, projects, sessions);
+  const employees = report.employees.map((person) => ({ ...person, name: readText(person.name, 120), href: `/team/${person.id}` }));
+  const projectRows = report.projects.map((project) => ({ ...project, name: readText(project.name, 160), href: project.id ? `/projects/${project.id}` : null }));
+  return {
+    period, ...range, totals: report.totals, months: report.months,
+    employees: pageReportRows(employees, limit, offset), projects: pageReportRows(projectRows, limit, offset),
+    dataSource: "Canonical Statistics work aggregates from saved Work Log entries, completed review credits, and fully completed review timer sessions.",
+    dataGaps: ["Calendar-derived time and task-level time breakdowns are excluded. Review-session counts are not added to Work Log minutes."],
+  };
+}
 
 async function loadProjectRows(client: Awaited<ReturnType<typeof createClient>>, studioId: string) {
   const rows: Array<{ id: string; name: string; status: string; archived_at: string | null; started_at: string | null; completed_at: string | null; include_in_productivity: boolean; total_area_m2: number }> = [];
