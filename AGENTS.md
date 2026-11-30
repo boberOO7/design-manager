@@ -36,6 +36,11 @@ autonomously.
 
 ## Working rules
 
+- Коли зміна додає або суттєво змінює можливість читання продуктових даних,
+  перевір її вплив на MCP. За необхідності актуалізуй MCP contract, дозволи,
+  релевантні тести та [Coverage Matrix](docs/integrations/studioflow-mcp-read-coverage.md).
+  Нові чутливі можливості не відкривай автоматично. Для UI-only змін перевірка
+  MCP не потрібна.
 - Prefer Server Components. Use Client Components only when browser APIs,
   hooks, forms, local interaction, or optimistic state require them.
 - Reuse existing types, Supabase clients, components, and established project patterns.

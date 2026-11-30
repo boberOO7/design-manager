@@ -20,14 +20,13 @@ then binds the fixed user to a verified Supabase client in request-local
 the integration does not accept a client-supplied user or studio identity.
 Actor context must remain isolated between concurrent requests.
 
-The internal Supabase actor token is signed with an imported ES256 Auth key in
-hosted environments. `STUDIOFLOW_AI_SUPABASE_SIGNING_JWK` is server-only and
-contains the private JWK; protect it as a privileged signing secret. Local
-loopback development uses only `STUDIOFLOW_AI_LOCAL_JWT_SECRET`. Integration
-records are kept in service-only tables and exposed through guarded RPCs.
-Business data continues to use the user's RLS policies. The read transport
-allows only the configured Supabase Auth verification and Data API paths, with
-an explicit allowlist for read RPCs; redirects are disabled.
+StudioFlow brokers a native Supabase OAuth read session and verifies its ES256
+claims. The delegated token has a non-user subject and the `studioflow_mcp`
+role. The Data API hook validates the broker's short-lived proof against the
+active grant, allowed path, method, and read-only transaction. It binds the
+user identity for RLS within that transaction. The transport permits GET and
+HEAD on the configured Data API origin and uses explicit read RPCs.
+Integration records and session material stay in service-only tables.
 
 ## Scopes and consent
 
@@ -78,19 +77,17 @@ Deleting an expired grant disables and detaches any digest still bound to it.
 
 ## Current MCP surface
 
-The registered read tools are `list_my_tasks`, `list_projects`,
-`project_health`, `list_calendar`, `personal_productivity`, `list_work_log`,
-`list_notifications`, `daily_briefing`, and `list_project_changes`;
-`team_productivity` is administrator-only. MCP resources provide
+The [MCP Coverage Matrix](../integrations/studioflow-mcp-read-coverage.md) maps
+the read catalog to product capabilities, permissions, and verification. The
+original read tool names and default inputs remain supported. MCP resources provide
 `studioflow-analysis-guidance` and `studioflow-metric-interpretation`.
 Prompts provide `daily-briefing`, `weekly-productivity-review`,
 `project-health-assessment`, and `studioflow-diagnostics`; the
 `team-workload-analysis` prompt is administrator-only. The three MCP Apps are
 Daily briefing, Project health, and Productivity overview, each with a text
-result fallback. Tool inputs and results have bounded schemas and payloads.
-Write tools request `create_task`, `update_task_status`, `add_task_comment`
-and `create_calendar_event`. Task and meeting creation remain admin-only.
-The other task actions enforce the normal StudioFlow task permissions.
+result fallback. Tool inputs and results have bounded schemas and payloads. The
+delegated catalog exposes reads. The retained local action implementation
+requires its separate environment and approval flow.
 
 ## Data and background work
 
@@ -118,11 +115,12 @@ Settings → AI integrations. The worker only creates an in-app notification.
 | Variable | Purpose |
 | --- | --- |
 | `STUDIOFLOW_AI_ORIGIN` | Canonical application origin; HTTPS except loopback development. MCP, OAuth and action approval require the configured host. An unset origin disables those routes. |
-| `STUDIOFLOW_AI_SUPABASE_SIGNING_JWK` | Hosted private ES256 signing JWK for internal actor JWTs. |
+| `STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID`, `STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_SECRET` | Confidential native OAuth client used by the server broker. |
+| `STUDIOFLOW_AI_DELEGATION_KEY` | Server-only AES-256-GCM session key used to protect delegated credentials and derive per-session read proof keys. |
 | `STUDIOFLOW_AI_LOCAL_JWT_SECRET` | Local loopback only; never use a hosted secret. |
 | `STUDIOFLOW_AI_OAUTH_CLIENTS` | Optional JSON array of statically configured OAuth clients and exact redirects. |
 | `STUDIOFLOW_AI_DCR_REDIRECT_URIS` | Space-delimited exact redirect allowlist for dynamic client registration. |
-| `STUDIOFLOW_AI_ACTIONS_ENABLED` | Server-side write-tool gate; default false. Studio write opt-in is separate. |
+| `STUDIOFLOW_AI_ACTIONS_ENABLED` | Separate local action gate. The delegated pilot leaves this off. |
 
 The [production runbook](../../integrations/studioflow-ai/production-runbook.md)
 defines the migration, signing-key, read-only pilot and rollback sequence.
@@ -139,11 +137,11 @@ for revocation. Digest delivery can be paused independently at the cron job.
   `read-actor.ts`, `src/app/oauth/authorize/`,
   `src/app/api/integrations/ai/oauth/`, and `src/app/.well-known/`.
 - User controls and approval: `src/app/(app)/settings/ai-integrations/`.
-- Schema, guarded RPCs, and scheduled digest: migrations prefixed
-  `2026112913` through `2026112916`.
+- Schema, guarded RPCs, and scheduled digest: AI integration migrations and
+  `2026113011*` read coverage migrations.
 - Install templates and portable workflows: `integrations/studioflow-ai/`.
 
-Local production-mode verification passed all five Playwright scenarios, including
+The earlier release's local production-mode verification passed all five Playwright scenarios, including
 the four OAuth scenarios, concurrent tenant isolation, all four approved
 actions, status conflict, and meeting attendee checks. It also passed 116
 focused pgTAP assertions, 107 focused Vitest checks, three MCP Apps sandbox
