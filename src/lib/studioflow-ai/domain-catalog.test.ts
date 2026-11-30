@@ -56,17 +56,20 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
   const all = await catalog(MCP_SCOPES);
   const names = all.map((tool) => tool.name);
-  expect(new Set(names).size).toBe(114);
-  expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(56);
+  expect(new Set(names).size).toBe(123);
+  expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(57);
   expect(names).toEqual(expect.arrayContaining([
     "search_crm_leads", "finance_actuals", "record_finance_movement", "create_submission",
     "assign_project_member", "update_project_stage_configuration", "assign_workstation_employee",
     "start_equipment_service", "complete_equipment_service", "edit_calendar_occurrence", "cancel_calendar_occurrence",
-    "finance_recognized_profitability", "remove_project_member", "save_internal_work_log_entry",
+    "finance_recognized_profitability", "remove_project_member", "save_internal_work_log_entry", "convert_crm_lead_to_project",
+    "list_template_folders", "create_template_folder", "rename_template_folder", "move_templates_to_folder",
+    "create_project_work_direction", "update_project_work_direction", "reorder_project_work_direction", "set_project_work_direction_status",
   ]));
   const standard = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).map(({ name }) => name);
   expect(standard).toEqual(expect.arrayContaining(["create_task", "save_work_log_entry", "get_action_status"]));
   expect(standard).not.toContain("search_crm_leads");
+  expect(standard).not.toContain("convert_crm_lead_to_project");
   expect(standard).not.toContain("record_finance_movement");
   expect(standard).not.toContain("create_submission");
   expect(standard).not.toContain("start_equipment_service");
@@ -76,7 +79,9 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   expect(employee).not.toContain("finance_actuals");
   expect(employee).not.toContain("search_crm_leads");
   expect(employee).not.toContain("assign_project_member");
+  expect(employee).not.toContain("create_project_work_direction");
   expect(employee).not.toContain("save_internal_work_log_entry");
+  expect(employee).not.toContain("list_template_folders");
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "false");
   expect(await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).toHaveLength(32);
 });

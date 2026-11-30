@@ -3,16 +3,16 @@
 ## Executive overview
 
 The local baseline provided 28 read tools and four approval actions. The 3.0
-catalog defines 114 tools across 56 readers and 58 approval actions. It
+catalog defines 123 tools across 57 readers and 66 approval actions. It
 preserves the existing names and adds operational writes, CRM and commercial
 proposals, ledger and planning workflows, contractor and office tools, and
 privacy-bounded submissions and feedback. The catalog below lists tool
 families and their access requirements. Scope and role determine the visible
 catalog per connection.
 
-Current verification covers the historical baseline, the 3.0 module contracts,
-and focused database and privacy tests. Native OAuth acceptance for the expanded
-catalog is tracked below. Hosted verification and activation require a separate release
+Local verification covers the historical baseline, 3.0 module contracts, focused
+database and privacy tests, and the full mobile acceptance scenario with native
+Supabase OAuth. Hosted verification and activation require a separate release
 decision. [Activation and rollback](../../integrations/studioflow-ai/production-runbook.md#coverage-30-поетапне-ввімкнення)
 
 **Covered** requires evidence for the relevant product, access and execution
@@ -30,6 +30,7 @@ the capability has no corresponding write or read operation.
 | Task search, details, descriptions, participants and recorded related collections | Covered | Partial · create, edit, status and comments require confirmation | Standard grant and current task or project permissions. 2.0 accepted filters and related reads. New edits use the task details RPC and approved task version. |
 | Checklist, schedule, dependencies and corrections | Covered for recorded data | Partial · edit an item, apply a template to an empty checklist, and create an active correction with confirmation | Canonical checklist, milestone and correction workflows preserve completion records. Point-in-time assignment and deadline reconstruction is unavailable. |
 | Portfolio, archive, progress, team, directions, stages and activity | Covered | Partial · create from template, edit, lifecycle, archive, restore, assign or remove members and configure stages require confirmation | Standard grant and current project visibility. Removal shows every affected open task and its replacement assignment. Stage configuration preserves the set of stages. |
+| Project work directions | Covered for recorded directions | Partial · create, edit, reorder and change status require confirmation | Current administrator. Direction creation uses the active preset and previews generated stage configuration. Completion names tasks affected by the recorded transition. |
 | Calendar visibility, recurring events, invitations and milestones | Covered | Partial · general events, recurring general events, meetings, presentations, moves, cancellation and RSVP require confirmation | Occurrence edits and cancellations apply to general series organized by the caller with no invitees. Existing participant and timezone checks remain authoritative. |
 | Professional directory, availability and workload | Covered | Not applicable for directory and reporting | Self, colleague and administrator fields follow existing Team visibility. Membership and HR administration are considered separately. |
 | Time-off request, status and approval | Covered | Partial · request, cancel, approve and reject require confirmation | Company breaks and approved availability are visible through the current rules. Approval count remains database-owned. Request notes stay private. |
@@ -44,6 +45,7 @@ the capability has no corresponding write or read operation.
 | Equipment inventory, workstations and service records | Partial | Partial · create, edit, assign, return, assign employees to workstations and start, complete or record service require confirmation | Confidential scope and administrator permission. Workstation allocation checks the prior assignment. The product has service history and current location. |
 | Office assignments | Partial | Partial · create or transition require confirmation | Standard grant and current actor or administrator permissions. Lifecycle transitions use the office assignment RPC. |
 | Project, checklist and direction templates | Partial | Partial · save or use requires confirmation | Administrator permission. Canonical template writes and project creation own copy behavior. Preview lists template contents. |
+| Project and checklist template folders | Partial | Partial · create, rename and move templates require confirmation | Administrator permission. Moves run as one operation for the full selected set. Folder deletion remains a browser workflow. |
 | Identified and anonymous internal submissions | Partial | Partial · create, nonanonymous discussion and administration require confirmation | Confidential scope. Anonymous records omit author, identifiers and precise times in MCP, and cannot be opened for discussion. Private administrative notes are preserved by the browser operation. |
 | Client survey template, preparation and aggregate results | Partial | Partial · save or publish a template and prepare an invitation require confirmation | Confidential scope and administrator permission. No invitation token is returned. A single response does not reveal ratings. Result output is studio-wide and excludes response rows. |
 
@@ -52,9 +54,10 @@ the capability has no corresponding write or read operation.
 | Capability | Read | Write and confirmation | Access, limits and evidence |
 | --- | --- | --- | --- |
 | CRM lead and contact lookup, statuses, follow-up and history | Partial | Partial · create, edit, status and follow-up require confirmation | CRM scope and administrator permission. Internal notes stay outside tool results. Lead record changes match the approved fields and row version. |
+| CRM lead conversion | Partial | Partial · create a linked project and mark the lead won with confirmation | CRM scope, write consent and administrator permission. The existing project creation transaction records the conversion in CRM history. |
 | Lead commercial proposal | Partial | Partial · save an immutable PDF revision after confirmation | CRM scope and administrator permission. Calculator uses canonical commercial terms and returns priced rows. PDF links require the browser user's StudioFlow session. |
 | Project order proposal | Partial | Partial · approve and save an immutable PDF revision | Finance read for calculation and history. Finance write for saving. The existing order calculation and PDF renderer are reused. The source fingerprint and presentation match the approved data before the order is recomputed under lock. |
-| Accounts, ledger movements, expected items, due state and actuals | Partial | Partial · record receipts, expenses or expected items, settle, allocate existing payments and transfer after confirmation | Separate Finance read and write consent, administrator permission and active tenant settings. Amounts, rates, accounts, categories and supported project splits are shown before approval. |
+| Accounts, ledger movements, expected items, due state and actuals | Partial | Partial · record receipts, expenses or expected items, settle in the payment or obligation currency, allocate existing payments and transfer after confirmation | Separate Finance read and write consent, administrator permission and active tenant settings. Currency conversion shows both the applied obligation amount and separate settlement and reporting FX. |
 | Budget, saved Forecast, project agreement and settlement reports | Partial | Not applicable for reports | Finance read. Saved forecast months and totals omit raw line items. Project totals describe revenue, design agreements and payment progress. |
 | Recognized actual P&L and project profitability | Partial | Not applicable for reports | Finance read. One month per request in reporting currency, with paginated projects, known recognized amounts and recorded review or FX gaps. |
 | Payroll, compensation, opening balances and financial periods | Excluded | Excluded | Individual compensation and financial administration require a separate product decision. Posted entries are immutable and balances are ledger-derived. |
@@ -69,15 +72,15 @@ own signed-in StudioFlow approval.
 | Domain and access | Read tools | Approval actions |
 | --- | --- | --- |
 | Tasks · standard | `list_my_tasks`, `search_tasks`, `task_detail`, `task_collection` | `create_task`, `edit_task`, `update_task_status`, `add_task_comment`, `create_task_correction`, `update_task_checklist_item`, `assign_task_checklist_template` |
-| Projects · standard | `list_projects`, `search_projects`, `project_detail`, `project_health`, `list_project_changes` | `create_project_from_template`, `edit_project`, `change_project_lifecycle`, `archive_project`, `restore_project`, `assign_project_member`, `remove_project_member`, `update_project_stage_configuration` |
+| Projects · standard | `list_projects`, `search_projects`, `project_detail`, `project_health`, `list_project_changes` | `create_project_from_template`, `edit_project`, `change_project_lifecycle`, `archive_project`, `restore_project`, `assign_project_member`, `remove_project_member`, `update_project_stage_configuration`, `create_project_work_direction`, `update_project_work_direction`, `reorder_project_work_direction`, `set_project_work_direction_status` |
 | Calendar and time off · standard | `list_calendar`, `calendar_event_details`, `list_time_off` | `create_calendar_event`, `reschedule_calendar_event`, `cancel_calendar_event`, `edit_calendar_occurrence`, `cancel_calendar_occurrence`, `respond_calendar_invitation`, `request_time_off`, `cancel_time_off_request`, `approve_time_off_request`, `reject_time_off_request` |
 | Team and Work Log · standard | `team_directory`, `team_member_detail`, `team_activity`, `list_work_log`, `list_work_log_entries`, `work_log_analysis` | `save_work_log_entry`, `save_internal_work_log_entry` |
 | Statistics and productivity · standard | `personal_productivity`, `team_productivity`, `calendar_statistics`, `work_statistics`, `production_statistics`, `productivity_analysis`, `productivity_comparison` | Not applicable |
 | Dashboard and work inbox · standard | `daily_briefing`, `list_notifications`, `list_work_notifications` | `mark_work_notification_read` |
 | Contractor and equipment · confidential | `list_contractors`, `contractor_detail`, `list_equipment`, `list_workstations`, `equipment_history` | `create_contractor`, `update_contractor`, `create_equipment`, `update_equipment`, `assign_equipment`, `record_equipment_history`, `assign_workstation_employee`, `start_equipment_service`, `complete_equipment_service` |
-| Office and templates · standard | `list_office_assignments`, `list_templates` | `create_office_assignment`, `transition_office_assignment`, `save_project_template`, `save_checklist_template`, `save_direction_preset` |
+| Office and templates · standard | `list_office_assignments`, `list_templates`, `list_template_folders` | `create_office_assignment`, `transition_office_assignment`, `save_project_template`, `save_checklist_template`, `save_direction_preset`, `create_template_folder`, `rename_template_folder`, `move_templates_to_folder` |
 | Submissions and feedback · confidential | `list_submissions`, `submission_detail`, `feedback_template`, `feedback_summary` | `create_submission`, `add_submission_comment`, `manage_submission`, `save_feedback_template`, `create_project_feedback` |
-| CRM and lead proposals · CRM | `search_crm_leads`, `crm_lead_detail`, `crm_lead_history`, `crm_lead_proposals`, `calculate_lead_proposal` | `create_crm_lead`, `update_crm_lead`, `update_crm_lead_status`, `update_crm_lead_follow_up`, `create_lead_proposal` |
+| CRM and lead proposals · CRM | `search_crm_leads`, `crm_lead_detail`, `crm_lead_history`, `crm_lead_proposals`, `calculate_lead_proposal` | `create_crm_lead`, `update_crm_lead`, `update_crm_lead_status`, `update_crm_lead_follow_up`, `create_lead_proposal`, `convert_crm_lead_to_project` |
 | Finance and project proposals · separate read/write scopes | `finance_balances`, `finance_movements`, `finance_expected_items`, `finance_actuals`, `finance_budgets`, `finance_saved_forecasts`, `finance_project_reports`, `finance_recognized_profitability`, `finance_payment_availability`, `project_proposals`, `calculate_project_proposal` | `record_finance_movement`, `save_finance_expected_item`, `record_finance_expected_payment`, `allocate_finance_payment`, `transfer_finance_funds`, `create_project_proposal` |
 | Approval receipt · current write grant | `get_action_status` for an action ID from the same grant | Each row above prepares its own intent |
 
@@ -86,6 +89,9 @@ own signed-in StudioFlow approval.
 - **Historical reconstruction.** Product snapshots do not provide historical
   assignments and due dates for every earlier state. Project change windows
   cannot guarantee complete delivery when transactions commit late.
+- **Project and template removal.** Removing a work direction physically deletes
+  its unused stage configuration. Deleting a template folder moves all of its
+  templates to Uncategorized. Those actions remain in the browser.
 - **Calendar and Work Log.** Recurrence changes with invitees and review timer
   controls require operation contracts covering their side effects. Timer control
   can synchronize elapsed time and close or pause a session after eligibility
@@ -101,9 +107,10 @@ own signed-in StudioFlow approval.
 - **Finance.** The current live forecast updates schedule data. MCP reads
   saved forecasts without that effect. Recognized actuals report aggregate
   posted labor allocation. Estimated or unresolved labor, final profitability
-  margin and individual payroll and labor sources remain outside the report. Ledger
-  reversals, cross-currency allocations and certain commercial workflows
-  require their own approved operations.
+  margin and individual payroll and labor sources remain outside the report.
+  Cross-currency settlement is available when recording a new expected payment.
+  Cross-currency allocation of already posted movements and ledger reversals
+  need separate approval contracts.
 - **Security and administration.** Auth credentials, role and policy changes,
   secrets, direct Storage, unrestricted SQL or API access, studio deletion
   and irreversible bulk actions are excluded. Member management and
@@ -121,8 +128,8 @@ own signed-in StudioFlow approval.
   [approval page](../../src/app/(app)/settings/ai-integrations/actions/%5BintentId%5D/page.tsx),
   and [database gate](../../supabase/migrations/20261130115000_mcp_product_coverage_foundation.sql).
   Domain migrations bind each endpoint and preserve caller RLS.
-- Focused Vitest passed 90 checks across 26 relevant files for the expanded
-  114-tool catalog. Coverage includes scoped discovery, same-origin transport, OAuth
+- Focused Vitest passed 98 checks across 29 relevant files for the expanded
+  123-tool catalog. Coverage includes scoped discovery, same-origin transport, OAuth
   prerequisites, recurrence input, Unicode approval previews and privacy
   projections. The existing CRM proposal and task checklist contracts passed
   five additional tests.
@@ -133,10 +140,22 @@ own signed-in StudioFlow approval.
   including a changed amount, stale approval and duplicate-payment prevention.
   Five more assertions passed for recognized profitability across pages, month
   bounds and payroll projection. [Profitability suite](../../supabase/tests/finance_mcp_profitability.test.sql)
-- The [native acceptance suite](../../tests/e2e/ai-integration.spec.ts) includes
-  old grants, mobile browser approval, anonymous submissions, saved Work Log,
-  CRM calculation and authenticated PDF delivery. Expanded cases are recorded
-  as verified after the native Auth, Data API and browser run succeeds.
+- The expansion passed 21 scope and audit assertions, 17 cross-currency settlement
+  assertions and seven lead-conversion assertions. These cover exact transaction
+  replay, separate payment and obligation currencies, immutable approved project
+  details and recording one conversion history event. [Scopes](../../supabase/tests/ai_integration_product_coverage.test.sql) · [Cross-currency settlement](../../supabase/tests/finance_mcp_cross_currency.test.sql) · [CRM conversion](../../supabase/tests/ai_integration_crm_project_conversion.test.sql)
+- The 123-tool production build passed TypeScript and generated all 34 static
+  pages. The built proposal API returned 403 for a request without a session.
+- The [native acceptance suite](../../tests/e2e/ai-integration.spec.ts) passed on
+  the loopback production app with real administrator and employee OAuth grants.
+  At 390 px it exercised keyboard consent and approval, scope separation, action
+  receipt privacy, task search through status change, a cloned project with its
+  team, template folder moves, a project direction, manual Work Log, and anonymous
+  intake. It also verified CRM calculation, authenticated PDF delivery and lead
+  conversion, equipment assignment and service history, contractor creation,
+  recorded finance settlement and a repeat request, event creation, recurrence
+  changes and RSVP, and vacation approval by two distinct administrators. The same
+  run combined portfolio, CRM and Finance read results.
 - Independent review found incomplete previews and insufficient transaction
   binding for direct Finance writes. Two focused correction reviews confirmed
   the expanded previews, generated types and Finance guards. The final review
@@ -146,6 +165,9 @@ own signed-in StudioFlow approval.
   profitability completeness label. A focused correction review confirmed the
   fixes and the project member removal approval boundaries. The internal Work Log
   action received a separate review of the saved day and timer boundary.
+- Expansion reviews verified project-direction stage and task snapshots, exact
+  template batches, binding a CRM conversion to the project inserted in its
+  transaction, and identity or cross-currency Finance replay.
 
 ### Read Coverage 2.0 baseline
 
@@ -170,5 +192,8 @@ pnpm exec playwright test -c tests/ai-integration.config.ts -g 'admin connects|e
 - Added domain coverage and approval evidence in `81e3f40`.
 - Applied and regenerated the database contracts through the local project and
   equipment migrations. Catalog expansion and acceptance evidence remain local.
+- Added internal Work Log, recorded profitability, project direction operations,
+  template folders, CRM conversion and cross-currency expected settlement to the
+  local 3.0 catalog.
   Hosted migrations, deployment and activation remain pending separate
   authorization.

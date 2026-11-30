@@ -172,6 +172,7 @@ export async function listTemplates(input: z.input<typeof listTemplatesInput>) {
     projectType: template.projectType,
     isActive: template.isActive,
     isDefault: template.isDefault,
+    folderId: template.folderId ?? null,
     stageNames: template.stageNames ?? {},
     stageProgressMethods: template.stageProgressMethods ?? {},
     tasks: template.tasks.map(({ id, stage, title, priority, position, checklistTemplateId, expectedWorkdays, dependencyMode, dependsOnIds }) => ({

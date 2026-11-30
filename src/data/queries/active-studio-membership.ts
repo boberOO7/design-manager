@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { getVerifiedRequestUser } from "@/lib/supabase/delegated-read-context";
 import type { Database } from "@/types/database.types";
@@ -36,7 +37,9 @@ export const resolveActiveStudioMembership = cache(async (): Promise<ActiveStudi
   const { user, error: userError } = await getVerifiedRequestUser(supabase);
 
   if (userError) {
-    return { status: "AUTH_ERROR", cause: userError };
+    return isAuthSessionMissingError(userError)
+      ? { status: "UNAUTHENTICATED" }
+      : { status: "AUTH_ERROR", cause: userError };
   }
 
   if (!user) {

@@ -12970,6 +12970,7 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      create_mcp_project_work_direction: { Args: never; Returns: string }
       create_office_assignment: {
         Args: {
           p_deadline?: string
@@ -13438,6 +13439,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      move_mcp_templates_to_folder: { Args: never; Returns: undefined }
       move_templates_to_folder: {
         Args: {
           p_folder_id?: string
@@ -13733,6 +13735,7 @@ export type Database = {
         Args: { p_studio_id: string }
         Returns: undefined
       }
+      reorder_mcp_project_work_direction: { Args: never; Returns: string }
       replace_business_trip_participants: {
         Args: { p_event_id: string; p_user_ids: string[] }
         Returns: undefined
@@ -14092,6 +14095,7 @@ export type Database = {
         Args: { p_studio_id: string; p_visible: boolean }
         Returns: undefined
       }
+      set_mcp_project_work_direction_status: { Args: never; Returns: string }
       set_meta_lead_exclusion: {
         Args: {
           p_excluded: boolean
@@ -14222,6 +14226,7 @@ export type Database = {
         }
         Returns: string
       }
+      update_mcp_project_work_direction: { Args: never; Returns: string }
       update_my_avatar: { Args: { p_avatar_path?: string }; Returns: string }
       update_my_profile_birthday: {
         Args: { p_birth_date: string }

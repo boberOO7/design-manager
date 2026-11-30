@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(21);
 
 select ok(private.ai_integration_valid_scopes(array['studioflow:read']), 'legacy read remains valid');
 select ok(private.ai_integration_valid_scopes(array['studioflow:read','studioflow:write']), 'legacy write remains valid');
@@ -15,8 +15,15 @@ select ok(private.ai_integration_can_use_action('record_finance_movement',
   array['studioflow:read','studioflow:write','studioflow:finance:read','studioflow:finance:write'],true), 'finance write is defined for an administrator');
 select ok(not private.ai_integration_can_use_action('record_finance_movement',
   array['studioflow:read','studioflow:write','studioflow:finance:read','studioflow:finance:write'],false), 'finance permission checks the live role');
+select ok(exists (select 1 from private.ai_integration_domain_tools
+  where operation='finance_recognized_profitability' and required_scope='studioflow:finance:read'
+    and admin_only and mutation_endpoint is null), 'recognized profitability has a scoped read audit entry');
 select ok(not private.ai_integration_can_use_action('create_lead_proposal',
   array['studioflow:read','studioflow:write'],true), 'old grants cannot request a proposal');
+select ok(not private.ai_integration_can_use_action('convert_crm_lead_to_project',
+  array['studioflow:read','studioflow:write'],true), 'project write alone cannot request CRM conversion');
+select ok(private.ai_integration_can_use_action('convert_crm_lead_to_project',
+  array['studioflow:read','studioflow:write','studioflow:crm'],true), 'CRM conversion requires current administrator access and CRM consent');
 select ok(not private.ai_integration_can_use_action('create_submission',
   array['studioflow:read','studioflow:write'],true), 'old grants cannot request a confidential submission');
 select ok(private.ai_integration_can_use_action('create_submission',

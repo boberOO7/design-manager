@@ -13,7 +13,8 @@ import { canCreateTimeOffRequestType } from "@/lib/calendar-creation";
 import { deriveTimeOffUpdate } from "@/lib/time-off-request";
 import { TIME_OFF_STATUSES } from "@/types/calendar";
 import { PATCH as rescheduleCalendarEvent } from "@/app/api/calendar/events/[eventId]/route";
-import { defineDomainAction } from "../domain-tools";
+import { defineDomainAction, type DomainActor, type DomainExecutionContext, type DomainExecutionOutcome } from "../domain-tools";
+import { MCP_CRM_SCOPE } from "../scopes";
 
 const projectFormSchema = createProjectSchema(getProjectValidationMessages((key) => key));
 const projectEditFormSchema = createEditProjectSchema(getProjectValidationMessages((key) => key));
@@ -27,6 +28,8 @@ const createProjectInput = z.strictObject({
   })).length(PROJECT_TEMPLATE_STAGES.length),
   directions: projectCreationDirectionsSchema.default([]),
 });
+const convertLeadInput = createProjectInput.extend({ leadId: z.uuid() });
+const projectTemplateSnapshot = z.object({ templateUpdatedAt: z.string().nullable() });
 const editProjectInput = z.strictObject({ projectId: z.uuid(), project: projectEditFormSchema });
 
 const createTimeOffInput = z.strictObject({
@@ -93,8 +96,7 @@ async function prepareTimeOffReview(input: z.infer<typeof timeOffReviewInput>, a
   };
 }
 
-export const operationsActions = [
-  defineDomainAction({
+const createProjectFromTemplate = defineDomainAction({
     name: "create_project_from_template",
     title: "Create a project from a template",
     adminOnly: true,
@@ -171,38 +173,78 @@ export const operationsActions = [
         snapshot: { templateUpdatedAt: templateResult.data?.updated_at ?? null },
       };
     },
-    async execute(input, actor, context) {
-      const client = await createClient();
-      const stageAssignees = input.stageAssignees.map(({ stage, assigneeId }) => ({ stage, assignee_id: assigneeId }));
-      const snapshot = z.object({ templateUpdatedAt: z.string().nullable() }).parse(context.snapshot);
-      const project = {
-        studio_id: actor.studioId,
-        name: input.project.name,
-        project_type: input.project.project_type,
-        project_type_custom: input.project.project_type === "other" ? input.project.project_type_custom ?? null : null,
-        country_code: input.project.country_code,
-        city: input.project.city || null,
-        city_geonames_id: input.project.city_geonames_id ?? null,
-        site_address: input.project.site_address || null,
-        client_name: input.project.client_name || null,
-        description: input.project.description || null,
-        total_area_m2: input.project.total_area_m2,
-        priority: input.project.priority,
-        start_date: input.project.start_date || null,
-        due_date: input.project.due_date || null,
-        directions: input.directions,
-      };
-      const { data, error } = await client.rpc("ai_integration_create_project_from_template", {
-        p_project: project,
-        p_stage_assignees: stageAssignees,
-        ...(input.templateId ? { p_template_id: input.templateId } : {}),
-        ...(snapshot.templateUpdatedAt ? { p_expected_template_updated_at: snapshot.templateUpdatedAt } : {}),
-      });
-      const created = z.uuid().safeParse(data);
-      if (error || !created.success) return { status: error ? "failed" : "uncertain" };
-      return { status: "completed", result: { projectId: created.data, href: `/projects/${created.data}` } };
-    },
-  }),
+    execute: (input, actor, context) => executeProjectCreation(input, actor, context),
+});
+
+async function executeProjectCreation(
+  input: z.infer<typeof createProjectInput>, actor: DomainActor, context: DomainExecutionContext, leadId?: string,
+): Promise<DomainExecutionOutcome> {
+  const stageAssignees = input.stageAssignees.map(({ stage, assigneeId }) => ({ stage, assignee_id: assigneeId }));
+  const snapshot = projectTemplateSnapshot.parse(context.snapshot);
+  const project = {
+    studio_id: actor.studioId,
+    name: input.project.name,
+    project_type: input.project.project_type,
+    project_type_custom: input.project.project_type === "other" ? input.project.project_type_custom ?? null : null,
+    country_code: input.project.country_code,
+    city: input.project.city || null,
+    city_geonames_id: input.project.city_geonames_id ?? null,
+    site_address: input.project.site_address || null,
+    client_name: input.project.client_name || null,
+    description: input.project.description || null,
+    total_area_m2: input.project.total_area_m2,
+    priority: input.project.priority,
+    start_date: input.project.start_date || null,
+    due_date: input.project.due_date || null,
+    directions: input.directions,
+    ...(leadId ? { source_lead_id: leadId } : {}),
+  };
+  const { data, error } = await (await createClient()).rpc("ai_integration_create_project_from_template", {
+    p_project: project,
+    p_stage_assignees: stageAssignees,
+    ...(input.templateId ? { p_template_id: input.templateId } : {}),
+    ...(snapshot.templateUpdatedAt ? { p_expected_template_updated_at: snapshot.templateUpdatedAt } : {}),
+  });
+  const created = z.uuid().safeParse(data);
+  if (error || !created.success) return { status: error ? "failed" : "uncertain" };
+  return { status: "completed", result: { projectId: created.data, href: `/projects/${created.data}`, ...(leadId ? { leadId } : {}) } };
+}
+
+const convertLeadToProject = defineDomainAction({
+  name: "convert_crm_lead_to_project",
+  title: "Create a project for a CRM lead",
+  description: "Create a project, link the selected lead and mark the lead won in one approved StudioFlow operation.",
+  adminOnly: true,
+  scope: MCP_CRM_SCOPE,
+  requestSchema: convertLeadInput,
+  endpoint: "POST /rest/v1/rpc/ai_integration_create_project_from_template",
+  async prepare({ leadId, ...input }, actor) {
+    const client = await createClient();
+    const [preview, { data: lead, error }] = await Promise.all([
+      createProjectFromTemplate.prepare(input, actor),
+      client.from("crm_leads").select("client_name,status,project_id,updated_at")
+        .eq("id", leadId).eq("studio_id", actor.studioId).maybeSingle(),
+    ]);
+    if (error || !lead || lead.project_id || lead.status === "lost" || lead.status === "invalid") {
+      throw new Error("This lead is unavailable for project creation.");
+    }
+    return {
+      ...preview,
+      fields: [
+        { label: "CRM lead", value: lead.client_name },
+        { label: "CRM status", value: `${lead.status} → won` },
+        { label: "CRM action", value: "Link the selected lead to the new project and record the conversion in CRM history." },
+        ...preview.fields,
+      ],
+      snapshot: { ...projectTemplateSnapshot.parse(preview.snapshot), leadUpdatedAt: lead.updated_at, leadStatus: lead.status },
+    };
+  },
+  execute: ({ leadId, ...input }, actor, context) => executeProjectCreation(input, actor, context, leadId),
+});
+
+export const operationsActions = [
+  createProjectFromTemplate,
+  convertLeadToProject,
   defineDomainAction({
     name: "edit_project",
     title: "Edit project details",

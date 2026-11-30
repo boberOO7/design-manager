@@ -24,22 +24,24 @@ import { operationsActions } from "./operations/actions";
 import { calendarOverrideActions } from "./operations/calendar-overrides";
 import { lifecycleActions } from "./operations/lifecycle-actions";
 import { projectControlActions } from "./operations/project-controls";
+import { projectDirectionActions } from "./operations/project-direction-actions";
 import { projectMemberRemovalActions } from "./operations/project-member-removal";
 import { taskWorkflowActions } from "./operations/task-workflow-actions";
 import { createReadToolRegistrar } from "./read-tools";
 import { studioActions, studioReads } from "./studio";
 import { equipmentControlActions } from "./studio/equipment-controls";
+import { listTemplateFolders, templateFolderActions } from "./studio/template-folders";
 import { saveWorkLogEntry } from "./work-log-action";
 import { internalWorkLogActions } from "./work-log-internal-action";
 
 const reads: DomainRead[] = [
-  ...studioReads, ...crmReads, ...financeReads, ...financeReportReads, ...financeProfitabilityReads,
+  ...studioReads, listTemplateFolders, ...crmReads, ...financeReads, ...financeReportReads, ...financeProfitabilityReads,
   ...projectProposalReads, financePaymentAvailability,
 ];
 const actions: DomainAction[] = [
-  ...operationsActions, ...calendarOverrideActions, ...lifecycleActions, ...projectControlActions,
+  ...operationsActions, ...calendarOverrideActions, ...lifecycleActions, ...projectControlActions, ...projectDirectionActions,
   ...projectMemberRemovalActions, ...taskWorkflowActions, saveWorkLogEntry, ...internalWorkLogActions, markWorkNotificationRead,
-  ...studioActions, ...equipmentControlActions,
+  ...studioActions, ...equipmentControlActions, ...templateFolderActions,
   ...crmActions, ...financeActions, createProjectProposal, allocateFinancePayment,
 ];
 const actionsByName = new Map(actions.map((action) => [action.name, action]));

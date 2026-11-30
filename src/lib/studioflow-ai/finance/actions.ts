@@ -4,6 +4,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getKyivDateOnly } from "@/lib/validation/project";
 import { defaultFinanceReportingSource, resolveFinanceFx } from "@/lib/finance-fx";
+import { financeAmountText, financeAmountUnits } from "@/lib/finance";
+import { indicativeFinanceConversion } from "@/lib/finance-fx-preview";
 import { defineDomainAction, type DomainActor, type DomainJson, type DomainPreview } from "../domain-tools";
 import { MCP_FINANCE_WRITE_SCOPE } from "../scopes";
 
@@ -76,7 +78,9 @@ const settlementRequest = z.strictObject({
   accountId: id,
   date: futureDateSafe,
   amount,
-  allocationAmount: amount,
+  allocationAmount: amount.optional(),
+  settlementFxMode: z.enum(["nbu", "manual"]).optional(),
+  settlementManualRate: z.string().trim().optional(),
   categoryId: id,
   description: z.string().trim().max(2000).default(""),
 });
@@ -284,11 +288,11 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
       .eq("studio_id", actor.studioId).eq("id", request.expectedItemId).maybeSingle(),
   ]);
   if (settings.error || account.error || category.error || expected.error) throw new Error("Finance settlement details are unavailable.", { cause: settings.error ?? account.error ?? category.error ?? expected.error });
-  if (!settings.data?.finalized_at || !account.data || account.data.archived_at || !category.data || category.data.archived_at || !expected.data
+  if (!settings.data?.finalized_at || !account.data || account.data.archived_at || !account.data.currency || !category.data || category.data.archived_at || !expected.data || !expected.data.currency
     || category.data.default_key && sensitiveCategoryKeys.includes(category.data.default_key as typeof sensitiveCategoryKeys[number])
-    || category.data.direction !== expected.data.direction || account.data.currency !== expected.data.currency
+    || category.data.direction !== expected.data.direction
     || category.data.nature === "owner_distribution" || expected.data.commitment === "cancelled"
-    || Number(request.amount) < Number(request.allocationAmount) || Number(request.allocationAmount) > Number(expected.data.remaining_amount)) {
+    || Number(expected.data.remaining_amount) <= 0) {
     throw new Error("The selected expected payment is unavailable or has changed.");
   }
   const expectedCategory = await client.from("finance_categories").select("id,nature")
@@ -298,6 +302,52 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
     throw new Error("The movement and expected payment categories are incompatible.");
   }
   assertValidDay(request.date, settings.data.cutover_date);
+  const currencies = await client.from("finance_currencies").select("code,minor_units")
+    .in("code", [account.data.currency, expected.data.currency]);
+  if (currencies.error || !currencies.data || currencies.data.length !== new Set([account.data.currency, expected.data.currency]).size) {
+    throw new Error("Settlement currency precision is unavailable.", { cause: currencies.error });
+  }
+  const accountDigits = currencies.data.find((currency) => currency.code === account.data?.currency)?.minor_units;
+  const expectedDigits = currencies.data.find((currency) => currency.code === expected.data?.currency)?.minor_units;
+  if (accountDigits === undefined || expectedDigits === undefined) throw new Error("Settlement currency precision is unavailable.");
+  let settlementFx: { rate: string; source: string; effectiveDate: string } | undefined;
+  let appliedAmount: string;
+  if (account.data.currency === expected.data.currency) {
+    const remaining = financeAmountUnits(String(expected.data.remaining_amount), expectedDigits);
+    const payment = financeAmountUnits(request.amount, accountDigits);
+    const requested = request.allocationAmount ? financeAmountUnits(request.allocationAmount, expectedDigits) : null;
+    if (requested !== null && (requested > payment || requested > remaining)) {
+      throw new Error("The requested allocation exceeds the payment or remaining expected amount.");
+    }
+    appliedAmount = financeAmountText(requested ?? (payment < remaining ? payment : remaining), expectedDigits);
+  } else {
+    if (request.settlementFxMode === "manual" && !request.settlementManualRate) {
+      throw new Error("A settlement exchange rate is required for this currency pair.");
+    }
+    settlementFx = await resolveFinanceFx(
+      account.data.currency,
+      expected.data.currency,
+      request.date,
+      request.settlementFxMode ?? "nbu",
+      request.settlementManualRate ?? "",
+    );
+    const converted = indicativeFinanceConversion(request.amount, settlementFx.rate, accountDigits, expectedDigits);
+    if (!converted) throw new Error("The settlement exchange rate cannot represent this payment.");
+    const convertedUnits = financeAmountUnits(converted, expectedDigits);
+    const remainingUnits = financeAmountUnits(String(expected.data.remaining_amount), expectedDigits);
+    appliedAmount = financeAmountText(convertedUnits < remainingUnits ? convertedUnits : remainingUnits, expectedDigits);
+  }
+  if (request.allocationAmount && financeAmountUnits(request.allocationAmount, 4) !== financeAmountUnits(appliedAmount, 4)) {
+    throw new Error("The requested allocation does not match the canonical settlement amount.");
+  }
+  const accountCurrency = account.data.currency;
+  const explicitSameCurrencyAmount = !settlementFx ? request.allocationAmount : undefined;
+  const remainingAfterPayment = explicitSameCurrencyAmount
+    ? (Number(expected.data.remaining_amount) - Number(explicitSameCurrencyAmount)).toFixed(4)
+    : financeAmountText(
+      financeAmountUnits(String(expected.data.remaining_amount), expectedDigits) - financeAmountUnits(appliedAmount, expectedDigits),
+      expectedDigits,
+    );
   const fx = await resolveFinanceFx(account.data.currency, settings.data.base_currency, request.date, defaultFinanceReportingSource, "").catch(() => null);
   const snapshot = {
     expectedItemId: expected.data.id,
@@ -313,6 +363,9 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
     expectedPaymentDate: expected.data.expected_payment_date,
     accountId: account.data.id,
     accountCurrency: account.data.currency,
+    // Keep previously approved explicit same-currency preview fingerprints.
+    ...(explicitSameCurrencyAmount ? {} : { appliedAmount }),
+    ...(settlementFx ? { settlementFx } : {}),
     baseCurrency: settings.data.base_currency,
     categoryId: category.data.id,
     categoryName: category.data.name,
@@ -323,9 +376,10 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
     summary: "Record and apply a finance payment",
     fields: [
       { label: "Payment", value: moneyPreview(request.amount, account.data.currency) },
-      { label: "Applied to expected payment", value: moneyPreview(request.allocationAmount, expected.data.currency) },
+      { label: "Applied to expected payment", value: moneyPreview(explicitSameCurrencyAmount ?? appliedAmount, expected.data.currency) },
+      ...(settlementFx ? [{ label: "Settlement exchange rate", value: `${settlementFx.rate} (${settlementFx.source}, ${settlementFx.effectiveDate}) · ${accountCurrency} to ${expected.data.currency}` }] : []),
       { label: "Expected payment", value: expected.data.description ?? "Expected payment" },
-      { label: "Remaining after payment", value: moneyPreview((Number(expected.data.remaining_amount) - Number(request.allocationAmount)).toFixed(4), expected.data.currency) },
+      { label: "Remaining after payment", value: moneyPreview(remainingAfterPayment, expected.data.currency) },
       { label: "Direction", value: expected.data.direction },
       { label: "Account", value: account.data.name },
       { label: "Category", value: category.data.name },
