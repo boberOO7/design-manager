@@ -13,6 +13,7 @@ import { signInLocalTestUser } from "../helpers/auth";
 import { automaticLaborSql } from "../helpers/automatic-labor-fixture";
 import { getKyivDateOnly } from "../../src/lib/validation/project";
 import { leadQuoteTerms } from "../../src/lib/crm-proposal.test-fixtures";
+import { feedbackTemplateSchema } from "../../src/lib/feedback-template";
 import type { Database } from "../../src/types/database.types";
 
 const local = z.object({
@@ -405,6 +406,8 @@ test.afterAll(async () => {
     set local session_replication_role = replica;
     delete from public.calendar_event_invites i using public.calendar_events e
       where i.event_id=e.id and e.studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
+    delete from public.calendar_event_participants p using public.calendar_events e
+      where p.event_id=e.id and e.studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from private.finance_labor_membership_events where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.crm_lead_proposals where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.finance_allocations where studio_id=${sqlUuid(ownStudio)};
@@ -425,6 +428,10 @@ test.afterAll(async () => {
     delete from public.tasks where project_id in (select id from public.projects where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)}));
     delete from public.project_members where project_id in (select id from public.projects where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)}));
     delete from public.projects where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
+    delete from public.feedback_templates where studio_id=${sqlUuid(ownStudio)};
+    set local session_replication_role = replica;
+    delete from public.feedback_template_versions where studio_id=${sqlUuid(ownStudio)};
+    set local session_replication_role = origin;
     delete from public.studios where id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.ai_integration_clients where client_id = any(array[${dynamicClients.map((client) => `'${client.replaceAll("'", "''")}'`).join(",")}]::text[]);
     commit;
@@ -1322,8 +1329,11 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       .parse(await readCoverageTool(other, "get_action_status", { id: folder.id }));
     const move = await prepare(other, "move_templates_to_folder", { kind: "project", templateIds: [templateId], destinationFolderId: folderId });
     await approve(move, `${templateName} (${templateId}) · Uncategorized → Fixture template folder`);
-    expect(await readCoverageTool(other, "list_templates", { kind: "project" })).toMatchObject({
-      items: expect.arrayContaining([expect.objectContaining({ id: templateId, folderId })]),
+    expect(await readCoverageTool(other, "list_templates", { kind: "project", limit: 1 })).toMatchObject({
+      items: [expect.objectContaining({ id: templateId, folderId })],
+    });
+    expect(await readCoverageTool(other, "list_templates", { kind: "project", limit: 1, offset: 100 })).toMatchObject({
+      items: [], nextOffset: null,
     });
 
     const direction = await prepare(other, "create_project_work_direction", {
@@ -1426,25 +1436,103 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       status: "won", linkedProjectId: convertedProjectId, linkedProject: { name: convertedName },
     });
 
-    const categoryId = randomUUID();
-    const contractorName = `MCP workshop ${randomUUID()}`;
-    automaticLaborSql(`insert into public.contractor_categories(id,studio_id,name,color_key)
-      values (${sqlUuid(categoryId)},${sqlUuid(ownStudio)},'Fixture workshop','blue');`);
-    const contractor = await prepare(sensitive, "create_contractor", {
-      name: contractorName, categoryId, subcategoryId: null, websiteUrl: "https://workshop.example.test",
-      phone: null, description: "Joinery workshop",
-    });
-    await approve(contractor, contractorName);
-    const contractorResult = await readCoverageTool(sensitive, "get_action_status", { id: contractor.id });
-    expect(contractorResult).toMatchObject({ status: "completed", result: { id: expect.any(String) } });
-    const contractors = await readCoverageTool(sensitive, "list_contractors", { query: contractorName, limit: 5 });
-    expect(contractors).toMatchObject({ contractors: [expect.objectContaining({ name: contractorName })] });
+    await createAccount(vacationReviewer);
+    automaticLaborSql(`update private.ai_integration_pilot set user_ids=array_append(user_ids,${sqlUuid(vacationReviewer.id)})
+      where studio_id=${sqlUuid(ownStudio)};`);
+    await signInLocalTestUser(page, vacationReviewer);
+    const studioAdmin = await connect(
+      ["studioflow:read", "studioflow:write", "studioflow:confidential"],
+      [/allow this connection to request write/i, /private work records/i],
+    );
+    try {
+      const categoryId = randomUUID();
+      const contractorName = `MCP workshop ${randomUUID()}`;
+      automaticLaborSql(`insert into public.contractor_categories(id,studio_id,name,color_key)
+        values (${sqlUuid(categoryId)},${sqlUuid(ownStudio)},'Fixture workshop','blue');`);
+      const contractorRequest = {
+        name: contractorName, categoryId, subcategoryId: null, websiteUrl: "https://workshop.example.test",
+        phone: null, description: "Joinery workshop",
+      };
+      const contractor = await prepare(studioAdmin, "create_contractor", contractorRequest);
+      await approve(contractor, contractorName);
+      const { result: { id: contractorId } } = z.object({ result: z.object({ id: z.uuid() }) })
+        .parse(await readCoverageTool(studioAdmin, "get_action_status", { id: contractor.id }));
+      const contractors = await readCoverageTool(studioAdmin, "list_contractors", { query: contractorName, limit: 5 });
+      expect(contractors).toMatchObject({ contractors: [expect.objectContaining({ name: contractorName })] });
+      const changedDescription = "Joinery and fitted furniture";
+      const contractorChange = await prepare(studioAdmin, "update_contractor", {
+        ...contractorRequest, contractorId, description: changedDescription, cooperationStatus: "verified",
+      });
+      await approve(contractorChange, changedDescription);
+      const staleContractorChange = await prepare(studioAdmin, "update_contractor", { ...contractorRequest, contractorId });
+      const concurrentDescription = "Latest workshop profile, with fitted furniture";
+      automaticLaborSql(`begin;
+        set local role authenticated;
+        set local request.jwt.claim.sub = ${sqlText(accounts[0].id)};
+        update public.contractors set description = ${sqlText(concurrentDescription)} where id = ${sqlUuid(contractorId)};
+        commit;`);
+      await page.goto(staleContractorChange.approvalUrl);
+      await page.getByRole("button", { name: "Approve action", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "The change could not be applied." })).toBeVisible();
+      expect(await readCoverageTool(studioAdmin, "contractor_detail", { contractorId })).toMatchObject({
+        id: contractorId, description: concurrentDescription, status: "verified", website: contractorRequest.websiteUrl,
+      });
+      const staleCategory = await prepare(studioAdmin, "update_contractor", {
+        ...contractorRequest, contractorId, description: concurrentDescription, cooperationStatus: "prospective",
+      });
+      automaticLaborSql(`begin;
+        set local role authenticated;
+        set local request.jwt.claim.sub = ${sqlText(accounts[0].id)};
+        select public.rename_contractor_category(${sqlUuid(categoryId)}, 'Renamed fixture workshop');
+        commit;`);
+      await page.goto(staleCategory.approvalUrl);
+      await page.getByRole("button", { name: "Approve action", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "The change could not be applied." })).toBeVisible();
+      expect(await readCoverageTool(studioAdmin, "contractor_detail", { contractorId })).toMatchObject({ status: "verified" });
+
+      const templates = z.object({
+        template: feedbackTemplateSchema, draft: feedbackTemplateSchema, revision: z.number(),
+      });
+      const initialSurvey = templates.parse(await readCoverageTool(studioAdmin, "feedback_template", {}));
+      const surveyTitle = "Project experience survey";
+      const surveyConfig = { ...initialSurvey.draft, title: surveyTitle };
+      const draftSurvey = await prepare(studioAdmin, "save_feedback_template", {
+        config: surveyConfig, revision: initialSurvey.revision, publish: false,
+      });
+      await approve(draftSurvey, surveyTitle);
+      const draft = templates.parse(await readCoverageTool(studioAdmin, "feedback_template", {}));
+      expect(draft).toMatchObject({
+        draft: { title: surveyTitle }, template: { title: initialSurvey.template.title }, revision: initialSurvey.revision + 1,
+      });
+      const publishSurvey = await prepare(studioAdmin, "save_feedback_template", {
+        config: draft.draft, revision: draft.revision, publish: true,
+      });
+      await approve(publishSurvey, surveyTitle);
+      expect(await readCoverageTool(studioAdmin, "feedback_template", {})).toMatchObject({ template: { title: surveyTitle } });
+      const invitationRequest = await prepare(studioAdmin, "create_project_feedback", {
+        projectId: createdProjectId, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      });
+      await approve(invitationRequest, "No message will be sent");
+      const invitationStatus = await readCoverageTool(studioAdmin, "get_action_status", { id: invitationRequest.id });
+      expect(invitationStatus).toMatchObject({
+        result: { invitationId: expect.any(String), status: "prepared", projectUrl: expect.stringContaining(createdProjectId) },
+      });
+      expect(JSON.stringify(invitationStatus)).not.toMatch(/[a-f0-9]{64}/);
+      expect(await readCoverageTool(studioAdmin, "feedback_summary", {})).toMatchObject({ responses: 0, satisfaction: null });
+
+    } finally {
+      await studioAdmin.close();
+    }
+    await signInLocalTestUser(page, accounts[0]);
 
     const equipmentId = randomUUID();
-    const workstationId = randomUUID();
-    automaticLaborSql(`insert into public.workstations(id,studio_id,number,name) values
-      (${sqlUuid(workstationId)},${sqlUuid(ownStudio)},11,'Fixture workstation');
-      insert into public.equipment(id,studio_id,equipment_type,display_name)
+    const newWorkstation = await prepare(sensitive, "create_workstations", {
+      workstations: [{ number: 11, workstationType: "office", name: "Fixture workstation", assignedEmployeeId: null }],
+    });
+    await approve(newWorkstation, "#11 · office · Fixture workstation · Unassigned");
+    const { result: { workstationIds: [workstationId] } } = z.object({ result: z.object({ workstationIds: z.tuple([z.uuid()]) }) })
+      .parse(await readCoverageTool(sensitive, "get_action_status", { id: newWorkstation.id }));
+    automaticLaborSql(`insert into public.equipment(id,studio_id,equipment_type,display_name)
       values (${sqlUuid(equipmentId)},${sqlUuid(ownStudio)},'monitor','Native equipment fixture');`);
     const assignment = await prepare(sensitive, "assign_equipment", { equipmentId, workstationId });
     await approve(assignment, "Native equipment fixture");
@@ -1456,6 +1544,13 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     await approve(workstationAssignment, "11 · Fixture workstation");
     expect(await readCoverageTool(sensitive, "list_workstations", {})).toMatchObject({
       items: [expect.objectContaining({ id: workstationId, assigned_employee_id: accounts[1].id })],
+    });
+    const metadataEdit = await prepare(sensitive, "update_workstation_metadata", {
+      workstationId, number: 11, workstationType: "office", name: "Fixture production workstation",
+    });
+    await approve(metadataEdit, "Fixture workstation → Fixture production workstation");
+    expect(await readCoverageTool(sensitive, "list_workstations", {})).toMatchObject({
+      items: [expect.objectContaining({ id: workstationId, assigned_employee_id: accounts[1].id, name: "Fixture production workstation" })],
     });
     const serviceStart = await prepare(sensitive, "start_equipment_service", {
       equipmentId, eventType: "repair", startedOn: workDay, serviceProvider: null, notes: "Fixture monitor backlight repair",
@@ -1526,6 +1621,25 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
         expect.objectContaining({ amount: expect.stringMatching(/^60(?:\.0+)?$/) }),
       ]) });
       expect(recognized).toMatchObject({ currency: "UAH", basis: "recognized_actuals", pnl: { hasReviewOrFxGaps: true } });
+      const [budget, forecast, projectFinance] = await Promise.all([
+        readCoverageTool(finance, "finance_budgets", { year: Number(workDay.slice(0, 4)) }),
+        readCoverageTool(finance, "finance_saved_forecasts", {}),
+        readCoverageTool(finance, "finance_project_reports", { projectId: createdProjectId }),
+      ]);
+      expect(budget).toMatchObject({ currency: "UAH", setupFinalized: true, budgets: expect.any(Array) });
+      expect(forecast).toMatchObject({ snapshots: [], nextOffset: null });
+      expect(projectFinance).toMatchObject({ projects: [expect.objectContaining({ id: createdProjectId })] });
+      const { result: { id: movementId } } = z.object({ result: z.object({ id: z.uuid() }) })
+        .parse(await readCoverageTool(finance, "get_action_status", { id: approvedPayment.id }));
+      const reversalReason = "Correct the fixture settlement";
+      const reversal = await prepare(finance, "reverse_finance_movement", { movementId, reason: reversalReason });
+      await approve(reversal, reversalReason);
+      expect(await readCoverageTool(finance, "finance_expected_items", { direction: "incoming" })).toMatchObject({
+        items: [expect.objectContaining({ id: expectedItemId, remainingAmount: "100", settledAmount: "0" })],
+      });
+      expect(await readCoverageTool(finance, "finance_balances", {})).toMatchObject({
+        accounts: [expect.objectContaining({ id: accountId, recordedBalance: "0" })],
+      });
     } finally {
       await finance.close();
     }
@@ -1541,6 +1655,19 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     expect(statusUpdate.isError).toBeFalsy();
     await approve(preparedSchema.parse(statusUpdate.structuredContent), "MCP entrance layout");
     expect(await readCoverageTool(other, "task_detail", { taskId: coverageTaskId })).toMatchObject({ status: "todo" });
+
+    const correctionTaskId = randomUUID();
+    automaticLaborSql(`insert into public.tasks(id,project_id,title,stage,status,assignee_id,created_by) values
+      (${sqlUuid(correctionTaskId)},${sqlUuid(ownProjectId)},'MCP completed storefront','stage_1','completed',
+        ${sqlUuid(accounts[1].id)},${sqlUuid(accounts[0].id)});`);
+    const correctionDescription = "Adjust fixture storefront proportions";
+    const correctionCreate = await prepare(other, "create_task_correction", {
+      taskId: correctionTaskId, description: correctionDescription, dueDate: null, reviewerIds: [accounts[0].id],
+    });
+    await approve(correctionCreate, correctionDescription);
+    expect(await readCoverageTool(other, "task_collection", { taskId: correctionTaskId, collection: "corrections" })).toMatchObject({
+      items: [expect.objectContaining({ description: correctionDescription, assignee_id: accounts[1].id })],
+    });
 
     const recurringEdit = await prepare(other, "edit_calendar_occurrence", {
       seriesId: coverageSeriesId, occurrenceStart: "2026-11-03T08:00:00Z",
@@ -1572,10 +1699,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     const invitation = await service.from("calendar_event_invites").select("id")
       .eq("event_id", meeting.data.id).eq("user_id", accounts[1].id).single().throwOnError();
 
-    await createAccount(vacationReviewer);
     automaticLaborSql(`begin;
-      update private.ai_integration_pilot set user_ids=array_append(user_ids,${sqlUuid(vacationReviewer.id)})
-      where studio_id=${sqlUuid(ownStudio)};
       update public.studio_members set joined_at=(current_date-interval '1 year')::date
       where studio_id=${sqlUuid(ownStudio)} and user_id=${sqlUuid(accounts[1].id)};
       commit;`);
@@ -1585,7 +1709,40 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     const employee = await connect(standardScopes, writeConsent);
     const vacationDay = getKyivDateOnly(new Date(Date.now() + 30 * 86_400_000));
     let requestId: string;
+    let requestToReject: string;
+    let correctionRoundId: string;
     try {
+      const visitTitle = "Employee site visit fixture";
+      const visit = await prepare(employee, "create_operational_calendar_event", {
+        eventType: "site_visit", title: visitTitle, projectId: ownProjectId, allDay: false,
+        startsAt: `${workDay}T15:00:00+02:00`, endsAt: `${workDay}T16:00:00+02:00`, location: "Fixture project site",
+      });
+      await approve(visit, visitTitle);
+      const { result: { eventId: visitId } } = z.object({ result: z.object({ eventId: z.uuid() }) })
+        .parse(await readCoverageTool(employee, "get_action_status", { id: visit.id }));
+      expect(await readCoverageTool(employee, "calendar_event_details", { eventId: visitId })).toMatchObject({
+        participants: [expect.objectContaining({ id: accounts[1].id })],
+      });
+      const { items: [correction] } = z.object({ items: z.tuple([z.object({ id: z.uuid() })]) })
+        .parse(await readCoverageTool(employee, "task_collection", { taskId: coverageTaskTwoId, collection: "corrections" }));
+      const revisedCorrection = "Verify the revised entrance schedule";
+      const editCorrection = await prepare(employee, "manage_task_correction", {
+        taskId: coverageTaskTwoId, correctionId: correction.id, action: "update", description: revisedCorrection,
+        assigneeId: accounts[1].id, reviewerIds: [accounts[0].id], dueDate: null,
+      });
+      await approve(editCorrection, revisedCorrection);
+      const submitCorrection = await prepare(employee, "manage_task_correction", {
+        taskId: coverageTaskTwoId, correctionId: correction.id, action: "submit",
+      });
+      await approve(submitCorrection, "internal_review");
+      expect(await readCoverageTool(employee, "task_detail", { taskId: coverageTaskTwoId })).toMatchObject({ status: "completed" });
+      expect(await readCoverageTool(employee, "task_collection", { taskId: coverageTaskTwoId, collection: "corrections" })).toMatchObject({
+        items: [expect.objectContaining({ id: correction.id, description: revisedCorrection, status: "internal_review" })],
+      });
+      const { items: [correctionRound] } = z.object({ items: z.tuple([z.object({ id: z.uuid() })]) }).parse(
+        await readCoverageTool(employee, "task_collection", { taskId: coverageTaskTwoId, collection: "review_rounds" }),
+      );
+      correctionRoundId = correctionRound.id;
       const response = await prepare(employee, "respond_calendar_invitation", { inviteId: invitation.data.id, response: "accepted" });
       await approve(response, meetingTitle);
       expect(await readCoverageTool(employee, "get_action_status", { id: response.id })).toMatchObject({
@@ -1599,11 +1756,37 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
         .parse(await readCoverageTool(employee, "get_action_status", { id: vacation.id }));
       requestId = result.result.requestId;
       expect((await employee.listTools()).tools.map(({ name }) => name)).not.toContain("approve_time_off_request");
+
+      const requestDayOff = async (daysInFuture: number) => {
+        const workDate = getKyivDateOnly(new Date(Date.now() + daysInFuture * 86_400_000));
+        const dayOff = await prepare(employee, "request_time_off", {
+          requestType: "day_off", startDate: workDate, endDate: workDate, allDay: true,
+          privateNote: "Personal appointment for coverage fixture",
+        });
+        await approve(dayOff, `${workDate} – ${workDate}`);
+        return { workDate, requestId: z.object({ result: z.object({ requestId: z.uuid() }) })
+          .parse(await readCoverageTool(employee, "get_action_status", { id: dayOff.id })).result.requestId };
+      };
+      const requestToCancel = await requestDayOff(40);
+      const cancel = await prepare(employee, "cancel_time_off_request", { requestId: requestToCancel.requestId });
+      await approve(cancel, `${requestToCancel.workDate} – ${requestToCancel.workDate}`);
+      expect(await readCoverageTool(employee, "get_action_status", { id: cancel.id })).toMatchObject({ result: { status: "cancelled" } });
+      requestToReject = (await requestDayOff(45)).requestId;
     } finally {
       await employee.close();
     }
 
     await signInLocalTestUser(page, accounts[0]);
+    const correctionReview = await prepare(other, "resolve_task_review", { taskId: coverageTaskTwoId, roundId: correctionRoundId, action: "approved" });
+    await approve(correctionReview, "Review round approved");
+    expect(await readCoverageTool(other, "task_detail", { taskId: coverageTaskTwoId })).toMatchObject({ status: "completed" });
+    expect(await readCoverageTool(other, "task_collection", { taskId: coverageTaskTwoId, collection: "review_rounds" })).toMatchObject({
+      items: [expect.objectContaining({ id: correctionRoundId, result: "approved" })],
+    });
+    const reviewNote = "Fixture coverage conflict";
+    const rejection = await prepare(other, "reject_time_off_request", { requestId: requestToReject, reviewNote });
+    await approve(rejection, reviewNote);
+    expect(await readCoverageTool(other, "get_action_status", { id: rejection.id })).toMatchObject({ result: { status: "rejected" } });
     const firstReview = await prepare(other, "approve_time_off_request", { requestId });
     await approve(firstReview, "0 of 2");
     expect(await readCoverageTool(other, "get_action_status", { id: firstReview.id })).toMatchObject({

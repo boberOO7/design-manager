@@ -56,7 +56,7 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
   const all = await catalog(MCP_SCOPES);
   const names = all.map((tool) => tool.name);
-  expect(new Set(names).size).toBe(123);
+  expect(new Set(names).size).toBe(130);
   expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(57);
   expect(names).toEqual(expect.arrayContaining([
     "search_crm_leads", "finance_actuals", "record_finance_movement", "create_submission",
@@ -65,6 +65,8 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
     "finance_recognized_profitability", "remove_project_member", "save_internal_work_log_entry", "convert_crm_lead_to_project",
     "list_template_folders", "create_template_folder", "rename_template_folder", "move_templates_to_folder",
     "create_project_work_direction", "update_project_work_direction", "reorder_project_work_direction", "set_project_work_direction_status",
+    "create_operational_calendar_event", "replace_calendar_event_participants", "create_workstations", "update_workstation_metadata",
+    "manage_task_correction", "resolve_task_review", "reverse_finance_movement",
   ]));
   const standard = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).map(({ name }) => name);
   expect(standard).toEqual(expect.arrayContaining(["create_task", "save_work_log_entry", "get_action_status"]));
@@ -73,9 +75,12 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   expect(standard).not.toContain("record_finance_movement");
   expect(standard).not.toContain("create_submission");
   expect(standard).not.toContain("start_equipment_service");
+  expect(standard).not.toContain("create_workstations");
   expect(standard).not.toContain("finance_recognized_profitability");
+  expect(standard).not.toContain("reverse_finance_movement");
   const employee = (await catalog(MCP_SCOPES, "employee")).map(({ name }) => name);
   expect(employee).toContain("create_submission");
+  expect(employee).toContain("create_operational_calendar_event");
   expect(employee).not.toContain("finance_actuals");
   expect(employee).not.toContain("search_crm_leads");
   expect(employee).not.toContain("assign_project_member");

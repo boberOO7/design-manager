@@ -91,6 +91,7 @@ async function prepareTimeOffReview(input: z.infer<typeof timeOffReviewInput>, a
       { label: "Time", value: data.all_day ? "All day" : `${data.start_time ?? ""}–${data.end_time ?? ""}` },
       { label: "Approvals", value: `${approvalsResult.count} of ${requiredApprovals}` },
       { label: "Decision", value: decision },
+      ...(input.reviewNote ? [{ label: "Review note", value: input.reviewNote }] : []),
     ],
     snapshot: { status: data.status, updatedAt: data.updated_at, action: decision },
   };
@@ -435,11 +436,11 @@ export const operationsActions = [
     name: "create_task_correction",
     title: "Create a task correction",
     requestSchema: createTaskCorrectionInput,
-    endpoint: "POST /rest/v1/rpc/update_task_correction",
+    endpoint: "POST /rest/v1/rpc/ai_integration_create_task_correction",
     async prepare(input, actor) {
       const client = await createClient();
       const { data: task, error } = await client.from("tasks")
-        .select("id,title,status,assignee_id,project_id,project:projects!tasks_project_id_fkey!inner(studio_id,name,status,archived_at)")
+        .select("id,title,status,assignee_id,project_id,updated_at,project:projects!tasks_project_id_fkey!inner(studio_id,name,status,archived_at)")
         .eq("id", input.taskId).eq("project.studio_id", actor.studioId).maybeSingle();
       if (error || !task || task.status !== "completed" || task.project.archived_at || task.project.status === "archived") {
         throw new Error("Corrections can only be created for a completed, active task.");
@@ -473,21 +474,15 @@ export const operationsActions = [
           { label: "Due date", value: input.dueDate ?? "No due date" },
           { label: "Reviewers", value: reviewerIds.map((id) => names.get(id) ?? "Unavailable").join(", ") },
         ],
-        snapshot: { taskStatus: task.status, projectStatus: task.project.status, reviewerIds: taskReviewers.map(({ reviewer_id }) => reviewer_id) },
+        snapshot: { taskStatus: task.status, taskUpdatedAt: task.updated_at, projectStatus: task.project.status, assigneeId, reviewerIds },
       };
     },
-    async execute(input, actor) {
+    async execute(input) {
       const client = await createClient();
-      const { data, error } = await client.rpc("update_task_correction", {
-        p_task_id: input.taskId,
-        p_action: "create",
-        p_description: input.description,
-        ...(input.assigneeId ? { p_assignee_id: input.assigneeId } : {}),
-        p_due_date: input.dueDate ?? undefined,
-        ...(input.reviewerIds.length ? { p_reviewer_ids: input.reviewerIds } : {}),
-      });
-      if (error || !data) return { status: error ? "failed" : "uncertain" };
-      return { status: "completed", result: { correctionId: data, taskId: input.taskId } };
+      const { data, error } = await client.rpc("ai_integration_create_task_correction");
+      const created = z.uuid().safeParse(data);
+      if (error || !created.success) return { status: error ? "failed" : "uncertain" };
+      return { status: "completed", result: { correctionId: created.data, taskId: input.taskId } };
     },
   }),
   defineDomainAction({

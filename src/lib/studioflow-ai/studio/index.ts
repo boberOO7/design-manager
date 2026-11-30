@@ -85,7 +85,7 @@ export const studioReads = [
   defineDomainRead({
     name: "feedback_template",
     title: "Survey template",
-    description: "Read the published client survey template and revision. Administrator access required.",
+    description: "Read the published client survey template, its current draft, and revision. Administrator access required.",
     scope: MCP_CONFIDENTIAL_SCOPE,
     adminOnly: true,
     inputSchema: z.object({}),

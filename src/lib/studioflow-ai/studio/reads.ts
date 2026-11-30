@@ -3,8 +3,8 @@ import "server-only";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
-import { getStudioProjectTemplates } from "@/data/queries/project-templates";
-import { getStudioChecklistTemplates } from "@/data/queries/checklist-templates";
+import { getStudioProjectTemplatePage } from "@/data/queries/project-templates";
+import { getStudioChecklistTemplatePage } from "@/data/queries/checklist-templates";
 import { getStudioDirectionPresets } from "@/data/queries/work-direction-presets";
 import { feedbackTemplateSchema, defaultFeedbackTemplate } from "@/lib/feedback-template";
 import { literalSearchPattern, readPage } from "../reads/shared";
@@ -157,16 +157,18 @@ export async function listTemplates(input: z.input<typeof listTemplatesInput>) {
   const { kind, limit, offset } = listTemplatesInput.parse(input);
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO" || access.membership.system_role !== "admin") return null;
-  if (kind !== "project") {
-    const items = kind === "checklist"
-      ? await getStudioChecklistTemplates({ includeArchived: true })
-      : await getStudioDirectionPresets();
+  if (kind === "checklist") {
+    const { items, total } = await getStudioChecklistTemplatePage({ offset, limit });
+    return { items, total, nextOffset: offset + limit < total ? offset + limit : null };
+  }
+  if (kind === "direction") {
+    const items = await getStudioDirectionPresets();
     const page = items.slice(offset, offset + limit);
     const total = items.length;
     return { items: page, total, nextOffset: offset + limit < total ? offset + limit : null };
   }
-  const templates = await getStudioProjectTemplates();
-  const items = templates.slice(offset, offset + limit).map((template) => ({
+  const { items: templates, total } = await getStudioProjectTemplatePage({ offset, limit });
+  const items = templates.map((template) => ({
     id: template.id,
     name: template.name,
     projectType: template.projectType,
@@ -179,7 +181,7 @@ export async function listTemplates(input: z.input<typeof listTemplatesInput>) {
       id, stage, title, priority, position, checklistTemplateId, expectedWorkdays, dependencyMode, dependsOnIds,
     })),
   }));
-  return { items, total: templates.length, nextOffset: offset + limit < templates.length ? offset + limit : null };
+  return { items, total, nextOffset: offset + limit < total ? offset + limit : null };
 }
 
 export async function feedbackTemplate() {
@@ -187,11 +189,12 @@ export async function feedbackTemplate() {
   if (access.status !== "ACTIVE_STUDIO" || access.membership.system_role !== "admin") return null;
   const client = await createClient();
   const { data, error } = await client.from("feedback_templates")
-    .select("revision,published:feedback_template_versions!inner(config,version)")
+    .select("draft,revision,published:feedback_template_versions!inner(config,version)")
     .eq("studio_id", access.membership.studio_id).maybeSingle();
   if (error) throw new Error("Unable to load the survey template.", { cause: error });
   return {
     template: data ? feedbackTemplateSchema.parse(data.published.config) : defaultFeedbackTemplate,
+    draft: data ? feedbackTemplateSchema.parse(data.draft) : defaultFeedbackTemplate,
     revision: data?.revision ?? 0,
     version: data?.published.version ?? 1,
   };

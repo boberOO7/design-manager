@@ -23,6 +23,7 @@ const contractorWriteSchema = z.strictObject({
 });
 
 const contractorUpdateRequestSchema = contractorWriteSchema.extend({ contractorId: z.uuid() });
+const contractorClassificationSchema = z.object({ name: z.string(), subcategoryName: z.string().nullable() });
 
 async function contractorClassification(categoryId: string, subcategoryId: string | null, actor: DomainActor) {
   const client = await createClient();
@@ -33,9 +34,33 @@ async function contractorClassification(categoryId: string, subcategoryId: strin
     const { data: subcategory, error } = await client.from("contractor_subcategories")
       .select("id,name,category_id").eq("id", subcategoryId).eq("category_id", categoryId).maybeSingle();
     if (error || !subcategory) throw new Error("Contractor subcategory unavailable");
+    return { name: category.name, subcategoryName: subcategory.name };
   }
-  return category;
+  return { name: category.name, subcategoryName: null };
 }
+
+async function matchesContractorClassification(
+  request: z.infer<typeof contractorWriteSchema>,
+  actor: DomainActor,
+  approved: z.infer<typeof contractorClassificationSchema>,
+) {
+  const current = await contractorClassification(request.categoryId, request.subcategoryId, actor);
+  return current.name === approved.name && current.subcategoryName === approved.subcategoryName;
+}
+
+const contractorProfileSnapshot = z.object({
+  name: z.string(),
+  category_id: z.uuid(),
+  subcategory_id: z.uuid().nullable(),
+  website_url: z.string().nullable(),
+  phone: z.string().nullable(),
+  description: z.string().nullable(),
+  cooperation_status: z.enum(["verified", "prospective"]),
+});
+const contractorUpdateSnapshot = z.object({
+  profile: contractorProfileSnapshot,
+  classification: contractorClassificationSchema,
+});
 
 const createContractor = defineDomainAction({
   name: "create_contractor",
@@ -50,14 +75,20 @@ const createContractor = defineDomainAction({
       fields: [
         { label: "Name", value: request.name },
         { label: "Category", value: category.name },
+        { label: "Subcategory", value: category.subcategoryName ?? "Not provided" },
         { label: "Website", value: request.websiteUrl ?? "Not provided" },
         { label: "Phone", value: request.phone ?? "Not provided" },
         { label: "Cooperation status", value: request.cooperationStatus ?? "prospective" },
+        ...previewTextFields("Description", request.description ?? "Not provided"),
       ],
+      snapshot: category,
     };
   },
-  async execute(request, actor) {
-    const category = await contractorClassification(request.categoryId, request.subcategoryId, actor);
+  async execute(request, actor, context) {
+    const approved = contractorClassificationSchema.safeParse(context.snapshot);
+    if (!approved.success || !await matchesContractorClassification(request, actor, approved.data)) {
+      return { status: "failed" as const };
+    }
     const client = await createClient();
     const { data, error } = await client.from("contractors").insert({
       name: request.name,
@@ -84,36 +115,40 @@ const updateContractor = defineDomainAction({
   async prepare(request, actor) {
     const category = await contractorClassification(request.categoryId, request.subcategoryId, actor);
     const client = await createClient();
-    const { data: current, error } = await client.from("contractors").select("id,name,cooperation_status,category_id,subcategory_id,website_url,phone,category:contractor_categories!inner(studio_id)")
+    const { data: current, error } = await client.from("contractors")
+      .select("name,cooperation_status,category_id,subcategory_id,website_url,phone,description,category:contractor_categories!inner(studio_id)")
       .eq("id", request.contractorId).eq("category.studio_id", actor.studioId).maybeSingle();
     if (error || !current) throw new Error("Contractor unavailable");
     return {
       summary: `Update contractor ${request.name}`,
       fields: [
         { label: "Current name", value: current.name },
-      { label: "New name", value: request.name },
+        { label: "New name", value: request.name },
         { label: "Category", value: category.name },
+        { label: "Subcategory", value: category.subcategoryName ?? "Not provided" },
         { label: "Website", value: request.websiteUrl ?? "Not provided" },
         { label: "Phone", value: request.phone ?? "Not provided" },
+        { label: "Cooperation status", value: request.cooperationStatus ?? current.cooperation_status },
+        ...previewTextFields("Description", request.description ?? "Not provided"),
       ],
-      snapshot: { name: current.name, categoryId: current.category_id, subcategoryId: current.subcategory_id, websiteUrl: current.website_url, phone: current.phone, status: current.cooperation_status },
+      snapshot: { profile: contractorProfileSnapshot.parse(current), classification: category },
     };
   },
   async execute(request, actor, context) {
-    const expected = z.object({ name: z.string(), categoryId: z.uuid(), subcategoryId: z.uuid().nullable(), websiteUrl: z.string().nullable(), phone: z.string().nullable(), status: z.string() }).safeParse(context.snapshot);
-    if (!expected.success) return { status: "failed" as const };
+    const expected = contractorUpdateSnapshot.safeParse(context.snapshot);
+    if (!expected.success || !await matchesContractorClassification(request, actor, expected.data.classification)) {
+      return { status: "failed" as const };
+    }
     const client = await createClient();
-    const { data: current, error: readError } = await client.from("contractors").select("name,category_id,subcategory_id,website_url,phone,cooperation_status,category:contractor_categories!inner(studio_id)")
-      .eq("id", request.contractorId).eq("category.studio_id", actor.studioId).maybeSingle();
-    if (readError || !current || current.name !== expected.data.name || current.category_id !== expected.data.categoryId
-      || current.subcategory_id !== expected.data.subcategoryId || current.website_url !== expected.data.websiteUrl
-      || current.phone !== expected.data.phone || current.cooperation_status !== expected.data.status) return { status: "failed" as const };
-    const category = await contractorClassification(request.categoryId, request.subcategoryId, actor);
-    const { data, error } = await client.from("contractors").update({
+    let update = client.from("contractors").update({
       name: request.name, category_id: request.categoryId, subcategory_id: request.subcategoryId,
       website_url: request.websiteUrl, phone: request.phone, description: request.description,
       ...(request.cooperationStatus ? { cooperation_status: request.cooperationStatus } : {}),
-    }).eq("id", request.contractorId).select("id,cooperation_status").maybeSingle();
+    }).eq("id", request.contractorId);
+    for (const [field, value] of Object.entries(expected.data.profile)) {
+      update = value === null ? update.is(field, null) : update.eq(field, value);
+    }
+    const { data, error } = await update.select("id,cooperation_status").maybeSingle();
     return error || !data
       ? { status: "failed" as const }
       : { status: "completed" as const, result: { id: data.id, status: data.cooperation_status } };

@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(22);
 
 select ok(private.ai_integration_valid_scopes(array['studioflow:read']), 'legacy read remains valid');
 select ok(private.ai_integration_valid_scopes(array['studioflow:read','studioflow:write']), 'legacy write remains valid');
@@ -18,6 +18,10 @@ select ok(not private.ai_integration_can_use_action('record_finance_movement',
 select ok(exists (select 1 from private.ai_integration_domain_tools
   where operation='finance_recognized_profitability' and required_scope='studioflow:finance:read'
     and admin_only and mutation_endpoint is null), 'recognized profitability has a scoped read audit entry');
+select is((select count(*)::integer from private.ai_integration_domain_tools
+  where operation in ('finance_budgets','finance_saved_forecasts','finance_project_reports')
+    and required_scope='studioflow:finance:read' and admin_only and mutation_endpoint is null),
+  3, 'budget, saved forecast and project reports have scoped read audit entries');
 select ok(not private.ai_integration_can_use_action('create_lead_proposal',
   array['studioflow:read','studioflow:write'],true), 'old grants cannot request a proposal');
 select ok(not private.ai_integration_can_use_action('convert_crm_lead_to_project',

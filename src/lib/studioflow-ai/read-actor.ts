@@ -17,6 +17,7 @@ const delegatedReadRpcs = new Set([
   "/rest/v1/rpc/get_work_calendar_override_keys",
   "/rest/v1/rpc/get_finance_mcp_actuals",
   "/rest/v1/rpc/get_finance_mcp_profitability",
+  "/rest/v1/rpc/get_finance_mcp_reversal_preview",
   "/rest/v1/rpc/get_studio_feedback_summary",
   "/rest/v1/rpc/get_mcp_project_proposal_source",
   "/rest/v1/rpc/get_project_stage_configuration",

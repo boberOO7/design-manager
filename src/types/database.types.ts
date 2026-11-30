@@ -12370,6 +12370,7 @@ export type Database = {
         }
         Returns: string
       }
+      ai_integration_create_task_correction: { Args: never; Returns: string }
       ai_integration_exchange_code: {
         Args: {
           p_access_hash: string
@@ -12473,6 +12474,10 @@ export type Database = {
           scopes: string[]
         }[]
       }
+      ai_integration_manage_task_correction: {
+        Args: { p_action: string; p_correction_id: string; p_task_id: string }
+        Returns: undefined
+      }
       ai_integration_pilot_allows: {
         Args: {
           p_native_client_id: string
@@ -12529,6 +12534,16 @@ export type Database = {
           user_id: string
           write_allowed: boolean
         }[]
+      }
+      ai_integration_resolve_task_review: {
+        Args: {
+          p_action: string
+          p_comment?: string
+          p_expected_reviewer_id: string
+          p_round_id: string
+          p_task_id: string
+        }
+        Returns: undefined
       }
       ai_integration_revoke_grant: {
         Args: { p_grant_id: string }
@@ -12970,7 +12985,9 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      create_mcp_operational_calendar_event: { Args: never; Returns: string }
       create_mcp_project_work_direction: { Args: never; Returns: string }
+      create_mcp_workstations: { Args: never; Returns: string[] }
       create_office_assignment: {
         Args: {
           p_deadline?: string
@@ -13223,6 +13240,10 @@ export type Database = {
           p_studio_id: string
           p_through: string
         }
+        Returns: Json
+      }
+      get_finance_mcp_reversal_preview: {
+        Args: { p_movement_id: string; p_studio_id: string }
         Returns: Json
       }
       get_finance_movement_history_ids: {
@@ -13561,6 +13582,17 @@ export type Database = {
         }
         Returns: string
       }
+      record_ai_finance_movement_reversal: {
+        Args: {
+          p_date: string
+          p_movement_id: string
+          p_reason: string
+          p_request_id: string
+          p_snapshot: Json
+          p_studio_id: string
+        }
+        Returns: string
+      }
       record_ai_finance_transfer: {
         Args: {
           p_base_currency: string
@@ -13660,6 +13692,7 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      record_mcp_finance_reversal: { Args: never; Returns: string }
       record_mcp_finance_settlement: { Args: never; Returns: string }
       refresh_project_task_schedules: {
         Args: { p_project_ids: string[] }
@@ -13738,6 +13771,10 @@ export type Database = {
       reorder_mcp_project_work_direction: { Args: never; Returns: string }
       replace_business_trip_participants: {
         Args: { p_event_id: string; p_user_ids: string[] }
+        Returns: undefined
+      }
+      replace_mcp_calendar_event_participants: {
+        Args: never
         Returns: undefined
       }
       resolve_contractor_category: { Args: { p_name: string }; Returns: string }
@@ -14227,6 +14264,7 @@ export type Database = {
         Returns: string
       }
       update_mcp_project_work_direction: { Args: never; Returns: string }
+      update_mcp_workstation_metadata: { Args: never; Returns: string }
       update_my_avatar: { Args: { p_avatar_path?: string }; Returns: string }
       update_my_profile_birthday: {
         Args: { p_birth_date: string }
