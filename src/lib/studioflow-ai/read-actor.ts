@@ -6,6 +6,7 @@ import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
 import { createCookieClient } from "@/lib/supabase/server";
 import type { ApplicationDatabase } from "@/types/application-database";
 import type { StudioFlowAction } from "./action-inputs";
+import type { DomainAction } from "./domain-tools";
 import type { McpActor } from "./oauth/store";
 import { nativeReadCredentials } from "./oauth/native-session";
 
@@ -14,6 +15,9 @@ const delegatedReadRpcs = new Set([
   "/rest/v1/rpc/get_calendar_coworker_availability",
   "/rest/v1/rpc/get_work_log_aggregation",
   "/rest/v1/rpc/get_work_calendar_override_keys",
+  "/rest/v1/rpc/get_finance_mcp_actuals",
+  "/rest/v1/rpc/get_studio_feedback_summary",
+  "/rest/v1/rpc/get_mcp_project_proposal_source",
 ]);
 
 export function readOnlySupabaseFetch(origin: string, fetcher: typeof fetch = fetch): typeof fetch {
@@ -66,7 +70,7 @@ const permittedMutations: Record<ApprovedOperation, string> = {
 
 export function actionSupabaseFetch(
   origin: string,
-  action: { id: string; operation: ApprovedOperation; ticket: string },
+  action: { id: string; operation: string; ticket: string; endpoint?: DomainAction["endpoint"] },
   fetcher: typeof fetch = fetch,
 ): typeof fetch {
   const read = readOnlySupabaseFetch(origin, fetcher);
@@ -81,7 +85,9 @@ export function actionSupabaseFetch(
       || (endpoint === "POST /auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token")) {
       return fetcher(input, { ...init, redirect: "error", cache: "no-store" });
     }
-    if (endpoint !== permittedMutations[action.operation]) {
+    const allowedEndpoint = action.endpoint ?? Object.entries(permittedMutations)
+      .find(([operation]) => operation === action.operation)?.[1];
+    if (endpoint !== allowedEndpoint) {
       throw new Error("The approved StudioFlow action cannot use this endpoint");
     }
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -92,8 +98,8 @@ export function actionSupabaseFetch(
 
 export async function withApprovedAiAction<T>(
   actor: Actor,
-  action: { id: string; operation: ApprovedOperation; ticket: string },
-  callback: () => Promise<T>,
+  action: { id: string; operation: string; ticket: string; endpoint?: DomainAction["endpoint"] },
+  callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
 ) {
   const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
   const client = await createCookieClient(actionSupabaseFetch(base.origin, action));
@@ -101,7 +107,7 @@ export async function withApprovedAiAction<T>(
   return delegatedReadClient.run({ client }, async () => {
     const membership = await resolveMembership(actor);
     if (!membership) return { authorized: false as const };
-    return { authorized: true as const, value: await callback() };
+    return { authorized: true as const, value: await callback(membership) };
   });
 }
 

@@ -11,7 +11,8 @@ export function isTaskStage(value: string): value is TaskStage {
   return TASK_STAGES.some((stage) => stage === value) || /^custom_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 }
 
-export const taskStageSchema = z.custom<TaskStage>((value) => typeof value === "string" && isTaskStage(value), "Choose a valid project stage.");
+const taskStageError = "Choose a valid project stage.";
+export const taskStageSchema = z.string({ error: taskStageError }).refine(isTaskStage, taskStageError);
 
 export function getStageLabel(stage: string, translate: (key: string) => string, displayName?: string | null): string {
   return displayName ?? (stage.startsWith("custom_") ? stage : translate(stage));

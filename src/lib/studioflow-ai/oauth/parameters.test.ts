@@ -47,7 +47,7 @@ describe("StudioFlow OAuth discovery and request validation", () => {
     expect(await resourceMetadata().json()).toMatchObject({
       scopes_supported: ["studioflow:read", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read"],
     });
-    expect(parseRequestedScopes()).toEqual(["studioflow:read"]);
+    expect(parseRequestedScopes(undefined)).toEqual(["studioflow:read"]);
     expect(parseRequestedScopes("studioflow:read studioflow:finance:read")).toEqual(["studioflow:read", "studioflow:finance:read"]);
     vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
     expect(parseRequestedScopes("studioflow:read studioflow:write studioflow:finance:write")).toBeNull();

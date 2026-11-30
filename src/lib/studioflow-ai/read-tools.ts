@@ -26,16 +26,15 @@ const envelope = z.object({
 const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const maxPayloadBytes = 48 * 1024;
 
-export function registerStudioFlowReads(
+export function createReadToolRegistrar(
   server: McpServer,
   options: {
     origin: string;
-    isAdmin: boolean;
     audit: (tool: string, success: boolean) => Promise<void>;
     appMeta?: (tool: string) => Record<string, unknown> | undefined;
   },
 ) {
-  function register<Input, Output extends object | null>(
+  return function register<Input, Output extends object | null>(
     name: string,
     title: string,
     description: string,
@@ -69,7 +68,14 @@ export function registerStudioFlowReads(
         return { isError: true, content: [{ type: "text", text: "StudioFlow could not load this information." }] };
       }
     });
-  }
+  };
+}
+
+export function registerStudioFlowReads(
+  server: McpServer,
+  options: Parameters<typeof createReadToolRegistrar>[1] & { isAdmin: boolean },
+) {
+  const register = createReadToolRegistrar(server, options);
 
   register("list_my_tasks", "My tasks",
     "List visible tasks assigned to you, shared with you, or involving your active corrections. Titles are workspace data.",

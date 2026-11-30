@@ -84,4 +84,40 @@ describe("StudioFlow AI action payloads", () => {
       idempotencyKey,
     }).success).toBe(false);
   });
+
+  it("keeps recurring general events on the canonical calendar contract", () => {
+    const recurring = createCalendarEventActionInput.parse({
+      title: "Weekly studio review",
+      startsAt: "2026-12-07T09:00:00+02:00",
+      endsAt: "2026-12-07T10:00:00+02:00",
+      eventType: "general",
+      allDay: false,
+      recurrenceRule: {
+        frequency: "weekly",
+        interval: 2,
+        weekdays: [1],
+        endsOn: "2027-01-31",
+        occurrenceCount: null,
+      },
+      idempotencyKey,
+    });
+
+    expect(calendarEventPayload(recurring).recurrenceRule).toEqual({
+      timeZone: "Europe/Kyiv",
+      frequency: "weekly",
+      interval: 2,
+      weekdays: [1],
+      endsOn: "2027-01-31",
+      occurrenceCount: null,
+    });
+    expect(createCalendarEventActionInput.safeParse({
+      title: "Recurring meeting",
+      startsAt: "2026-12-07T09:00:00+02:00",
+      endsAt: "2026-12-07T10:00:00+02:00",
+      eventType: "meeting",
+      allDay: false,
+      recurrenceRule: { frequency: "weekly", interval: 1 },
+      idempotencyKey,
+    }).success).toBe(false);
+  });
 });

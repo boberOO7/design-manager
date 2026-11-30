@@ -7,7 +7,8 @@ import { z } from "zod";
 const local = z.object({ API_URL: z.url(), SERVICE_ROLE_KEY: z.string() });
 const sqlId = (value: string) => `'${z.uuid().parse(value)}'::uuid`;
 export function automaticLaborSql(statement: string) {
-  return execFileSync("docker", ["exec", "-i", "supabase_db_design-manager", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
+  const database = process.env.STUDIOFLOW_AI_TEST_DB_CONTAINER ?? "supabase_db_design-manager";
+  return execFileSync("docker", ["exec", "-i", database, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
     input: statement, encoding: "utf8",
   }).trim();
 }

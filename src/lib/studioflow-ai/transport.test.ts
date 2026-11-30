@@ -136,3 +136,18 @@ it("sends the approval ticket only to the authorized mutation on the configured 
   const tickets = downstream.mock.calls.map(([, init]) => new Headers(init?.headers).get("x-studioflow-approved-action"));
   expect(tickets).toEqual([null, null, "approved-intent.server-ticket"]);
 });
+
+it("keeps a scoped domain ticket on one method and endpoint", async () => {
+  const downstream = vi.fn<typeof fetch>(async () => new Response());
+  const execute = actionSupabaseFetch(origin, {
+    id: "approved-intent", operation: "record_finance_expected_payment", ticket: "server-ticket",
+    endpoint: "POST /rest/v1/rpc/record_ai_finance_expected_payment",
+  }, downstream);
+  await execute(origin + "/rest/v1/rpc/get_finance_mcp_actuals?select=groups");
+  const endpoint = origin + "/rest/v1/rpc/record_ai_finance_expected_payment";
+  await execute(endpoint, { method: "POST" });
+  await expect(execute(endpoint, { method: "PATCH" })).rejects.toThrow();
+  await expect(execute(origin + "/rest/v1/rpc/record_finance_expected_payment", { method: "POST" })).rejects.toThrow();
+  const tickets = downstream.mock.calls.map(([, init]) => new Headers(init?.headers).get("x-studioflow-approved-action"));
+  expect(tickets).toEqual([null, "approved-intent.server-ticket"]);
+});

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { instantToDateOnly, zonedWallTimeToIso } from "@/lib/calendar";
 import { isTaskStage } from "@/lib/task-stages";
 import { taskStatusUpdateSchema } from "@/lib/validation/task";
-import { calendarEventSchema } from "@/lib/validation/calendar";
+import { calendarEventSchema, calendarRecurrenceRuleSchema } from "@/lib/validation/calendar";
 import { TASK_PRIORITY_VALUES, TASK_STATUS_VALUES } from "@/types/tasks";
 import { TASK_MILESTONE_STATUSES } from "@/lib/task-deadlines";
 
@@ -37,6 +37,7 @@ const calendarEventBase = z.strictObject({
   meetingMode: z.enum(["offline", "online"]).nullable().optional(),
   location: z.string().trim().max(300).optional(),
   meetingUrl: z.string().trim().max(1000).optional(),
+  recurrenceRule: calendarRecurrenceRuleSchema,
   description: z.string().trim().max(5000).optional(),
   attendeeIds: z.array(z.uuid()).max(12).default([]),
 });
@@ -44,6 +45,9 @@ const calendarEventBase = z.strictObject({
 function normalizedCalendarEvent<Input extends z.infer<typeof calendarEventBase>>(value: Input) {
   return {
     ...value,
+    recurrenceRule: value.recurrenceRule && !value.allDay
+      ? { ...value.recurrenceRule, timeZone: value.recurrenceRule.timeZone ?? "Europe/Kyiv" }
+      : value.recurrenceRule,
     meetingMode: value.eventType === "meeting" || value.eventType === "presentation"
       ? value.meetingMode ?? "offline"
       : null,
@@ -96,5 +100,6 @@ export function calendarEventPayload(value: ReturnType<typeof normalizedCalendar
     eventType: value.eventType,
     meetingMode: value.meetingMode,
     allDay: value.allDay,
+    recurrenceRule: value.recurrenceRule,
   };
 }

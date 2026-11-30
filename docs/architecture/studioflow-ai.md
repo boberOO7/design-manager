@@ -44,6 +44,17 @@ used for that login. DCR and configured clients use exact registered redirects.
 The personal connection list assigns activity to individual grants when a tool
 call succeeds. Earlier audit rows have no per-grant activity timestamp.
 
+Coverage 3.0 has an independent release switch and four opt-in scope groups.
+`studioflow:crm` covers sales and lead proposals, `studioflow:confidential`
+covers supported contractor, equipment, submissions and feedback capabilities,
+and `studioflow:finance:read` and `studioflow:finance:write` separate ledger
+reads from requests to post. Finance writes require the general write scope
+and finance read consent so a user can review the actual financial context.
+The OAuth code records only requested and selectively approved groups. An
+existing grant keeps its original scopes. The native Data API verifies each
+allowlisted path against the live scope and current StudioFlow role before
+applying RLS.
+
 Action tools require `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, a studio administrator
 enabling actions, and a connection with explicit user consent for
 `studioflow:write` alongside `studioflow:read`. The flag defaults to false.
@@ -61,6 +72,14 @@ items and the calendar invitation set to the approved payload. The database
 commits `guarded_write_at` with the domain changes, so it can report completion
 after a failed response and prevent replay. Status changes also compare the
 approved prior status and `updated_at`.
+
+For 3.0, the database binds each execution ticket to one cataloged mutation.
+The browser worker rebuilds the preview from current data before executing.
+Guards for financial postings, project and task workflows, and commercial
+proposals enforce approved values or source versions inside the transaction
+before calling the canonical operation. `get_action_status` can only return
+the status and bounded receipt for the requesting grant, while the grant,
+tenant, and actor can still use that operation.
 
 The action catalog caps incoming intent requests at 300 per minute across
 studios. The `20261129162300_ai_integration_prune_cadence.sql` migration
@@ -118,6 +137,7 @@ Settings → AI integrations. The worker only creates an in-app notification.
 | `STUDIOFLOW_AI_OAUTH_CLIENTS` | Optional JSON array of statically configured OAuth clients and exact redirects. |
 | `STUDIOFLOW_AI_DCR_REDIRECT_URIS` | Space-delimited exact redirect allowlist for dynamic client registration. |
 | `STUDIOFLOW_AI_ACTIONS_ENABLED` | Enables the action-consent surface. Defaults to false and requires a separate studio opt-in and connection consent. |
+| `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` | Advertises the 3.0 catalog and opt-in domain scopes on the existing pilot. Defaults to false. Individual writes still require action activation and approval. |
 
 The [production runbook](../../integrations/studioflow-ai/production-runbook.md)
 defines the migration, signing-key, read-only pilot and rollback sequence.

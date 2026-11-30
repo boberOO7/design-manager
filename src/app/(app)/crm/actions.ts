@@ -5,12 +5,12 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { getCrmCandidateCycles, getCrmLeadHistory, type CrmLeadHistory } from "@/data/queries/crm";
-import { parseCrmBudgetInput } from "@/lib/crm-budget";
 import { resolveCrmFollowUpAt } from "@/lib/crm";
 import { scheduleGoogleCalendarReconciliation } from "@/lib/google-calendar/queue";
 import { zonedWallTimeToIso } from "@/lib/calendar";
 import { normalizePhoneForCountry } from "@/lib/ukrainian-phone";
 import { createClient } from "@/lib/supabase/server";
+import { buildCrmLeadWriteRecord } from "@/lib/studioflow-ai/crm/lead-write";
 import {
   crmCandidateContactSchema,
   crmCandidateSchema,
@@ -22,10 +22,6 @@ import {
   resolveCrmLeadSourceValue,
   type CrmActionState,
 } from "@/lib/validation/crm";
-
-function nullable(value: string) {
-  return value || null;
-}
 
 async function failure(error: z.ZodError): Promise<CrmActionState> {
   const t = await getTranslations("Crm");
@@ -77,44 +73,20 @@ export async function saveLead(leadId: string | null, _state: CrmActionState, fo
   const parsed = crmLeadSchema.safeParse(formValues(formData));
   if (!parsed.success) return failure(parsed.error);
   const value = parsed.data;
-  const source = resolveCrmLeadSourceValue(value.source, value.source_custom);
-  const budget = value.budget_amount ? parseCrmBudgetInput(value.budget_amount, value.budget_currency) : null;
-  const needsLegacyRecord = value.country_code === "__legacy__" || (leadId !== null && value.budget_amount === "") || (value.budget_amount !== "" && budget === null);
+  const needsLegacyRecord = value.country_code === "__legacy__" || (leadId !== null && value.budget_amount === "");
   const legacyResult = needsLegacyRecord && leadId
     ? await crm.supabase.from("crm_leads").select("country, country_code, budget_note, budget_amount, budget_currency").eq("id", leadId).eq("studio_id", crm.admin.studio_id).maybeSingle()
     : null;
-  const legacyLead = legacyResult?.data ?? null;
-  const preservesLegacyCountry = value.country_code === "__legacy__" && Boolean(legacyLead?.country) && legacyLead?.country_code === null;
-  const preservesLegacyBudget = value.budget_amount === "" && legacyLead?.budget_amount === null && legacyLead?.budget_currency === null && Boolean(legacyLead?.budget_note);
-  if (value.country_code === "__legacy__" && !preservesLegacyCountry) {
-    return { error: t("validation.correctFields"), fieldErrors: { country_code: t("validation.invalidField") } };
+  const built = buildCrmLeadWriteRecord(value, legacyResult?.data ?? null, {
+    includeStatus: leadId === null,
+    internalNotes: value.internal_notes,
+  });
+  if ("error" in built) {
+    const field = built.error === "invalid_country" ? "country_code" : "budget_amount";
+    const message = built.error === "invalid_country" ? t("validation.invalidField") : t("validation.invalidBudget");
+    return { error: t("validation.correctFields"), fieldErrors: { [field]: message } };
   }
-  if (value.budget_amount !== "" && budget === null) {
-    return { error: t("validation.correctFields"), fieldErrors: { budget_amount: t("validation.invalidBudget") } };
-  }
-  const record = {
-    client_name: value.client_name,
-    company: nullable(value.company),
-    email: nullable(value.email),
-    phone: nullable(normalizePhoneForCountry(value.phone, value.country_code)),
-    source: nullable(source),
-    request_description: nullable(value.request_description),
-    expected_project_type: nullable(value.expected_project_type),
-    expected_project_type_custom: value.expected_project_type === "other" ? nullable(value.expected_project_type_custom) : null,
-    city: nullable(value.city),
-    site_address: nullable(value.site_address),
-    city_geonames_id: value.city_geonames_id === "" ? null : value.city_geonames_id,
-    country: preservesLegacyCountry ? legacyLead?.country ?? null : null,
-    country_code: value.country_code === "__legacy__" ? null : value.country_code,
-    approximate_area: value.approximate_area === "" ? null : value.approximate_area,
-    budget_amount: budget?.amount ?? null,
-    budget_currency: budget?.currency ?? null,
-    budget_note: preservesLegacyBudget ? legacyLead?.budget_note ?? null : null,
-    responsible_admin_id: nullable(value.responsible_admin_id),
-    first_contact_date: value.first_contact_date,
-    next_contact_at: resolveCrmFollowUpAt(value.next_contact_date, value.next_contact_time),
-    internal_notes: nullable(value.internal_notes),
-  };
+  const record = built.record;
   const result = leadId
     ? await crm.supabase.from("crm_leads").update(record).eq("id", leadId).eq("studio_id", crm.admin.studio_id).select("id").maybeSingle()
     : await crm.supabase.from("crm_leads").insert({ ...record, status: value.status, studio_id: crm.admin.studio_id }).select("id").single();

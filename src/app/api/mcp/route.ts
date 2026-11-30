@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { registerStudioFlowActions } from "@/lib/studioflow-ai/action-tools";
 import { registerStudioFlowApps, studioFlowAppMeta } from "@/lib/studioflow-ai/apps";
 import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { registerStudioFlowDomainTools } from "@/lib/studioflow-ai/domain-catalog";
 import { registerStudioFlowIntelligence } from "@/lib/studioflow-ai/intelligence";
 import { trustedRateSource } from "@/lib/studioflow-ai/oauth/rate-source";
 import { auditMcpTool, authorizeMcpAccess } from "@/lib/studioflow-ai/oauth/store";
@@ -29,6 +30,7 @@ async function serve(request: Request) {
         appMeta: studioFlowAppMeta,
       });
       registerStudioFlowActions(server, config, actor, membership);
+      registerStudioFlowDomainTools(server, config, actor, membership);
       return respond(server);
     });
     return result.authorized ? result.value : null;

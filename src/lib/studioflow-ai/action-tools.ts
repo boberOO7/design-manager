@@ -10,11 +10,46 @@ import {
   addTaskCommentActionInput, createCalendarEventActionInput, createTaskActionInput,
   updateStatusActionInput, type StudioFlowAction,
 } from "./action-inputs";
-import type { AiIntegrationConfig } from "./config";
+import { isMcpCoverageV3Enabled, type AiIntegrationConfig } from "./config";
 import { consumeOAuthRate, type McpActor } from "./oauth/store";
+import type { DomainJson } from "./domain-tools";
 
-const preparedOutput = z.object({ id: z.uuid(), status: z.string(), approvalUrl: z.url(), expiresAt: z.string() });
-const operationInstructions = "StudioFlow opens an approval page for this exact request. Reuse the same idempotency key when retrying the same action.";
+export const preparedOutput = z.object({ id: z.uuid(), status: z.string(), approvalUrl: z.url(), expiresAt: z.string() });
+export const operationInstructions = "StudioFlow opens an approval page for this exact request. Reuse the same idempotency key when retrying the same action.";
+
+export async function resolveActionIntent(
+  config: AiIntegrationConfig,
+  actor: McpActor,
+  idempotencyKey: string,
+  operation: string,
+  request: DomainJson,
+  action: Record<string, DomainJson> | null = null,
+) {
+  const { data, error } = await createAdminClient().rpc("ai_integration_prepare_action", {
+    p_grant_id: actor.grantId,
+    p_user_id: actor.userId,
+    p_studio_id: actor.studioId,
+    p_issuer: config.origin,
+    p_resource: config.resource,
+    p_idempotency_key: idempotencyKey,
+    p_operation: operation,
+    p_request: request,
+    p_payload: action,
+  });
+  if (error?.code === "23505") {
+    return { isError: true, content: [{ type: "text" as const, text: "That idempotency key already belongs to a different request." }] };
+  }
+  const intent = data?.[0];
+  if (error) throw new Error("Action request unavailable");
+  if (!intent) return null;
+  const output = {
+    id: intent.id,
+    status: intent.status,
+    approvalUrl: new URL(`/settings/ai-integrations/actions/${intent.id}`, config.origin).href,
+    expiresAt: intent.expires_at,
+  };
+  return { structuredContent: output, content: [{ type: "text" as const, text: JSON.stringify(output) }] };
+}
 
 async function visibleProject(projectId: string, studioId: string) {
   const { data, error } = await (await createClient()).from("projects").select("id,name")
@@ -59,30 +94,12 @@ export function registerStudioFlowActions(
         if (!await consumeOAuthRate("mcp:action-intents", 300)) {
           return { isError: true, content: [{ type: "text", text: "Action requests are temporarily limited. Try again shortly." }] };
         }
+        const existing = await resolveActionIntent(config, actor, idempotencyKey, operation, z.json().parse(request));
+        if (existing) return existing;
         const action = await prepare(request);
-        const { data, error } = await createAdminClient().rpc("ai_integration_prepare_action", {
-          p_grant_id: actor.grantId,
-          p_user_id: actor.userId,
-          p_studio_id: actor.studioId,
-          p_issuer: config.origin,
-          p_resource: config.resource,
-          p_idempotency_key: idempotencyKey,
-          p_operation: action.operation,
-          p_request: action.request,
-          p_payload: action,
-        });
-        if (error?.code === "23505") {
-          return { isError: true, content: [{ type: "text", text: "That idempotency key already belongs to a different request." }] };
-        }
-        const intent = data?.[0];
-        if (error || !intent) throw new Error("Action request unavailable");
-        const output = {
-          id: intent.id,
-          status: intent.status,
-          approvalUrl: new URL(`/settings/ai-integrations/actions/${intent.id}`, config.origin).href,
-          expiresAt: intent.expires_at,
-        };
-        return { structuredContent: output, content: [{ type: "text", text: JSON.stringify(output) }] };
+        const prepared = await resolveActionIntent(config, actor, idempotencyKey, operation, action.request, action);
+        if (!prepared) throw new Error("Action request unavailable");
+        return prepared;
       } catch {
         return { isError: true, content: [{ type: "text", text: "StudioFlow could not prepare this action with your current access." }] };
       }
@@ -95,6 +112,9 @@ export function registerStudioFlowActions(
       return { operation: "create_task", request, projectName: project.name };
     });
     register("create_calendar_event", "Request a calendar event", createCalendarEventActionInput, async (request) => {
+      if (request.recurrenceRule && !isMcpCoverageV3Enabled()) {
+        throw new Error("Recurring calendar events require StudioFlow MCP Coverage V3.");
+      }
       const project = request.projectId ? await visibleProject(request.projectId, actor.studioId) : null;
       return { operation: "create_calendar_event", request, ...(project ? { projectName: project.name } : {}) };
     });

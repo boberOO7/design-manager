@@ -22,7 +22,10 @@ export const listWorkNotificationsInput = readPage.extend({
   path: ["until"],
 });
 
-export async function listWorkNotifications(input: z.input<typeof listWorkNotificationsInput> = {}, options: { includeTimeOff?: boolean } = {}) {
+export async function listWorkNotifications(
+  input: z.input<typeof listWorkNotificationsInput> = {},
+  options: { includeTimeOff?: boolean; notificationId?: string } = {},
+) {
   const { limit, offset, since, until, readState } = listWorkNotificationsInput.parse(input);
   const includeTimeOff = options.includeTimeOff ?? true;
   const access = await resolveActiveStudioMembership();
@@ -35,6 +38,7 @@ export async function listWorkNotifications(input: z.input<typeof listWorkNotifi
       .eq("studio_id", access.membership.studio_id)
       .eq("recipient_id", access.membership.authenticatedUserId)
       .in("notification_type", includeTimeOff ? [...workNotificationTypes] : workNotificationTypes.filter((type) => !type.startsWith("time_off_")));
+    if (options.notificationId) query = query.eq("id", options.notificationId);
     if (since) query = query.gte("created_at", since);
     if (until) query = query.lt("created_at", until);
     if (readState === "unread") query = query.is("read_at", null);

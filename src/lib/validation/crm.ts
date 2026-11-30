@@ -45,7 +45,7 @@ const optionalDateTime = z.union([z.literal(""), z.iso.datetime({ local: true })
 const optionalUuid = z.union([z.literal(""), z.uuid()]).optional().default("");
 const optionalEmail = z.string().trim().toLowerCase().max(320).refine((value) => !value || z.email().safeParse(value).success).optional().default("");
 
-export const crmLeadSchema = z.object({
+export const crmLeadBaseSchema = z.object({
   client_name: z.string().trim().min(1).max(200),
   company: optionalText(200),
   email: optionalEmail,
@@ -68,11 +68,15 @@ export const crmLeadSchema = z.object({
   next_contact_time: optionalTime,
   internal_notes: optionalText(10000),
   status: z.enum(CRM_LEAD_STATUSES).optional().default("new"),
-}).superRefine((value, context) => {
+});
+
+export function validateCrmLeadPhone(value: { phone: string; country_code: string }, context: z.RefinementCtx) {
   if (value.phone && shouldFormatAsUkrainianPhone(value.phone, value.country_code, true) && !normalizeUkrainianPhone(value.phone)) {
     context.addIssue({ code: "custom", path: ["phone"], message: "Invalid Ukrainian phone number" });
   }
-});
+}
+
+export const crmLeadSchema = crmLeadBaseSchema.superRefine(validateCrmLeadPhone);
 
 const crmCandidateSchemaBase = z.object({
   full_name: z.string().trim().min(1).max(200),

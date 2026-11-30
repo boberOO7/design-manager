@@ -5,6 +5,7 @@ import { POST as createCalendarEvent } from "@/app/api/calendar/events/route";
 import { POST as addTaskComment } from "@/app/api/tasks/[taskId]/comments/route";
 import { updateTaskStatusMutation } from "@/data/mutations/task-status";
 import { calendarEventPayload, type StudioFlowAction } from "./action-inputs";
+import { isMcpCoverageV3Enabled } from "./config";
 
 type ExecutionStatus = "completed" | "failed" | "uncertain";
 
@@ -43,6 +44,7 @@ export async function executeApprovedAction(action: StudioFlowAction, origin: st
       return response.ok ? "completed" : response.status >= 500 ? "uncertain" : "failed";
     }
     case "create_calendar_event": {
+      if (action.request.recurrenceRule && !isMcpCoverageV3Enabled()) return "failed";
       const response = await createCalendarEvent(jsonRequest(origin, "/api/calendar/events", calendarEventPayload(action.request)));
       return response.ok ? "completed" : response.status >= 500 ? "uncertain" : "failed";
     }

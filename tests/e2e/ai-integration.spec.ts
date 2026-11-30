@@ -12,6 +12,7 @@ import { z } from "zod";
 import { signInLocalTestUser } from "../helpers/auth";
 import { automaticLaborSql } from "../helpers/automatic-labor-fixture";
 import { getKyivDateOnly } from "../../src/lib/validation/project";
+import { leadQuoteTerms } from "../../src/lib/crm-proposal.test-fixtures";
 import type { Database } from "../../src/types/database.types";
 
 const local = z.object({
@@ -393,12 +394,23 @@ test.afterAll(async () => {
     delete from public.calendar_event_invites i using public.calendar_events e
       where i.event_id=e.id and e.studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from private.finance_labor_membership_events where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
+    delete from public.crm_lead_proposals where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
+    delete from public.finance_allocations where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_expected_items where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_planning_requests where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_movement_entries where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_movements where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_accounts where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_categories where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_settings where studio_id=${sqlUuid(ownStudio)};
     set local session_replication_role = origin;
     delete from public.calendar_events where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.work_log_entries where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
-    delete from public.tasks where project_id in (${sqlUuid(ownProjectId)},${sqlUuid(restrictedProjectId)},${sqlUuid(foreignProjectId)});
-    delete from public.project_members where project_id in (${sqlUuid(ownProjectId)},${sqlUuid(restrictedProjectId)},${sqlUuid(foreignProjectId)});
-    delete from public.projects where id in (${sqlUuid(ownProjectId)},${sqlUuid(restrictedProjectId)},${sqlUuid(foreignProjectId)});
+    delete from public.contractors c using public.contractor_categories category
+      where c.category_id=category.id and category.studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
+    delete from public.tasks where project_id in (select id from public.projects where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)}));
+    delete from public.project_members where project_id in (select id from public.projects where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)}));
+    delete from public.projects where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.studios where id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.ai_integration_clients where client_id = any(array[${dynamicClients.map((client) => `'${client.replaceAll("'", "''")}'`).join(",")}]::text[]);
     commit;
@@ -1059,6 +1071,9 @@ test("admin opts into native AI writes and approves exact task, status, comment,
     expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
       "create_task", "update_task_status", "add_task_comment", "create_calendar_event",
     ]));
+    for (const sensitive of ["search_crm_leads", "finance_balances", "record_finance_movement", "list_submissions"]) {
+      expect(tools.tools.map((tool) => tool.name)).not.toContain(sensitive);
+    }
 
     const taskTitle = `MCP approved task ${randomUUID()}`;
     const taskArgs = {
@@ -1174,6 +1189,249 @@ test("admin opts into native AI writes and approves exact task, status, comment,
     expect(assignedTask.status).toBe("todo");
   } finally {
     await employeeMcp.close();
+  }
+});
+
+test("v3 keeps scopes separate and approves product workflows on mobile", async ({ page, request }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_COVERAGE_V3 !== "1", "Requires local Coverage 3.0 and action flags.");
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
+  await page.goto("/settings/ai-integrations");
+  const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
+  if (await enableActions.isVisible()) await enableActions.click();
+  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+
+  const metadata = z.object({ token_endpoint: z.url(), registration_endpoint: z.url() }).parse(
+    await (await request.get(`${appOrigin}/.well-known/oauth-authorization-server`)).json(),
+  );
+  const { client_id: clientId } = z.object({ client_id: z.string() }).parse(await (await request.post(metadata.registration_endpoint, {
+    data: { client_name: "StudioFlow Coverage 3.0 acceptance", redirect_uris: [callbackUrl] },
+  })).json());
+  dynamicClients.push(clientId);
+
+  const connect = async (scopes: string[], approved: RegExp[]) => {
+    const consent = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, scopes.join(" "));
+    for (const name of approved) {
+      const permission = page.getByRole("checkbox", { name });
+      await expect(permission).not.toBeChecked();
+      await permission.focus();
+      await permission.press("Space");
+      await expect(permission).toBeChecked();
+    }
+    await page.getByRole("button", { name: "Allow access" }).click();
+    const authorization = z.object({ code: z.string(), state: z.string() }).parse(await consent.callback);
+    const tokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, authorization, consent.verifier, callbackUrl);
+    const client = new Client({ name: "studioflow-v3-acceptance", version: "1.0.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
+    }));
+    return client;
+  };
+  const sensitive = await connect(
+    ["studioflow:read", "studioflow:write", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read", "studioflow:finance:write"],
+    [/allow this connection to request write/i, /CRM and commercial proposals/i, /private work records/i, /^Finance reports and records/i],
+  );
+  const other = await connect(["studioflow:read", "studioflow:write"], [/allow this connection to request write/i]);
+  const preparedSchema = z.object({ id: z.uuid(), approvalUrl: z.url(), status: z.string() });
+  const prepare = async (client: Client, name: string, request: Record<string, unknown>) => {
+    const response = await client.callTool({ name, arguments: { idempotencyKey: randomUUID(), request } });
+    expect(response.isError, `${name}: ${JSON.stringify(response.content)}`).toBeFalsy();
+    return preparedSchema.parse(response.structuredContent);
+  };
+  const approve = async ({ approvalUrl }: z.infer<typeof preparedSchema>, expected: string) => {
+    await page.goto(approvalUrl);
+    await expect(page.getByText(expected, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Approve action", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+  };
+
+  try {
+    const names = (await sensitive.listTools()).tools.map(({ name }) => name);
+    expect(names).toEqual(expect.arrayContaining(["create_submission", "search_crm_leads", "finance_balances", "get_action_status"]));
+    expect(names).not.toContain("record_finance_movement");
+    const otherNames = (await other.listTools()).tools.map(({ name }) => name);
+    expect(otherNames).toContain("get_action_status");
+    expect(otherNames).not.toContain("create_submission");
+    expect(otherNames).not.toContain("search_crm_leads");
+    expect(otherNames).not.toContain("finance_balances");
+    const work = await prepare(other, "save_work_log_entry", { workDate: workDay, taskId: coverageTaskId, minutes: 55 });
+    await approve(work, "MCP entrance layout");
+    expect(await readCoverageTool(other, "get_action_status", { id: work.id })).toMatchObject({
+      status: "completed", result: { minutes: 55, workDate: workDay },
+    });
+    const savedTime = await service.from("work_log_entries").select("activity_kind,minutes")
+      .eq("studio_id", ownStudio).eq("user_id", accounts[0].id).eq("work_date", workDay).throwOnError();
+    expect(savedTime.data).toEqual(expect.arrayContaining([
+      { activity_kind: "task", minutes: 55 }, { activity_kind: "internal", minutes: 37 },
+    ]));
+
+    const templateId = randomUUID();
+    const templateName = "Native template fixture";
+    const projectName = "Native project created from template";
+    automaticLaborSql(`insert into public.project_templates(id,studio_id,name,project_type,is_active,is_default)
+      values (${sqlUuid(templateId)},${sqlUuid(ownStudio)},${sqlText(templateName)},'private',true,false);
+      insert into public.project_template_tasks(template_id,stage,title,priority,position)
+      values (${sqlUuid(templateId)},'stage_1','Cloned design check','normal',0);`);
+    const project = await prepare(other, "create_project_from_template", {
+      templateId,
+      project: { name: projectName, project_type: "private", country_code: "UA", total_area_m2: 20, priority: "normal", start_date: workDay },
+      stageAssignees: ["stage_1", "stage_2", "stage_3", "stage_4"].map((stage, index) =>
+        ({ stage, assigneeId: index === 0 ? accounts[1].id : null })),
+    });
+    await approve(project, templateName);
+    const { result: { projectId: createdProjectId } } = z.object({
+      status: z.literal("completed"), result: z.object({ projectId: z.uuid() }),
+    }).parse(await readCoverageTool(other, "get_action_status", { id: project.id }));
+    const clonedTask = await service.from("tasks").select("title,assignee_id").eq("project_id", createdProjectId).single().throwOnError();
+    expect(clonedTask.data).toEqual({ title: "Cloned design check", assignee_id: accounts[1].id });
+
+    const title = `Anonymous Coverage 3.0 complaint ${randomUUID()}`;
+    const input = { idempotencyKey: randomUUID(), request: {
+      type: "complaint", title, description: "The meeting room materials need a privacy screen.",
+      requestCategory: null, anonymous: true,
+    } };
+    const prepared = await sensitive.callTool({ name: "create_submission", arguments: input });
+    expect(prepared.isError, JSON.stringify(prepared.content)).toBeFalsy();
+    const action = preparedSchema.parse(prepared.structuredContent);
+    expect(action.status).toBe("pending");
+    expect(await readCoverageTool(sensitive, "get_action_status", { id: action.id })).toMatchObject({ status: "pending" });
+    const foreignStatus = await other.callTool({ name: "get_action_status", arguments: { id: action.id } });
+    expect(foreignStatus.isError).toBe(true);
+
+    const loadSubmission = async () => (await service.from("submissions").select("author_id,is_anonymous")
+      .eq("studio_id", ownStudio).eq("title", title).throwOnError()).data;
+    expect(await loadSubmission()).toEqual([]);
+    await page.goto(action.approvalUrl);
+    await expect(page.getByRole("heading", { name: "Review AI action", exact: true })).toBeVisible();
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const approveButton = page.getByRole("button", { name: "Approve action", exact: true });
+    await approveButton.focus();
+    await approveButton.press("Enter");
+    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+    expect(await loadSubmission()).toEqual([{ author_id: null, is_anonymous: true }]);
+    const result = await readCoverageTool(sensitive, "get_action_status", { id: action.id });
+    expect(result).toMatchObject({ status: "completed", result: { submitted: true, anonymous: true } });
+    expect(result).not.toHaveProperty("result.id");
+    const retry = await sensitive.callTool({ name: "create_submission", arguments: input });
+    expect(preparedSchema.parse(retry.structuredContent)).toMatchObject({ id: action.id, status: "completed" });
+    expect(await loadSubmission()).toHaveLength(1);
+
+    const leadId = randomUUID();
+    const leadName = `Avery ${randomUUID()}`;
+    automaticLaborSql(`insert into public.crm_leads(id,studio_id,client_name,email,first_contact_date,internal_notes)
+      values (${sqlUuid(leadId)},${sqlUuid(ownStudio)},${sqlText(leadName)},'avery@example.test',current_date,'PRIVATE-CRM-TEST')
+      , (gen_random_uuid(),${sqlUuid(foreignStudio)},${sqlText(leadName + " foreign")},null,current_date,'PRIVATE-FOREIGN-CRM-TEST');`);
+    const leads = await readCoverageTool(sensitive, "search_crm_leads", { query: leadName, limit: 5 });
+    expect(leads).toMatchObject({ items: [expect.objectContaining({ id: leadId })] });
+    expect(JSON.stringify(leads)).not.toContain("PRIVATE-CRM-TEST");
+    const proposal = {
+      leadId,
+      terms: leadQuoteTerms,
+      presentation: {
+        projectTitle: "Clinic interior", clientName: "Avery", contact: "avery@example.test",
+        address: "Kyiv", intro: "Thank you for your request.", designVariant: "folded-plane", showPercentages: false,
+      },
+    };
+    const calculation = await readCoverageTool(sensitive, "calculate_lead_proposal", { leadId, terms: proposal.terms });
+    expect(calculation).toMatchObject({ leadId, pricing: { gross: "4320.00" }, currency: "EUR" });
+    const proposalTool = await sensitive.callTool({
+      name: "create_lead_proposal",
+      arguments: { idempotencyKey: randomUUID(), request: proposal },
+    });
+    expect(proposalTool.isError, JSON.stringify(proposalTool.content)).toBeFalsy();
+    const quote = preparedSchema.parse(proposalTool.structuredContent);
+    await page.goto(quote.approvalUrl);
+    await expect(page.getByText("4320.00 EUR", { exact: true })).toBeVisible();
+    await expect(page.getByText("Clinic interior", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Approve action", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+    const quoteResult = await readCoverageTool(sensitive, "get_action_status", { id: quote.id });
+    const { result: { proposalId, pdfHref } } = z.object({
+      status: z.literal("completed"),
+      result: z.object({ proposalId: z.uuid(), pdfHref: z.string() }),
+    }).parse(quoteResult);
+    expect(pdfHref).toBe(`/api/crm/leads/${leadId}/proposals?id=${proposalId}`);
+    const pdf = await page.request.get(pdfHref);
+    expect(pdf.ok()).toBe(true);
+    expect(pdf.headers()["content-type"]).toBe("application/pdf");
+    expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await request.get(pdfHref)).status()).toBe(403);
+
+    const categoryId = randomUUID();
+    const contractorName = `MCP workshop ${randomUUID()}`;
+    automaticLaborSql(`insert into public.contractor_categories(id,studio_id,name,color_key)
+      values (${sqlUuid(categoryId)},${sqlUuid(ownStudio)},'Fixture workshop','blue');`);
+    const contractor = await prepare(sensitive, "create_contractor", {
+      name: contractorName, categoryId, subcategoryId: null, websiteUrl: "https://workshop.example.test",
+      phone: null, description: "Joinery workshop",
+    });
+    await approve(contractor, contractorName);
+    const contractorResult = await readCoverageTool(sensitive, "get_action_status", { id: contractor.id });
+    expect(contractorResult).toMatchObject({ status: "completed", result: { id: expect.any(String) } });
+    const contractors = await readCoverageTool(sensitive, "list_contractors", { query: contractorName, limit: 5 });
+    expect(contractors).toMatchObject({ contractors: [expect.objectContaining({ name: contractorName })] });
+
+    const equipmentId = randomUUID();
+    const workstationId = randomUUID();
+    automaticLaborSql(`insert into public.workstations(id,studio_id,number,name) values
+      (${sqlUuid(workstationId)},${sqlUuid(ownStudio)},11,'Fixture workstation');
+      insert into public.equipment(id,studio_id,equipment_type,display_name)
+      values (${sqlUuid(equipmentId)},${sqlUuid(ownStudio)},'monitor','Native equipment fixture');`);
+    const assignment = await prepare(sensitive, "assign_equipment", { equipmentId, workstationId });
+    await approve(assignment, "Native equipment fixture");
+    expect(await readCoverageTool(sensitive, "list_equipment", { query: "Native equipment fixture" })).toMatchObject({
+      items: [expect.objectContaining({ id: equipmentId, workstation_id: workstationId })],
+    });
+    expect(await readCoverageTool(sensitive, "equipment_history", { equipmentId })).toMatchObject({ items: [], total: 0 });
+
+    const finance = await connect(
+      ["studioflow:read", "studioflow:write", "studioflow:finance:read", "studioflow:finance:write"],
+      [/allow this connection to request write/i, /^Finance reports and records/i, /^Finance actions/i],
+    );
+    try {
+      const accountId = randomUUID();
+      automaticLaborSql(`begin;
+        insert into public.finance_settings(studio_id,base_currency,cutover_date,created_by)
+          values(${sqlUuid(ownStudio)},'UAH',${sqlText(workDay)}::date,${sqlUuid(accounts[0].id)});
+        insert into public.finance_accounts(id,studio_id,name,currency,created_by)
+          values(${sqlUuid(accountId)},${sqlUuid(ownStudio)},'Native settlement account','UAH',${sqlUuid(accounts[0].id)});
+        select set_config('request.jwt.claim.sub',${sqlText(accounts[0].id)},true);
+        select public.finalize_finance_setup(${sqlUuid(ownStudio)});
+        commit;`);
+      const categoryId = z.uuid().parse(automaticLaborSql(`select id from public.finance_categories
+        where studio_id=${sqlUuid(ownStudio)} and default_key='project_payments';`));
+      const expected = await prepare(finance, "save_finance_expected_item", {
+        direction: "incoming", amount: "100", currency: "UAH", categoryId,
+        description: "Native expected design payment", dueDate: "2027-01-30", commitment: "agreed", certainty: "fixed", established: true,
+      });
+      await approve(expected, "Native expected design payment");
+      const items = await readCoverageTool(finance, "finance_expected_items", { direction: "incoming" });
+      const { items: [{ id: expectedItemId }] } = z.object({
+        items: z.tuple([z.object({ id: z.uuid(), amount: z.literal("100") })]),
+      }).parse(items);
+      const paymentInput = { idempotencyKey: randomUUID(), request: {
+        expectedItemId, accountId, date: workDay, amount: "60", allocationAmount: "60", categoryId, description: "Native partial receipt",
+      } };
+      const payment = await finance.callTool({ name: "record_finance_expected_payment", arguments: paymentInput });
+      expect(payment.isError, JSON.stringify(payment.content)).toBeFalsy();
+      const approvedPayment = preparedSchema.parse(payment.structuredContent);
+      await approve(approvedPayment, "Native partial receipt");
+      expect(await readCoverageTool(finance, "finance_expected_items", { direction: "incoming" })).toMatchObject({
+        items: [expect.objectContaining({ id: expectedItemId, remainingAmount: "40", settledAmount: "60" })],
+      });
+      const retry = await finance.callTool({ name: "record_finance_expected_payment", arguments: paymentInput });
+      expect(preparedSchema.parse(retry.structuredContent)).toMatchObject({ id: approvedPayment.id, status: "completed" });
+      const issuedMovements = automaticLaborSql(`select count(*) from public.finance_movements
+        where studio_id=${sqlUuid(ownStudio)} and description='Native partial receipt';`);
+      expect(issuedMovements).toBe("1");
+    } finally {
+      await finance.close();
+    }
+  } finally {
+    await Promise.all([sensitive.close(), other.close()]);
   }
 });
 

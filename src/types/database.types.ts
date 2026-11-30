@@ -48,6 +48,7 @@ export type Database = {
           operation: string
           payload: Json
           request_hash: string
+          result: Json | null
           status: string
           studio_id: string
           user_id: string
@@ -65,6 +66,7 @@ export type Database = {
           operation: string
           payload: Json
           request_hash: string
+          result?: Json | null
           status?: string
           studio_id: string
           user_id: string
@@ -82,6 +84,7 @@ export type Database = {
           operation?: string
           payload?: Json
           request_hash?: string
+          result?: Json | null
           status?: string
           studio_id?: string
           user_id?: string
@@ -1780,6 +1783,20 @@ export type Database = {
             foreignKeyName: "finance_allocations_studio_id_cause_movement_id_fkey"
             columns: ["studio_id", "cause_movement_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_allocations_studio_id_cause_movement_id_fkey"
+            columns: ["studio_id", "cause_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_allocations_studio_id_cause_movement_id_fkey"
+            columns: ["studio_id", "cause_movement_id"]
+            isOneToOne: false
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -1802,6 +1819,20 @@ export type Database = {
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
             referencedRelation: "finance_expected_items"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_allocations_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_allocations_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -1837,6 +1868,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_allocations_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_allocations_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -2176,6 +2221,20 @@ export type Database = {
             foreignKeyName: "finance_expense_receipts_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_expense_receipts_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_expense_receipts_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -2212,6 +2271,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_expense_receipts_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_expense_receipts_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -2353,6 +2426,13 @@ export type Database = {
             columns: ["studio_id", "base_snapshot_id"]
             isOneToOne: false
             referencedRelation: "finance_forecast_snapshots"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_forecast_scenario_revis_studio_id_base_snapshot_id_fkey"
+            columns: ["studio_id", "base_snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_saved_forecasts"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -2884,6 +2964,20 @@ export type Database = {
             foreignKeyName: "finance_movement_corrections_studio_id_original_movement_i_fkey"
             columns: ["studio_id", "original_movement_id"]
             isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_corrections_studio_id_original_movement_i_fkey"
+            columns: ["studio_id", "original_movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_corrections_studio_id_original_movement_i_fkey"
+            columns: ["studio_id", "original_movement_id"]
+            isOneToOne: true
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -2912,6 +3006,20 @@ export type Database = {
             foreignKeyName: "finance_movement_corrections_studio_id_replacement_movemen_fkey"
             columns: ["studio_id", "replacement_movement_id"]
             isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_corrections_studio_id_replacement_movemen_fkey"
+            columns: ["studio_id", "replacement_movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_corrections_studio_id_replacement_movemen_fkey"
+            columns: ["studio_id", "replacement_movement_id"]
+            isOneToOne: true
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -2934,6 +3042,20 @@ export type Database = {
             columns: ["studio_id", "reversal_movement_id"]
             isOneToOne: true
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_corrections_studio_id_reversal_movement_i_fkey"
+            columns: ["studio_id", "reversal_movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_corrections_studio_id_reversal_movement_i_fkey"
+            columns: ["studio_id", "reversal_movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -3056,6 +3178,20 @@ export type Database = {
             foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -3164,6 +3300,20 @@ export type Database = {
             foreignKeyName: "finance_movements_studio_id_related_movement_id_fkey"
             columns: ["studio_id", "related_movement_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_related_movement_id_fkey"
+            columns: ["studio_id", "related_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_related_movement_id_fkey"
+            columns: ["studio_id", "related_movement_id"]
+            isOneToOne: false
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -3211,6 +3361,20 @@ export type Database = {
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: true
             referencedRelation: "finance_expected_items"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_obligation_items_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_obligation_items_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_project_payments"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -3442,6 +3606,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: true
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_payroll_cash_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_payroll_cash_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -3751,6 +3929,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_project_cash_revisions_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_project_cash_revisions_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -4138,6 +4330,20 @@ export type Database = {
             foreignKeyName: "finance_project_items_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: true
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_project_items_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_project_items_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: true
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -4430,6 +4636,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_project_refund_items_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_project_refund_items_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -4766,6 +4986,20 @@ export type Database = {
             foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -4816,6 +5050,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -4893,6 +5141,20 @@ export type Database = {
             columns: ["studio_id", "trip_effect_movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_trip_effect_movement_fkey"
+            columns: ["studio_id", "trip_effect_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_trip_effect_movement_fkey"
+            columns: ["studio_id", "trip_effect_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -5377,6 +5639,20 @@ export type Database = {
             foreignKeyName: "finance_settlement_adjustments_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_settlement_adjustments_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_settlement_adjustments_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -5448,6 +5724,20 @@ export type Database = {
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: true
             referencedRelation: "finance_expected_items"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_balances_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_balances_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_project_payments"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -5595,6 +5885,20 @@ export type Database = {
             foreignKeyName: "finance_trip_entries_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -5624,6 +5928,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: true
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -7438,6 +7756,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      schema_migrations: {
+        Row: {
+          version: string
+        }
+        Insert: {
+          version: string
+        }
+        Update: {
+          version?: string
+        }
+        Relationships: []
       }
       space_design_integration_keys: {
         Row: {
@@ -9447,6 +9777,20 @@ export type Database = {
             foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -9637,6 +9981,20 @@ export type Database = {
             foreignKeyName: "finance_movements_studio_id_related_movement_id_fkey"
             columns: ["studio_id", "related_movement_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_related_movement_id_fkey"
+            columns: ["studio_id", "related_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_related_movement_id_fkey"
+            columns: ["studio_id", "related_movement_id"]
+            isOneToOne: false
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -9733,6 +10091,13 @@ export type Database = {
             columns: ["studio_id", "base_snapshot_id"]
             isOneToOne: false
             referencedRelation: "finance_forecast_snapshots"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_forecast_scenario_revis_studio_id_base_snapshot_id_fkey"
+            columns: ["studio_id", "base_snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_saved_forecasts"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -9989,6 +10354,20 @@ export type Database = {
             foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -10025,6 +10404,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -10089,6 +10482,309 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "finance_project_terms"
             referencedColumns: ["studio_id", "id", "project_id"]
+          },
+        ]
+      }
+      finance_mcp_current_budget: {
+        Row: {
+          category_id: string | null
+          category_name: string | null
+          currency: string | null
+          direction: string | null
+          id: string | null
+          months: number[] | null
+          nature: string | null
+          revision: number | null
+          studio_id: string | null
+          year: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_budget_revisions_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_budget_revisions_studio_id_category_id_fkey"
+            columns: ["studio_id", "category_id"]
+            isOneToOne: false
+            referencedRelation: "finance_categories"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_budget_revisions_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
+          },
+        ]
+      }
+      finance_mcp_expected_balances: {
+        Row: {
+          amount: number | null
+          category_id: string | null
+          certainty: string | null
+          commitment: string | null
+          currency: string | null
+          description: string | null
+          direction: string | null
+          due_date: string | null
+          due_state: string | null
+          expected_payment_date: string | null
+          id: string | null
+          is_established: boolean | null
+          payment_state: string | null
+          remaining_amount: number | null
+          settled_amount: number | null
+          studio_id: string | null
+          version: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_expected_items_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_expected_items_studio_id_category_id_fkey"
+            columns: ["studio_id", "category_id"]
+            isOneToOne: false
+            referencedRelation: "finance_categories"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_expected_items_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
+          },
+        ]
+      }
+      finance_mcp_movements: {
+        Row: {
+          account_id: string | null
+          account_name: string | null
+          amount: number | null
+          category: string | null
+          category_id: string | null
+          currency: string | null
+          description: string | null
+          financial_date: string | null
+          fx_effective_date: string | null
+          fx_rate: number | null
+          fx_source: string | null
+          id: string | null
+          kind: string | null
+          nature: string | null
+          reporting_amount: number | null
+          reporting_currency: string | null
+          studio_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_movement_entries_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_reporting_currency_fkey"
+            columns: ["reporting_currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_category_id_fkey"
+            columns: ["studio_id", "category_id"]
+            isOneToOne: false
+            referencedRelation: "finance_categories"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
+          },
+        ]
+      }
+      finance_mcp_payment_availability: {
+        Row: {
+          account_id: string | null
+          account_name: string | null
+          allocated_amount: number | null
+          category: string | null
+          currency: string | null
+          description: string | null
+          direction: string | null
+          financial_date: string | null
+          id: string | null
+          nature: string | null
+          original_amount: number | null
+          studio_id: string | null
+          unapplied_amount: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_movement_entries_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_movements_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
+          },
+        ]
+      }
+      finance_mcp_project_order_totals: {
+        Row: {
+          closed_amount: number | null
+          collected_amount: number | null
+          contract_amount: number | null
+          currency: string | null
+          has_payment_history: boolean | null
+          order_id: string | null
+          outstanding_amount: number | null
+          payment_count: number | null
+          planned_amount: number | null
+          project_id: string | null
+          scheduled_amount: number | null
+          studio_id: string | null
+          unscheduled_amount: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_project_terms_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_project_terms_order_fk"
+            columns: ["studio_id", "order_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "finance_project_orders"
+            referencedColumns: ["studio_id", "id", "project_id"]
+          },
+          {
+            foreignKeyName: "finance_project_terms_project_id_studio_id_fkey"
+            columns: ["project_id", "studio_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id", "studio_id"]
+          },
+          {
+            foreignKeyName: "finance_project_terms_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
+          },
+        ]
+      }
+      finance_mcp_project_payments: {
+        Row: {
+          amount: number | null
+          currency: string | null
+          due_date: string | null
+          expected_payment_date: string | null
+          id: string | null
+          order_id: string | null
+          outstanding_amount: number | null
+          payment_state: string | null
+          project_id: string | null
+          remaining_amount: number | null
+          settled_amount: number | null
+          studio_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_expected_items_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "finance_expected_items_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
+          },
+        ]
+      }
+      finance_mcp_project_totals: {
+        Row: {
+          closed_amount: number | null
+          collected_amount: number | null
+          collected_net_amount: number | null
+          collected_vat_amount: number | null
+          contract_amount: number | null
+          contract_gross_amount: number | null
+          contract_net_amount: number | null
+          contract_vat_amount: number | null
+          currency: string | null
+          outstanding_amount: number | null
+          planned_amount: number | null
+          project_id: string | null
+          project_name: string | null
+          project_status: string | null
+          scheduled_amount: number | null
+          scheduled_net_amount: number | null
+          scheduled_vat_amount: number | null
+          studio_id: string | null
+          unscheduled_amount: number | null
+        }
+        Relationships: []
+      }
+      finance_mcp_saved_forecasts: {
+        Row: {
+          capture_order: number | null
+          created_at: string | null
+          forecast: Json | null
+          id: string | null
+          name: string | null
+          studio_id: string | null
+        }
+        Insert: {
+          capture_order?: number | null
+          created_at?: string | null
+          forecast?: never
+          id?: string | null
+          name?: string | null
+          studio_id?: string | null
+        }
+        Update: {
+          capture_order?: number | null
+          created_at?: string | null
+          forecast?: never
+          id?: string | null
+          name?: string | null
+          studio_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_forecast_snapshots_studio_id_fkey"
+            columns: ["studio_id"]
+            isOneToOne: false
+            referencedRelation: "finance_settings"
+            referencedColumns: ["studio_id"]
           },
         ]
       }
@@ -10214,6 +10910,20 @@ export type Database = {
             foreignKeyName: "finance_payroll_cash_studio_id_movement_id_fkey"
             columns: ["studio_id", "movement_id"]
             isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_payroll_cash_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_payroll_cash_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
             referencedRelation: "finance_movements"
             referencedColumns: ["studio_id", "id"]
           },
@@ -10284,12 +10994,56 @@ export type Database = {
           category_id: string | null
           direction: string | null
           financial_date: string | null
+          movement_id: string | null
           nature: string | null
           posting_order: number | null
           recorded_at: string | null
           studio_id: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_actionable_unapplied"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_movement_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_payment_availability"
+            referencedColumns: ["studio_id", "id"]
+          },
+        ]
       }
       finance_project_cash_events: {
         Row: {
@@ -10953,6 +11707,20 @@ export type Database = {
             foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -10989,6 +11757,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -11066,6 +11848,20 @@ export type Database = {
             columns: ["studio_id", "trip_effect_movement_id"]
             isOneToOne: false
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_trip_effect_movement_fkey"
+            columns: ["studio_id", "trip_effect_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_recognition_entries_studio_id_trip_effect_movement_fkey"
+            columns: ["studio_id", "trip_effect_movement_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -11237,6 +12033,20 @@ export type Database = {
             foreignKeyName: "finance_trip_entries_studio_id_expected_item_id_fkey"
             columns: ["studio_id", "expected_item_id"]
             isOneToOne: false
+            referencedRelation: "finance_mcp_expected_balances"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
+            referencedRelation: "finance_mcp_project_payments"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_expected_item_id_fkey"
+            columns: ["studio_id", "expected_item_id"]
+            isOneToOne: false
             referencedRelation: "finance_payroll_calendar"
             referencedColumns: ["studio_id", "expected_item_id"]
           },
@@ -11266,6 +12076,20 @@ export type Database = {
             columns: ["studio_id", "movement_id"]
             isOneToOne: true
             referencedRelation: "finance_current_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_movements"
+            referencedColumns: ["studio_id", "id"]
+          },
+          {
+            foreignKeyName: "finance_trip_entries_studio_id_movement_id_fkey"
+            columns: ["studio_id", "movement_id"]
+            isOneToOne: true
+            referencedRelation: "finance_mcp_payment_availability"
             referencedColumns: ["studio_id", "id"]
           },
           {
@@ -11529,6 +12353,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      ai_integration_create_project_from_template: {
+        Args: {
+          p_expected_template_updated_at?: string
+          p_project: Json
+          p_stage_assignees: Json
+          p_template_id?: string
+        }
+        Returns: string
+      }
       ai_integration_exchange_code: {
         Args: {
           p_access_hash: string
@@ -11563,6 +12396,15 @@ export type Database = {
         Args: { p_grant_id: string; p_id: string; p_status: string }
         Returns: undefined
       }
+      ai_integration_finish_domain_action: {
+        Args: {
+          p_grant_id: string
+          p_id: string
+          p_result: Json
+          p_status: string
+        }
+        Returns: undefined
+      }
       ai_integration_get_action_intent: {
         Args: { p_id: string }
         Returns: {
@@ -11571,6 +12413,14 @@ export type Database = {
           fingerprint: string
           operation: string
           payload: Json
+          status: string
+        }[]
+      }
+      ai_integration_get_action_result: {
+        Args: { p_grant_id: string; p_id: string }
+        Returns: {
+          operation: string
+          result: Json
           status: string
         }[]
       }
@@ -11699,12 +12549,22 @@ export type Database = {
         }
         Returns: Json
       }
+      ai_integration_save_work_log_entry: { Args: never; Returns: Json }
       ai_integration_set_digest_preference: {
         Args: { p_enabled: boolean; p_grant_id?: string }
         Returns: undefined
       }
       ai_integration_set_settings: {
         Args: { p_enabled: boolean; p_write_enabled: boolean }
+        Returns: undefined
+      }
+      ai_integration_set_task_checklist_template: {
+        Args: {
+          p_expected_status: string
+          p_expected_updated_at: string
+          p_task_id: string
+          p_template_id: string
+        }
         Returns: undefined
       }
       ai_integration_set_write_enabled: {
@@ -11721,6 +12581,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      ai_integration_update_task_details: {
+        Args: {
+          p_collaborator_ids: string[]
+          p_deadlines: Json
+          p_expected_updated_at: string
+          p_task: Json
+          p_task_id: string
+        }
+        Returns: undefined
+      }
       allocate_finance_payment: {
         Args: {
           p_amount: number
@@ -11731,6 +12601,7 @@ export type Database = {
         }
         Returns: string
       }
+      allocate_mcp_finance_payment: { Args: never; Returns: string }
       apply_project_template_stage: {
         Args: {
           p_anchor_date?: string
@@ -12317,6 +13188,17 @@ export type Database = {
         Args: { p_historical_fx?: Json; p_studio_id: string }
         Returns: Json
       }
+      get_finance_mcp_actuals: {
+        Args: {
+          p_from: string
+          p_group_by?: string
+          p_limit?: number
+          p_offset?: number
+          p_studio_id: string
+          p_through: string
+        }
+        Returns: Json
+      }
       get_finance_movement_history_ids: {
         Args: { p_movement_id: string; p_studio_id: string }
         Returns: string[]
@@ -12413,6 +13295,10 @@ export type Database = {
       }
       get_finance_trip_recognition_sources: {
         Args: { p_studio_id: string }
+        Returns: Json
+      }
+      get_mcp_project_proposal_source: {
+        Args: { p_order_id?: string; p_project_id: string; p_studio_id: string }
         Returns: Json
       }
       get_meta_lead_management_summary: {
@@ -12627,6 +13513,40 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      record_ai_finance_expected_payment: {
+        Args: {
+          p_account_id: string
+          p_allocation_amount: number
+          p_category_id: string
+          p_expected_amount: number
+          p_expected_category_id: string
+          p_expected_currency: string
+          p_expected_description: string
+          p_expected_direction: string
+          p_expected_due_date: string
+          p_expected_payment_date: string
+          p_expected_remaining: number
+          p_expected_version: number
+          p_input: Json
+          p_item_id: string
+          p_request_id: string
+          p_studio_id: string
+        }
+        Returns: string
+      }
+      record_ai_finance_transfer: {
+        Args: {
+          p_base_currency: string
+          p_destination_account_id: string
+          p_destination_balance: number
+          p_input: Json
+          p_request_id: string
+          p_source_account_id: string
+          p_source_balance: number
+          p_studio_id: string
+        }
+        Returns: string
+      }
       record_equipment_history_event: {
         Args: {
           p_completed_on: string
@@ -12709,6 +13629,11 @@ export type Database = {
         }
         Returns: string
       }
+      record_mcp_finance_movement: {
+        Args: { p_input: Json; p_request_id: string; p_studio_id: string }
+        Returns: string
+      }
+      record_mcp_finance_settlement: { Args: never; Returns: string }
       refresh_project_task_schedules: {
         Args: { p_project_ids: string[] }
         Returns: undefined
@@ -12835,6 +13760,15 @@ export type Database = {
           p_snapshot: Json
           p_source: Json
           p_studio_id: string
+        }
+        Returns: string
+      }
+      save_crm_lead_proposal_approved: {
+        Args: {
+          p_lead_id: string
+          p_pdf: string
+          p_snapshot: Json
+          p_source: Json
         }
         Returns: string
       }
@@ -13044,6 +13978,14 @@ export type Database = {
         Args: { p_enabled: boolean; p_rules: Json; p_studio_id: string }
         Returns: undefined
       }
+      save_mcp_finance_expected_item: {
+        Args: { p_input: Json; p_request_id: string; p_studio_id: string }
+        Returns: string
+      }
+      save_mcp_project_proposal: {
+        Args: { p_pdf: string; p_presentation: Json; p_source: Json }
+        Returns: string
+      }
       save_office_floor_plan_layout: {
         Args: { p_placements: Json; p_studio_id: string }
         Returns: number
@@ -13220,6 +14162,7 @@ export type Database = {
         Returns: boolean
       }
       sync_review_timer: { Args: never; Returns: Json }
+      transfer_mcp_finance_funds: { Args: never; Returns: string }
       transition_office_assignment: {
         Args: {
           p_assignment_id: string

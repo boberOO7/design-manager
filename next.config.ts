@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@react-pdf/renderer"],
   outputFileTracingIncludes: {
     "/api/projects/*/proposals": ["./public/fonts/**/*.ttf", "./public/space-logo-full-theme.svg"],
+    "/api/crm/leads/*/proposals": ["./public/fonts/**/*.ttf", "./public/space-logo-full-theme.svg"],
+    "/settings/ai-integrations/actions/*": ["./public/fonts/**/*.ttf", "./public/space-logo-full-theme.svg"],
   },
 };
 

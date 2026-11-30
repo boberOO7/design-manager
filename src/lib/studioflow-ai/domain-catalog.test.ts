@@ -1,0 +1,81 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
+import { afterEach, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { registerStudioFlowActions } from "./action-tools";
+import { registerStudioFlowDomainTools } from "./domain-catalog";
+import { domainPreviewSchema, previewTextFields } from "./domain-tools";
+import type { McpActor } from "./oauth/store";
+import { registerStudioFlowReads } from "./read-tools";
+import { MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE, type AiScope } from "./scopes";
+import { createMcpResourceHandler } from "./transport";
+
+const origin = "http://localhost:3500";
+const resource = `${origin}/api/mcp`;
+const token = `sf_at_${"a".repeat(43)}`;
+const id = "512be776-fe36-41cd-81ef-000000000001";
+
+async function catalog(scopes: readonly AiScope[], role: "admin" | "employee" = "admin") {
+  const config = { origin, resource, loopback: true };
+  const actor: McpActor = {
+    grantId: id, studioId: id, userId: id, scopes, writeAllowed: scopes.includes(MCP_WRITE_SCOPE),
+    delegation: {
+      id, grantId: id, userId: id, encryptedTokens: "", accessExpiresAt: "",
+      native: { key: Buffer.alloc(32), apiKey: "test", clientId: id, clientSecret: "test",
+        api: new URL(origin), auth: `${origin}/auth/v1`, callback: `${origin}/oauth/supabase-return` },
+    },
+  };
+  const membership = { authenticatedUserId: id, studio_id: id, system_role: role, studioName: "Test studio",
+    joined_at: "2026-11-01", leaderboardVisibleToEmployees: false, vacationVisibleToEmployees: false };
+  const handle = createMcpResourceHandler(config, async () => ({ status: "authorized", actor }),
+    (grant, serve) => {
+      const server = new McpServer({ name: "studioflow", version: "1.0.0" });
+      registerStudioFlowReads(server, { origin, isAdmin: role === "admin", audit: async () => {} });
+      registerStudioFlowActions(server, config, grant, membership);
+      registerStudioFlowDomainTools(server, config, grant, membership);
+      return serve(server);
+    });
+  const client = new Client({ name: "Coverage catalog test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    fetch: (input, init) => handle(new Request(input, init)),
+  }));
+  try {
+    return (await client.listTools()).tools;
+  } finally {
+    await client.close();
+  }
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+it("lists the full catalog for explicit administrative scopes while keeping legacy and employee grants restricted", async () => {
+  vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
+  vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
+  const all = await catalog(MCP_SCOPES);
+  const names = all.map((tool) => tool.name);
+  expect(new Set(names).size).toBe(104);
+  expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(55);
+  expect(names).toEqual(expect.arrayContaining(["search_crm_leads", "finance_actuals", "record_finance_movement", "create_submission"]));
+  const standard = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).map(({ name }) => name);
+  expect(standard).toEqual(expect.arrayContaining(["create_task", "save_work_log_entry", "get_action_status"]));
+  expect(standard).not.toContain("search_crm_leads");
+  expect(standard).not.toContain("record_finance_movement");
+  expect(standard).not.toContain("create_submission");
+  const employee = (await catalog(MCP_SCOPES, "employee")).map(({ name }) => name);
+  expect(employee).toContain("create_submission");
+  expect(employee).not.toContain("finance_actuals");
+  expect(employee).not.toContain("search_crm_leads");
+  vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "false");
+  expect(await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).toHaveLength(32);
+});
+
+it("keeps approval text complete across field boundaries", () => {
+  const value = `${"x".repeat(5999)}🧩${"y".repeat(3000)}`;
+  const fields = previewTextFields("Questions", value);
+  expect(fields.map((field) => field.value).join("")).toBe(value);
+  expect(fields[1]?.value.startsWith("🧩")).toBe(true);
+  expect(domainPreviewSchema.safeParse({ summary: "Confirm survey", fields }).success).toBe(true);
+});

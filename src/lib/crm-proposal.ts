@@ -9,7 +9,8 @@ export function resolveLeadProposalIdentity(number: string, title: string) {
     title: parsed.number && parsed.title !== number.trim() ? parsed.title : title.trim() };
 }
 
-export function createLeadProposalSource(lead: Database["public"]["Tables"]["crm_leads"]["Row"], termsInput: ProposalCommercialTerms,
+export function createLeadProposalSource(lead: Pick<Database["public"]["Tables"]["crm_leads"]["Row"],
+  "id" | "updated_at" | "company" | "client_name" | "phone" | "email" | "city" | "site_address" | "approximate_area">, termsInput: ProposalCommercialTerms,
   currency: { code: string; minor_units: number }, contacts: StudioContactDetails, revision: number, date: string) {
   const terms = proposalCommercialTermsSchema.parse(termsInput);
   if (terms.currency !== currency.code) throw new Error("currency");

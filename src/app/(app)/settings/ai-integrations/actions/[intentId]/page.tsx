@@ -13,6 +13,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { storedActionSchema, type StudioFlowAction } from "@/lib/studioflow-ai/action-inputs";
 import { areAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
+import { domainActor, executeDomainAction, getDomainAction } from "@/lib/studioflow-ai/domain-catalog";
+import { storedDomainActionSchema, type DomainExecutionOutcome } from "@/lib/studioflow-ai/domain-tools";
 import { executeApprovedAction } from "@/lib/studioflow-ai/execute-action";
 import { withApprovedAiAction } from "@/lib/studioflow-ai/read-actor";
 
@@ -32,6 +34,28 @@ async function actionDetails(action: StudioFlowAction) {
   const members = peopleIds.length ? await (await createClient()).from("profiles").select("id,full_name").in("id", peopleIds) : null;
   const names = new Map(members?.data?.map((member) => [member.id, member.full_name]));
   const people = peopleIds.map((id) => names.get(id) ?? id).join(", ");
+  const recurrence = action.operation === "create_calendar_event" && action.request.recurrenceRule
+    ? [
+      t("recurrenceEvery", {
+        interval: action.request.recurrenceRule.interval,
+        frequency: t(`recurrenceFrequency_${action.request.recurrenceRule.frequency}`),
+      }),
+      ...(action.request.recurrenceRule.weekdays.length ? [t("recurrenceWeekdays", {
+        days: action.request.recurrenceRule.weekdays.map((weekday) => new Intl.DateTimeFormat(locale, {
+          weekday: "long", timeZone: "UTC",
+        }).format(new Date(Date.UTC(2026, 10, 29 + weekday)))).join(", "),
+      })] : []),
+      ...(action.request.recurrenceRule.endsOn ? [t("recurrenceEndsOn", {
+        date: dateOnly.format(new Date(`${action.request.recurrenceRule.endsOn}T12:00:00Z`)),
+      })] : []),
+      ...(action.request.recurrenceRule.occurrenceCount ? [t("recurrenceOccurrences", {
+        count: action.request.recurrenceRule.occurrenceCount,
+      })] : []),
+      ...(!action.request.allDay ? [t("recurrenceTimeZone", {
+        timeZone: action.request.recurrenceRule.timeZone ?? "Europe/Kyiv",
+      })] : []),
+    ].join(" · ")
+    : null;
   switch (action.operation) {
     case "create_task":
       return [
@@ -59,6 +83,7 @@ async function actionDetails(action: StudioFlowAction) {
           : date.format(new Date(action.request.endsAt))],
         ...(action.request.meetingMode ? [[t("meetingMode"), t(`mode_${action.request.meetingMode}`)]] : []),
         [t("location"), action.request.location], [t("attendees"), people],
+        ...(recurrence ? [[t("recurrence"), recurrence]] : []),
         [t("meetingUrl"), action.request.meetingUrl], [t("description"), action.request.description],
       ];
   }
@@ -74,7 +99,9 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
     ? await (await createClient()).rpc("ai_integration_get_action_intent", { p_id: intentId.data }) : null;
   const row = lookup?.error ? null : lookup?.data?.[0];
   const status = intentStatus.safeParse(row?.status).data;
-  const action = storedActionSchema.safeParse(row?.payload).data;
+  const storedDomain = storedDomainActionSchema.safeParse(row?.payload).data;
+  const action = storedActionSchema.safeParse(row?.payload).data
+    ?? (storedDomain && getDomainAction(storedDomain) ? storedDomain : undefined);
   const pending = status === "pending" && Boolean(action);
   const id = intentId.data;
   const fingerprint = row?.fingerprint;
@@ -86,6 +113,7 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
     const liveConfig = getAiIntegrationConfig();
     if (!id || !fingerprint || !liveConfig || !areAiActionsEnabled()
       || liveConfig.origin !== renderedOrigin || (await headers()).get("Origin") !== liveConfig.origin) return;
+    if (storedDomain && !getDomainAction(storedDomain)) return;
     const actor = await resolveActiveStudioMembership();
     if (actor.status !== "ACTIVE_STUDIO" || actor.membership.authenticatedUserId !== renderedUser) return;
     const decision = form.get("decision");
@@ -96,37 +124,52 @@ export default async function AiActionApprovalPage({ params }: { params: Promise
     });
     const claim = !error && data?.[0];
     if (claim) {
-      const stored = storedActionSchema.safeParse(claim.payload).data;
+      const domain = storedDomainActionSchema.safeParse(claim.payload).data;
+      const definition = domain ? getDomainAction(domain) : undefined;
+      const stored = storedActionSchema.safeParse(claim.payload).data
+        ?? (domain && definition ? domain : undefined);
       const admin = createAdminClient();
       const ticket = stored?.operation === claim.operation ? await admin.rpc("ai_integration_issue_execution_ticket", {
         p_id: id, p_grant_id: claim.grant_id, p_user_id: actor.membership.authenticatedUserId,
       }) : null;
-      const outcome = stored && ticket && !ticket.error && ticket.data
+      const outcome: DomainExecutionOutcome = stored && ticket && !ticket.error && ticket.data
         ? await withApprovedAiAction(
           { userId: actor.membership.authenticatedUserId, studioId: actor.membership.studio_id },
-          { id, operation: stored.operation, ticket: ticket.data },
-          () => executeApprovedAction(stored, liveConfig.origin),
-        ).then((result) => result.authorized ? result.value : "failed" as const).catch(() => "uncertain" as const)
-        : "failed";
-      await admin.rpc("ai_integration_finish_action", {
-        p_id: id, p_grant_id: claim.grant_id, p_status: outcome,
+          { id, operation: stored.operation, ticket: ticket.data, endpoint: definition?.endpoint },
+          async (membership): Promise<DomainExecutionOutcome> => "kind" in stored
+            ? definition
+              ? executeDomainAction(definition, stored, domainActor(membership), id, liveConfig.origin)
+              : { status: "failed" }
+            : { status: await executeApprovedAction(stored, liveConfig.origin) },
+        ).then((result): DomainExecutionOutcome => result.authorized ? result.value : { status: "failed" })
+          .catch((): DomainExecutionOutcome => ({ status: "uncertain" }))
+        : { status: "failed" };
+      const finish = { p_id: id, p_grant_id: claim.grant_id, p_status: outcome.status };
+      const recorded = domain ? await admin.rpc("ai_integration_finish_domain_action", {
+        ...finish, p_result: outcome.result ?? null,
+      }) : await admin.rpc("ai_integration_finish_action", finish);
+      if (recorded.error) console.error("Unable to record the StudioFlow AI action outcome", {
+        id, code: recorded.error.code,
       });
     }
     redirect(`${settingsPath}/actions/${id}`);
   }
 
-  const details = action ? await actionDetails(action) : [];
-  const target = action?.operation === "create_task" ? `/projects/${action.request.projectId}`
-    : action?.operation === "create_calendar_event" ? "/calendar"
-      : action && `/projects/${action.projectId}?task=${action.request.taskId}`;
+  const legacy = action && !("kind" in action) ? action : undefined;
+  const domain = action && "kind" in action ? action : undefined;
+  const details = legacy ? await actionDetails(legacy)
+    : domain?.preview.fields.map(({ label, value }) => [label, value]) ?? [];
+  const target = legacy?.operation === "create_task" ? `/projects/${legacy.request.projectId}`
+    : legacy?.operation === "create_calendar_event" ? "/calendar"
+      : legacy && `/projects/${legacy.projectId}?task=${legacy.request.taskId}`;
 
   return <div className="mx-auto w-full max-w-2xl space-y-5 pb-8">
     <PageHeader title={t("title")} description={row && action ? t("requestedBy", { client: row.client_name }) : undefined} />
     <Panel className="space-y-4 p-4 sm:p-6">
       {action ? <>
-        <h2 className="text-base font-semibold text-[var(--ui-text)]">{t(action.operation)}</h2>
+        <h2 className="text-base font-semibold text-[var(--ui-text)]">{legacy ? t(legacy.operation) : domain?.preview.summary}</h2>
         <dl className="divide-y divide-[var(--ui-border-subtle)]">
-          {details.filter(([, value]) => Boolean(value)).map(([label, value]) => <div key={label}
+          {details.filter(([, value]) => Boolean(value)).map(([label, value], index) => <div key={`${label}-${index}`}
             className="grid gap-1 py-2.5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4">
             <dt className="text-sm font-medium text-[var(--ui-text-secondary)]">{label}</dt>
             <dd className="whitespace-pre-wrap break-words text-sm text-[var(--ui-text)]">{value}</dd>

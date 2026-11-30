@@ -2,6 +2,17 @@
 
 Use `https://studio-flow.space/api/mcp` after the operator enables the read-only pilot. Use the HTTPS endpoint provided by the operator if testing an isolated environment. Sign in with your own StudioFlow account, check the studio name on the consent page, and approve `studioflow:read`. Each connection inherits the user's current StudioFlow permissions.
 
+When the operator enables Coverage 3.0, clients that request optional OAuth
+scopes can request sensitive access during a new connection. Use
+`studioflow:crm` for sales and lead quotes, `studioflow:confidential` for
+eligible contractor, equipment, submissions and feedback flows, and
+`studioflow:finance:read` for Finance reports and records. Write tools require
+`studioflow:write` when the tenant has enabled actions. Finance writes also
+require `studioflow:finance:read` and `studioflow:finance:write`. Each write
+returns a StudioFlow approval link. After approving there, use
+`get_action_status` from the same connection to read the result. Existing
+grants keep the access they previously approved.
+
 ## Codex desktop app
 
 In **StudioFlow → Settings → AI integrations**, open **Codex** and choose
