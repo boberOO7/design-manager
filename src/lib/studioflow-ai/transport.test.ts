@@ -110,12 +110,16 @@ describe("delegated read-only Supabase transport", () => {
     await readonlyFetch(origin + "/auth/v1/user");
     await readonlyFetch(origin + "/rest/v1/tasks?select=id");
     await readonlyFetch(origin + "/rest/v1/rpc/get_personal_task_ids");
+    for (const name of ["get_calendar_coworker_availability", "get_work_log_aggregation"]) {
+      await readonlyFetch(origin + "/rest/v1/rpc/" + name);
+      await expect(readonlyFetch(origin + "/rest/v1/rpc/" + name, { method: "POST" })).rejects.toThrow();
+    }
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
       await expect(readonlyFetch(origin + "/rest/v1/rpc/update_task_status", { method })).rejects.toThrow();
     }
     await expect(readonlyFetch(origin + "/rest/v1/rpc/update_task_status")).rejects.toThrow();
     await expect(readonlyFetch(origin + "/auth/v1/token")).rejects.toThrow();
     await expect(readonlyFetch("https://foreign.example/rest/v1/tasks")).rejects.toThrow();
-    expect(downstream).toHaveBeenCalledTimes(3);
+    expect(downstream).toHaveBeenCalledTimes(5);
   });
 });

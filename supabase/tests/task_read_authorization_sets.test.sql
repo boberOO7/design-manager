@@ -39,6 +39,9 @@ where id between 'ab100000-0000-0000-0000-000000000030' and 'ab100000-0000-0000-
 insert into public.task_deadlines (task_id, target_status, due_date)
 select id, 'review', current_date + 5 from public.tasks
 where id between 'ab100000-0000-0000-0000-000000000030' and 'ab100000-0000-0000-0000-000000000034';
+insert into public.work_log_entries (studio_id, user_id, work_date, activity_kind, task_id, minutes) values
+  ('ab100000-0000-0000-0000-000000000001', 'ab100000-0000-0000-0000-000000000011', current_date, 'task', 'ab100000-0000-0000-0000-000000000030', 70),
+  ('ab100000-0000-0000-0000-000000000001', 'ab100000-0000-0000-0000-000000000012', current_date, 'task', 'ab100000-0000-0000-0000-000000000030', 110);
 insert into public.task_collaborators (task_id, user_id)
 select id, created_by from public.tasks
 where id between 'ab100000-0000-0000-0000-000000000030' and 'ab100000-0000-0000-0000-000000000034';
@@ -57,6 +60,7 @@ update public.profiles set is_active = false where id = 'ab100000-0000-0000-0000
 create temporary table task_read_surfaces (relation_name text, key_expression text, project_expression text);
 insert into task_read_surfaces values
   ('projects', 'id::text', 'id'), ('tasks', 'id::text', 'project_id'),
+  ('task_active_deadlines', 'id::text', 'project_id'),
   ('task_status_periods', 'id::text', 'project_id'), ('task_schedules', 'task_id::text', 'project_id'),
   ('task_checklist_items', 'id::text', '(select project_id from public.tasks where id = task_id)'),
   ('task_deadlines', 'id::text', '(select project_id from public.tasks where id = task_id)'),
@@ -90,6 +94,12 @@ set local request.jwt.claim.sub = 'ab100000-0000-0000-0000-000000000010';
 set local role authenticated;
 select * from pg_temp.check_task_reads(array['ab100000-0000-0000-0000-000000000020', 'ab100000-0000-0000-0000-000000000021', 'ab100000-0000-0000-0000-000000000022', 'ab100000-0000-0000-0000-000000000023']::uuid[], 'studio admin, including paused and archived');
 select lives_ok($$insert into public.task_deadlines(task_id,target_status,due_date) values ('ab100000-0000-0000-0000-000000000030','completed',current_date+7)$$, 'admin retains deadline insert');
+select is((select active_due_date from public.task_active_deadlines where id='ab100000-0000-0000-0000-000000000030'),
+  current_date+5, 'deadline search selects the next workflow milestone');
+select is(public.get_work_log_aggregation('ab100000-0000-0000-0000-000000000001',current_date,current_date,'project')->'items'->0->>'minutes',
+  '180', 'administrator sees the studio project total for both employees');
+select is(public.get_work_log_aggregation('ab100000-0000-0000-0000-000000000002',current_date,current_date,'project')->>'total',
+  '0', 'work log aggregation cannot query a foreign studio');
 select throws_ok($$update public.task_deadlines set due_date=current_date+6 where task_id='ab100000-0000-0000-0000-000000000030' and target_status='review'$$, '42501', null, 'direct deadline update remains unavailable to caller admin');
 select lives_ok($$insert into public.task_collaborators(task_id,user_id) values ('ab100000-0000-0000-0000-000000000030','ab100000-0000-0000-0000-000000000011')$$, 'admin retains collaborator insert');
 select lives_ok($$delete from public.task_collaborators where task_id='ab100000-0000-0000-0000-000000000030' and user_id='ab100000-0000-0000-0000-000000000011'$$, 'admin retains collaborator delete');
@@ -101,6 +111,10 @@ delete from public.task_deadlines where task_id='ab100000-0000-0000-0000-0000000
 set local request.jwt.claim.sub = 'ab100000-0000-0000-0000-000000000011';
 set local role authenticated;
 select * from pg_temp.check_task_reads(array['ab100000-0000-0000-0000-000000000020']::uuid[], 'active project employee');
+select is(public.get_work_log_aggregation('ab100000-0000-0000-0000-000000000001',current_date,current_date,'project')->'items'->0->>'minutes',
+  '70', 'employee project total includes only the employee’s entries');
+select is(public.get_work_log_aggregation('ab100000-0000-0000-0000-000000000001',current_date,current_date,'employee',
+  'ab100000-0000-0000-0000-000000000012')->>'total', '0', 'employee cannot select work log totals for another employee');
 select throws_ok($$insert into public.task_deadlines(task_id,target_status,due_date) values ('ab100000-0000-0000-0000-000000000030','completed',current_date+7)$$, '42501', null, 'employee cannot insert deadlines');
 select throws_ok($$insert into public.task_collaborators(task_id,user_id) values ('ab100000-0000-0000-0000-000000000030','ab100000-0000-0000-0000-000000000011')$$, '42501', null, 'employee cannot insert collaborators');
 select throws_ok($$update public.task_deadlines set due_date=current_date+8 where task_id='ab100000-0000-0000-0000-000000000030'$$, '42501', null, 'employee cannot update deadlines');

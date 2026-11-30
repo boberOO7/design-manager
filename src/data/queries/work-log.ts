@@ -9,15 +9,20 @@ import { reviewTimerSyncSchema } from "@/lib/review-timer";
 import { resolveActiveStudioMembership, type ActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getMyTaskStageNames } from "@/data/queries/tasks";
 import { loadAllRows } from "@/data/queries/all-rows";
+import { suppressExcludedCalendarOverrides } from "./work-calendar-overrides";
 import { createClient } from "@/lib/supabase/server";
 import { addCalendarDays, instantToDateOnly, startOfMondayWeek } from "@/lib/calendar";
 import { workLogTimerSnapshotSchema, buildWeeklyWorkLog, buildWorkLogReminders, completedReviewCredits, completedReviewSessions, dailyWorkLogSchema, getDailyCalendarContext, getSuggestedReviewRoundIds, getSuggestedTaskIds, isTaskWorkPlausible, getWorkLogReminderWindow, summarizeLoggedTime, workLogDayBounds, workLogRowKey } from "@/lib/work-log";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
-function loadWorkLogCalendar(client: Client, studioId: string) {
-  return loadAllRows((from, to) => client.from("calendar_events")
-    .select("id,event_type,starts_at,ends_at,all_day,project_id,organizer_id,assignee_id,cancelled_at,recurrence_rule,series_id,occurrence_start,compensates_time_off_request_id,invites:calendar_event_invites(event_id,user_id,status),participants:calendar_event_participants(event_id,user_id)")
-    .eq("studio_id", studioId).order("id").range(from, to));
+function loadWorkLogCalendar(client: Client, studioId: string, workEventsOnly = false) {
+  return loadAllRows((from, to) => {
+    const query = client.from("calendar_events")
+      .select("id,event_type,starts_at,ends_at,all_day,project_id,organizer_id,assignee_id,cancelled_at,recurrence_rule,series_id,occurrence_start,compensates_time_off_request_id,invites:calendar_event_invites(event_id,user_id,status),participants:calendar_event_participants(event_id,user_id)")
+      .eq("studio_id", studioId);
+    if (workEventsOnly) query.neq("event_type", "interview").is("recruiting_cycle_id", null);
+    return query.order("id").range(from, to);
+  });
 }
 
 async function loadWorkLogEligibility(client: Client, membership: ActiveStudioMembership, from: string | null, through: string, events?: StatisticsCalendarEvent[]) {
@@ -157,25 +162,29 @@ export async function getDailyWorkLog(date: string) {
 
 export type DailyWorkLog = NonNullable<Awaited<ReturnType<typeof getDailyWorkLog>>>;
 
-export async function getWeeklyWorkLog(date: string, now = new Date()) {
+export async function getWeeklyWorkLog(date: string, now = new Date(), { readOnly = false } = {}) {
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO") return null;
   const { membership } = access;
   const { studio_id: studioId, authenticatedUserId: userId } = membership;
   const client = await createClient();
-  const sync = await client.rpc("sync_review_timer");
-  if (sync.error) throw new Error("Unable to synchronize review time.", { cause: sync.error });
-  reviewTimerSyncSchema.parse(sync.data);
+  if (!readOnly) {
+    const sync = await client.rpc("sync_review_timer");
+    if (sync.error) throw new Error("Unable to synchronize review time.", { cause: sync.error });
+    reviewTimerSyncSchema.parse(sync.data);
+  }
   const start = startOfMondayWeek(date), through = addCalendarDays(start, 6);
   const [entries, submissions, events] = await Promise.all([
     loadAllRows((from, to) => client.from("work_log_entries").select("internal_activity_type,activity_kind,task_id,review_round_id,minutes,work_date")
       .eq("studio_id", studioId).eq("user_id", userId).gte("work_date", start).lte("work_date", through).order("id").range(from, to)),
     client.from("work_log_days").select("work_date,submitted_at").eq("studio_id", studioId).eq("user_id", userId)
       .gte("work_date", start).lte("work_date", through),
-    loadWorkLogCalendar(client, studioId),
+    loadWorkLogCalendar(client, studioId, readOnly),
   ]);
   if (entries.error || submissions.error || events.error) throw new Error("Unable to load weekly work log.", { cause: entries.error ?? submissions.error ?? events.error });
-  const calendarEvents = events.data ?? [];
+  const calendarEvents = readOnly
+    ? await suppressExcludedCalendarOverrides(client, studioId, events.data ?? [])
+    : events.data ?? [];
   const eligibility = await loadWorkLogEligibility(client, membership, start, through, calendarEvents);
   const invites = calendarEvents.flatMap(row => row.invites), participants = calendarEvents.flatMap(row => row.participants);
   const calendarMinutes = new Map(Array.from({ length: 7 }, (_, index) => {

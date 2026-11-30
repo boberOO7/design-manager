@@ -7980,6 +7980,13 @@ export type Database = {
             foreignKeyName: "task_checklist_items_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "task_active_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_checklist_items_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
@@ -8002,6 +8009,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "task_collaborators_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_active_deadlines"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "task_collaborators_task_id_fkey"
             columns: ["task_id"]
@@ -8066,6 +8080,13 @@ export type Database = {
             columns: ["studio_id"]
             isOneToOne: false
             referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_active_deadlines"
             referencedColumns: ["id"]
           },
           {
@@ -8175,6 +8196,13 @@ export type Database = {
             foreignKeyName: "task_corrections_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "task_active_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_corrections_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
@@ -8260,6 +8288,13 @@ export type Database = {
             foreignKeyName: "task_deadlines_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "task_active_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_deadlines_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
@@ -8296,6 +8331,13 @@ export type Database = {
             columns: ["studio_id"]
             isOneToOne: false
             referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_plan_slots_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_active_deadlines"
             referencedColumns: ["id"]
           },
           {
@@ -8413,6 +8455,13 @@ export type Database = {
             foreignKeyName: "task_review_rounds_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "task_active_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_review_rounds_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
@@ -8440,6 +8489,13 @@ export type Database = {
             columns: ["reviewer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_reviewers_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_active_deadlines"
             referencedColumns: ["id"]
           },
           {
@@ -8533,6 +8589,13 @@ export type Database = {
             foreignKeyName: "task_schedules_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: true
+            referencedRelation: "task_active_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_schedules_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: true
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
@@ -8579,6 +8642,13 @@ export type Database = {
             columns: ["studio_id"]
             isOneToOne: false
             referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_status_periods_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_active_deadlines"
             referencedColumns: ["id"]
           },
           {
@@ -9120,6 +9190,13 @@ export type Database = {
             columns: ["studio_id"]
             isOneToOne: false
             referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_active_deadlines"
             referencedColumns: ["id"]
           },
           {
@@ -11323,6 +11400,49 @@ export type Database = {
           },
         ]
       }
+      task_active_deadlines: {
+        Row: {
+          active_due_date: string | null
+          active_target_status: string | null
+          assignee_id: string | null
+          completed_at: string | null
+          created_at: string | null
+          id: string | null
+          is_blocked: boolean | null
+          is_paused: boolean | null
+          priority: string | null
+          project_id: string | null
+          project_is_archived: boolean | null
+          project_studio_id: string | null
+          stage: string | null
+          status: string | null
+          stored_due_date: string | null
+          title: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "projects_studio_id_fkey"
+            columns: ["project_studio_id"]
+            isOneToOne: false
+            referencedRelation: "studios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       accept_space_design_lead: {
@@ -12338,6 +12458,20 @@ export type Database = {
       get_vacation_balance: {
         Args: { p_as_of: string; p_studio_id: string; p_user_id: string }
         Returns: number
+      }
+      get_work_log_aggregation: {
+        Args: {
+          p_end: string
+          p_group_by: string
+          p_limit?: number
+          p_offset?: number
+          p_project_id?: string
+          p_start: string
+          p_studio_id: string
+          p_task_id?: string
+          p_user_id?: string
+        }
+        Returns: Json
       }
       get_work_log_timer_snapshot: {
         Args: { p_work_date: string }

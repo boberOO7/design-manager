@@ -92,7 +92,7 @@ export function registerStudioFlowIntelligence(server: McpServer, { isAdmin }: {
           type: "text" as const,
           text: [
             `Review StudioFlow personal productivity from ${from} through ${through}.`,
-            "Call list_work_log with weekOf for each overlapping Europe/Kyiv calendar week. Summarize only the returned days in the requested range.",
+            "Call work_log_analysis for the requested Europe/Kyiv date interval. Call list_work_log with weekOf for each overlapping week if you need a daily breakdown. Summarize only the returned days in the requested range.",
             "Report recorded task, review and internal minutes separately. Mention coverage and truncation. Identify weekly completion credit as unavailable.",
             "Do not convert hours into performance judgments or compare people.",
             sharedAnalysisRules,
@@ -116,7 +116,7 @@ export function registerStudioFlowIntelligence(server: McpServer, { isAdmin }: {
           type: "text" as const,
           text: [
             `Assess the visible StudioFlow project ${projectId}.`,
-            "Call project_health. Use list_project_changes only when a recent-change window helps explain what changed.",
+            "Call project_detail for current progress and workflow. Use search_tasks to identify recorded overdue or blocked work and list_project_changes when change history provides context.",
             "Report project state, recorded deadlines and task distribution from returned fields. Mark a health rating as an estimate and state the exact evidence behind it.",
             "Do not invent risk thresholds or explanations. Respect missing and truncated results.",
             sharedAnalysisRules,
@@ -141,7 +141,7 @@ export function registerStudioFlowIntelligence(server: McpServer, { isAdmin }: {
             type: "text" as const,
             text: [
               "Analyze the administrator's StudioFlow team workload using only authorized work records.",
-              "Call team_productivity for the supported period and list_projects/list_my_tasks where project task state is needed. If a date boundary was supplied, state whether the tools could provide that exact range.",
+              "Use team_activity for monthly recorded availability, work_log_analysis for saved time, and search_tasks for assignments and recorded deadlines. Call productivity_analysis only when credited production is relevant.",
               "Separate open task counts and recorded credited production. Never infer individual effort or availability from assignment counts.",
               "Do not access or request Finance, CRM, attendance, compensation or private HR data.",
               since ? `Requested change window starts ${since}; use list_project_changes only for named visible projects.` : "",
