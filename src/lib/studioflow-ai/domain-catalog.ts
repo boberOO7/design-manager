@@ -15,23 +15,32 @@ import {
 import { auditMcpTool, consumeOAuthRate, type McpActor } from "./oauth/store";
 import { financeActions } from "./finance/actions";
 import { allocateFinancePayment, financePaymentAvailability } from "./finance/allocations";
+import { financeProfitabilityReads } from "./finance/profitability-reads";
 import { financeReads } from "./finance/reads";
 import { financeReportReads } from "./finance/report-reads";
 import { createProjectProposal, projectProposalReads } from "./finance/project-proposals";
 import { markWorkNotificationRead } from "./notification-action";
 import { operationsActions } from "./operations/actions";
+import { calendarOverrideActions } from "./operations/calendar-overrides";
 import { lifecycleActions } from "./operations/lifecycle-actions";
+import { projectControlActions } from "./operations/project-controls";
+import { projectMemberRemovalActions } from "./operations/project-member-removal";
 import { taskWorkflowActions } from "./operations/task-workflow-actions";
 import { createReadToolRegistrar } from "./read-tools";
 import { studioActions, studioReads } from "./studio";
+import { equipmentControlActions } from "./studio/equipment-controls";
 import { saveWorkLogEntry } from "./work-log-action";
+import { internalWorkLogActions } from "./work-log-internal-action";
 
 const reads: DomainRead[] = [
-  ...studioReads, ...crmReads, ...financeReads, ...financeReportReads, ...projectProposalReads, financePaymentAvailability,
+  ...studioReads, ...crmReads, ...financeReads, ...financeReportReads, ...financeProfitabilityReads,
+  ...projectProposalReads, financePaymentAvailability,
 ];
 const actions: DomainAction[] = [
-  ...operationsActions, ...lifecycleActions, ...taskWorkflowActions, saveWorkLogEntry, markWorkNotificationRead,
-  ...studioActions, ...crmActions, ...financeActions, createProjectProposal, allocateFinancePayment,
+  ...operationsActions, ...calendarOverrideActions, ...lifecycleActions, ...projectControlActions,
+  ...projectMemberRemovalActions, ...taskWorkflowActions, saveWorkLogEntry, ...internalWorkLogActions, markWorkNotificationRead,
+  ...studioActions, ...equipmentControlActions,
+  ...crmActions, ...financeActions, createProjectProposal, allocateFinancePayment,
 ];
 const actionsByName = new Map(actions.map((action) => [action.name, action]));
 const denied = { isError: true, content: [{ type: "text" as const, text: "This StudioFlow action is unavailable with your current access." }] };

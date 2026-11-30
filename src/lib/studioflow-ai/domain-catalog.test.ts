@@ -56,18 +56,27 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
   const all = await catalog(MCP_SCOPES);
   const names = all.map((tool) => tool.name);
-  expect(new Set(names).size).toBe(104);
-  expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(55);
-  expect(names).toEqual(expect.arrayContaining(["search_crm_leads", "finance_actuals", "record_finance_movement", "create_submission"]));
+  expect(new Set(names).size).toBe(114);
+  expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(56);
+  expect(names).toEqual(expect.arrayContaining([
+    "search_crm_leads", "finance_actuals", "record_finance_movement", "create_submission",
+    "assign_project_member", "update_project_stage_configuration", "assign_workstation_employee",
+    "start_equipment_service", "complete_equipment_service", "edit_calendar_occurrence", "cancel_calendar_occurrence",
+    "finance_recognized_profitability", "remove_project_member", "save_internal_work_log_entry",
+  ]));
   const standard = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).map(({ name }) => name);
   expect(standard).toEqual(expect.arrayContaining(["create_task", "save_work_log_entry", "get_action_status"]));
   expect(standard).not.toContain("search_crm_leads");
   expect(standard).not.toContain("record_finance_movement");
   expect(standard).not.toContain("create_submission");
+  expect(standard).not.toContain("start_equipment_service");
+  expect(standard).not.toContain("finance_recognized_profitability");
   const employee = (await catalog(MCP_SCOPES, "employee")).map(({ name }) => name);
   expect(employee).toContain("create_submission");
   expect(employee).not.toContain("finance_actuals");
   expect(employee).not.toContain("search_crm_leads");
+  expect(employee).not.toContain("assign_project_member");
+  expect(employee).not.toContain("save_internal_work_log_entry");
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "false");
   expect(await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).toHaveLength(32);
 });

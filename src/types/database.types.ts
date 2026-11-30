@@ -12295,6 +12295,14 @@ export type Database = {
         }
         Returns: string
       }
+      ai_integration_assign_project_member: {
+        Args: {
+          p_expected_project_updated_at: string
+          p_project_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       ai_integration_audit_tool: {
         Args: { p_grant_id: string; p_operation: string; p_success: boolean }
         Returns: undefined
@@ -12581,6 +12589,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      ai_integration_update_project_stage_configuration: {
+        Args: { p_request: Json }
+        Returns: undefined
+      }
       ai_integration_update_task_details: {
         Args: {
           p_collaborator_ids: string[]
@@ -12620,6 +12632,7 @@ export type Database = {
           status: Database["public"]["Enums"]["time_off_request_status"]
         }[]
       }
+      assign_mcp_workstation_employee: { Args: never; Returns: string }
       bulk_assign_project_stage_tasks: {
         Args: {
           p_assignee_id: string
@@ -12807,6 +12820,7 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      complete_mcp_equipment_service: { Args: never; Returns: string }
       complete_meta_lead_job: {
         Args: {
           p_lead: Json
@@ -13194,6 +13208,17 @@ export type Database = {
           p_group_by?: string
           p_limit?: number
           p_offset?: number
+          p_studio_id: string
+          p_through: string
+        }
+        Returns: Json
+      }
+      get_finance_mcp_profitability: {
+        Args: {
+          p_from: string
+          p_limit?: number
+          p_offset?: number
+          p_project_id?: string
           p_studio_id: string
           p_through: string
         }
@@ -13669,6 +13694,7 @@ export type Database = {
         Args: { p_category_id: string; p_studio_id: string }
         Returns: string
       }
+      remove_mcp_project_member: { Args: never; Returns: string }
       remove_project_member: {
         Args: {
           p_allow_unassigned: boolean
@@ -13982,6 +14008,7 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      save_mcp_internal_work_log_entry: { Args: never; Returns: string }
       save_mcp_project_proposal: {
         Args: { p_pdf: string; p_presentation: Json; p_source: Json }
         Returns: string
@@ -14131,6 +14158,7 @@ export type Database = {
         }
         Returns: string
       }
+      start_mcp_equipment_service: { Args: never; Returns: string }
       stop_finance_schedule: {
         Args: {
           p_from: string

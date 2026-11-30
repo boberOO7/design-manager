@@ -13,9 +13,9 @@ export type ConfiguredProjectStage = ProjectStageDefinition & { displayName: str
 export type StageSchedulePause = { startedOn: string; reason: string | null } | null;
 export type ProjectStageConfiguration = { columns: ProjectStageColumns; progressMethods: ProjectStageProgressMethods; schedulePause: Record<string, StageSchedulePause>; stages: ConfiguredProjectStage[]; directions?: ProjectWorkDirection[]; stageOnePercent?: number; includeInProductivity: boolean; showProgress: boolean; version: number };
 
-export async function getProjectStageConfiguration(projectId: string): Promise<ProjectStageConfiguration> {
+export async function getProjectStageConfiguration(projectId: string, options?: { get: true }): Promise<ProjectStageConfiguration> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_project_stage_configuration", { p_project_id: projectId });
+  const { data, error } = await supabase.rpc("get_project_stage_configuration", { p_project_id: projectId }, options);
   const snapshot = z.object({ version: z.number().int(), stageOnePercent: z.number(), includeInProductivity: z.boolean(), showProgress: z.boolean(), directions: z.array(z.object({
     id: z.uuid(), studio_id: z.uuid(), project_id: z.uuid(), name: z.string().nullable(), kind: directionKindSchema.nullable(), status: directionStatusSchema, is_default: z.boolean(), display_order: z.number(), area_m2: z.number(), complexity_coefficient: z.number(), area_components: z.array(areaComponentSchema).nullable().default(null), equivalent_area_m2: z.number().nullable().optional(), start_date: z.string().nullable(), due_date: z.string().nullable(), created_at: z.string(),
   }).transform(row => ({ ...row, equivalent_area_m2: directionEquivalentArea(row) }))), rows: z.array(z.object({
