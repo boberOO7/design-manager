@@ -55,7 +55,7 @@ export async function listTimeOff(input: z.input<typeof listTimeOffInput>) {
     .select("id,date,end_date,name", { count: "exact" })
     .eq("studio_id", membership.studio_id)
     .lte("date", end)
-    .or(`end_date.is.null,end_date.gte.${start}`)
+    .or(`end_date.gte.${start},and(end_date.is.null,date.gte.${start})`)
     .order("date").order("id").range(offset, offset + limit - 1);
 
   const [requests, availability, companyDays] = await Promise.all([requestPromise, availabilityPromise, companyDaysPromise]);

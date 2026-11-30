@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/data/queries/active-studio-membership", () => ({ resolveActiveStudioMembership: mocks.resolve }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 
-import { calendarStatistics, calendarStatisticsInput, productionStatistics, productivityAnalysis, workStatistics } from "./statistics";
+import { calendarStatistics, calendarStatisticsInput, productionStatistics, productivityAnalysis, productivityComparison, workStatistics } from "./statistics";
 
 const attribution = {
   id: "entry-1", project_id: "project-1", task_id: "task-1", contributor_id: "person-1",
@@ -50,6 +50,31 @@ describe("MCP productivity analysis", () => {
     mocks.resolve.mockResolvedValue({ status: "ACTIVE_STUDIO", membership: { studio_id: "studio-1", system_role: "employee" } });
     await expect(productivityAnalysis({ start: "2026-11-01", end: "2026-11-30" })).resolves.toBeNull();
     expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("compares an employee's credited area and completions across separate Kyiv months", async () => {
+    const userId = "10000000-0000-4000-8000-000000000001";
+    const members = queryResult([{ profile: { id: userId, full_name: "Avery", job_title: "Designer", avatar_url: null, is_active: true } }]);
+    const projects = queryResult([{ id: attribution.project_id, include_in_productivity: true }]);
+    const current = queryResult([{ ...attribution, contributor_id: userId }]);
+    const previous = queryResult([{
+      ...attribution, id: "entry-2", contributor_id: userId, credited_area_m2: 8, completed_at: "2026-10-04T10:00:00Z",
+    }]);
+    const attributionQuery = vi.fn().mockReturnValueOnce(current).mockReturnValueOnce(previous);
+    mocks.createClient.mockResolvedValue({
+      from: vi.fn((table: string) => table === "projects" ? projects : table === "studio_members" ? members : attributionQuery()),
+    });
+
+    await expect(productivityComparison({ userId, period: "month" })).resolves.toMatchObject({
+      items: [{
+        userId, current: { creditedAreaM2: 12, completedTasks: 1 },
+        previous: { creditedAreaM2: 8, completedTasks: 1 }, change: { creditedAreaM2: 4, completedTasks: 0 },
+      }],
+      total: 1,
+    });
+    expect(current.gte).toHaveBeenCalledWith("completed_at", "2026-10-31T22:00:00.000Z");
+    expect(previous.lt).toHaveBeenCalledWith("completed_at", "2026-10-31T22:00:00.000Z");
+    expect(members.eq).toHaveBeenCalledWith("profile.id", userId);
   });
 });
 
