@@ -2,7 +2,9 @@ import "server-only";
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { areAiActionsEnabled, isLoopback, MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
+import { areAiActionsEnabled, isLoopback, isMcpCoverageV3Enabled, type AiIntegrationConfig } from "../config";
+import { hasFinanceWritePrerequisites, MCP_FINANCE_WRITE_SCOPE, MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE, type AiScope } from "../scopes";
+export type { AiScope } from "../scopes";
 
 export const OAUTH_AUTHORIZE_PATH = "/oauth/authorize";
 export const OAUTH_TOKEN_PATH = "/api/integrations/ai/oauth/token";
@@ -64,7 +66,6 @@ export const registrationSchema = z.object({
 });
 
 export type AuthorizationRequest = z.infer<typeof authorizeSchema>;
-export type AiScope = typeof MCP_READ_SCOPE | typeof MCP_WRITE_SCOPE;
 
 export const credentialsSchema = z.object({
   client_id: clientId,
@@ -96,13 +97,19 @@ export function constantTimeMatch(first: string, second: string) {
 }
 
 export function enabledScopes(): readonly AiScope[] {
-  return areAiActionsEnabled() ? MCP_SCOPES : [MCP_READ_SCOPE];
+  return MCP_SCOPES.filter((scope) => {
+    if (scope === MCP_READ_SCOPE) return true;
+    if (scope === MCP_WRITE_SCOPE) return areAiActionsEnabled();
+    if (scope === MCP_FINANCE_WRITE_SCOPE && !areAiActionsEnabled()) return false;
+    return isMcpCoverageV3Enabled();
+  });
 }
 
 export function parseRequestedScopes(value: string | undefined): AiScope[] | null {
   const allowed = enabledScopes();
   const requested = (value ?? MCP_READ_SCOPE).split(" ");
-  if (!requested.includes(MCP_READ_SCOPE) || requested.some((scope) => !allowed.some((item) => item === scope))) {
+  if (!requested.includes(MCP_READ_SCOPE) || !hasFinanceWritePrerequisites(requested)
+    || requested.some((scope) => !allowed.some((item) => item === scope))) {
     return null;
   }
   return allowed.filter((scope) => requested.includes(scope));

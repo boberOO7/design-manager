@@ -1,9 +1,7 @@
 import "server-only";
 
 export const MCP_PATH = "/api/mcp";
-export const MCP_SCOPES = ["studioflow:read", "studioflow:write"] as const;
-export const MCP_READ_SCOPE = MCP_SCOPES[0];
-export const MCP_WRITE_SCOPE = MCP_SCOPES[1];
+export { MCP_SCOPES, MCP_READ_SCOPE, MCP_WRITE_SCOPE } from "./scopes";
 
 export function isLoopback(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
@@ -31,6 +29,10 @@ export type AiIntegrationConfig = NonNullable<ReturnType<typeof getAiIntegration
 
 export function areAiActionsEnabled() {
   return process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true";
+}
+
+export function isMcpCoverageV3Enabled() {
+  return process.env.STUDIOFLOW_AI_COVERAGE_V3_ENABLED === "true";
 }
 
 export function protectedResourceMetadata(config: AiIntegrationConfig) {

@@ -40,6 +40,22 @@ describe("StudioFlow OAuth discovery and request validation", () => {
     expect(parseRequestedScopes("studioflow:write")).toBeNull();
   });
 
+  it("advertises sensitive domains only when enabled and binds finance write to its two prerequisites", async () => {
+    vi.stubEnv("STUDIOFLOW_AI_ORIGIN", "https://studio.example");
+    vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
+    vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "false");
+    expect(await resourceMetadata().json()).toMatchObject({
+      scopes_supported: ["studioflow:read", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read"],
+    });
+    expect(parseRequestedScopes()).toEqual(["studioflow:read"]);
+    expect(parseRequestedScopes("studioflow:read studioflow:finance:read")).toEqual(["studioflow:read", "studioflow:finance:read"]);
+    vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
+    expect(parseRequestedScopes("studioflow:read studioflow:write studioflow:finance:write")).toBeNull();
+    expect(parseRequestedScopes("studioflow:read studioflow:finance:read studioflow:finance:write")).toBeNull();
+    const approvedScopes = "studioflow:read studioflow:write studioflow:finance:read studioflow:finance:write";
+    expect(parseRequestedScopes(approvedScopes)).toEqual(approvedScopes.split(" "));
+  });
+
   it("echoes validated client state and issuer on success and denial", () => {
     vi.stubEnv("STUDIOFLOW_AI_ORIGIN", "https://studio.example");
     const config = getAiIntegrationConfig();

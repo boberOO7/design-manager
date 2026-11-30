@@ -8,6 +8,9 @@ import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getAiIntegrationConfig, MCP_READ_SCOPE, MCP_WRITE_SCOPE } from "@/lib/studioflow-ai/config";
 import {
+  hasFinanceWritePrerequisites, MCP_FINANCE_WRITE_SCOPE, sensitiveScopeOptions, type AiScope,
+} from "@/lib/studioflow-ai/scopes";
+import {
   authorizationRedirect, authorizeSchema, matchesOAuthRedirect, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
 } from "@/lib/studioflow-ai/oauth/parameters";
 import { consumeOAuthRate, issueAuthorizationCode, loadOAuthClient } from "@/lib/studioflow-ai/oauth/store";
@@ -107,6 +110,9 @@ export default async function AiConsentPage({
   if (!settings.enabled) return failure("disabled", returnToClient);
   if (!permitted) return failure("pilot", returnToClient);
   const canConsentToActions = settings.write_enabled && requestedScopes.includes(MCP_WRITE_SCOPE);
+  const scopeOptions = sensitiveScopeOptions.filter(({ scope, adminOnly }) =>
+    requestedScopes.includes(scope) && (!adminOnly || access.membership.system_role === "admin")
+      && (scope !== MCP_FINANCE_WRITE_SCOPE || canConsentToActions));
   const deadline = consentDeadline();
   const issuer = config.origin;
 
@@ -142,12 +148,22 @@ export default async function AiConsentPage({
     if (wantsActions && (!canConsentToActions || !status.write_enabled || !scopes.includes(MCP_WRITE_SCOPE))) {
       redirect(destination({ error: "invalid_scope" }));
     }
+    const consented: AiScope[] = [MCP_READ_SCOPE];
+    if (wantsActions) consented.push(MCP_WRITE_SCOPE);
+    for (const { scope, adminOnly } of scopeOptions) {
+      if (form.get(scope) !== "on") continue;
+      if (!scopes.includes(scope) || (adminOnly && fresh.membership.system_role !== "admin")) {
+        redirect(destination({ error: "invalid_scope" }));
+      }
+      consented.push(scope);
+    }
+    if (!hasFinanceWritePrerequisites(consented)) redirect(destination({ error: "invalid_scope" }));
     if (!await consumeOAuthRate(`oauth:consent:${actor.userId}`, 15).catch(() => false)) {
       redirect(`${consentUrl}&outcome=retry`);
     }
     let code: string | null;
     try {
-      code = await issueAuthorizationCode(liveConfig, approvedRequest, actor, wantsActions ? scopes : [MCP_READ_SCOPE]);
+      code = await issueAuthorizationCode(liveConfig, approvedRequest, actor, consented);
     } catch {
       redirect(`${consentUrl}&outcome=retry`);
     }
@@ -180,6 +196,13 @@ export default async function AiConsentPage({
               <span className="block text-[var(--ui-text-secondary)]">{t("consentWrite")}</span>
             </span>
           </label> : null}
+          {scopeOptions.map(({ scope, label, help }) => <label key={scope} className="flex items-start gap-3 text-sm text-[var(--ui-text)]">
+            <input type="checkbox" name={scope} className="mt-0.5 size-4 shrink-0 accent-[var(--ui-action-primary)]" />
+            <span>
+              <span className="block font-medium">{t(label)}</span>
+              <span className="block text-[var(--ui-text-secondary)]">{t(help)}</span>
+            </span>
+          </label>)}
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="submit" name="decision" value="deny" variant="outline">{t("consentDeny")}</Button>
             <Button type="submit" name="decision" value="allow">{t("consentAllow")}</Button>

@@ -3,7 +3,8 @@ import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { areAiActionsEnabled, MCP_READ_SCOPE, MCP_WRITE_SCOPE, type AiIntegrationConfig } from "../config";
+import { areAiActionsEnabled, type AiIntegrationConfig } from "../config";
+import { MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE } from "../scopes";
 import type { McpAuthorization } from "../transport";
 import { createNativeSession, loadNativeSession, refreshNativeSession, type NativeSession } from "./native-session";
 import {
@@ -12,7 +13,7 @@ import {
 
 const accessTtlSeconds = 600;
 const refreshTtlSeconds = 60 * 60 * 24 * 30;
-const oauthScope = z.enum([MCP_READ_SCOPE, MCP_WRITE_SCOPE]);
+const oauthScope = z.enum(MCP_SCOPES);
 const grantBinding = z.object({
   grant_id: z.uuid(),
   client_id: z.string(),
@@ -78,7 +79,7 @@ export async function issueAuthorizationCode(
     p_client_id: request.client_id,
     p_user_id: actor.userId,
     p_studio_id: actor.studioId,
-    ...(scopes.includes(MCP_WRITE_SCOPE) ? { p_scopes: scopes } : {}),
+    p_scopes: scopes,
     p_native_session_id: delegated.id,
     p_native_client_id: delegated.nativeClientId,
     p_proof_key: delegated.proofKey,
@@ -180,6 +181,7 @@ export type McpActor = {
   userId: string;
   studioId: string;
   writeAllowed: boolean;
+  scopes: readonly AiScope[];
   delegation: NativeSession;
 };
 
@@ -210,6 +212,7 @@ export async function authorizeMcpAccess(
       userId: grant.user_id,
       studioId: grant.studio_id,
       writeAllowed: areAiActionsEnabled() && row.write_allowed && grant.scopes.includes(MCP_WRITE_SCOPE),
+      scopes: grant.scopes,
       delegation,
     },
   };
