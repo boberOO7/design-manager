@@ -33,7 +33,7 @@ const task = {
   project: { id: projectId, name: "Lobby renovation", studio_id: studioId, status: "active", archived_at: null },
 };
 
-function createCatalogFixture(isAdmin: boolean, recurringMeeting = false, excludedOverride = false) {
+function createCatalogFixture(isAdmin: boolean, recurringMeeting = false, withOverrides = false) {
   const requests: URL[] = [];
   // Use the real query builder and its HTTP protocol. The fixture represents
   // what a Data API session can see. The database tests exercise actual RLS.
@@ -59,18 +59,25 @@ function createCatalogFixture(isAdmin: boolean, recurringMeeting = false, exclud
             task_id: taskId, review_round_id: null, minutes: 17 }]);
         case "/rest/v1/work_log_days":
           return Response.json([{ work_date: "2026-11-03", submitted_at: "2026-11-03T14:00:00Z" }]);
-        case "/rest/v1/calendar_events":
-          if (excludedOverride && url.searchParams.get("or")?.includes("event_type.eq.interview")) {
-            return Response.json([{ id: id("9"), series_id: id("7"), occurrence_start: "2026-11-04T08:00:00Z" }]);
-          }
-          if (url.searchParams.get("series_id")?.startsWith("in.")) return Response.json([]);
-          return Response.json([{
+        case "/rest/v1/rpc/get_work_calendar_override_keys":
+          return Response.json(withOverrides ? [
+            { series_id: id("7"), occurrence_start: "2026-11-04T10:00:00+02:00" },
+            { series_id: id("7"), occurrence_start: "2026-11-05T10:00:00+02:00" },
+          ] : []);
+        case "/rest/v1/calendar_events": {
+          const event = {
             id: id("7"), title: "Lobby meeting", event_type: "meeting", starts_at: "2026-11-03T08:00:00Z", ends_at: "2026-11-03T09:00:00Z",
             all_day: false, project_id: projectId, organizer_id: id("8"), assignee_id: null, cancelled_at: null,
-            recurrence_rule: recurringMeeting ? { frequency: "daily", interval: 1, weekdays: [], endsOn: null, occurrenceCount: 2 } : null,
+            recurrence_rule: recurringMeeting ? { frequency: "daily", interval: 1, weekdays: [], endsOn: null, occurrenceCount: withOverrides ? 3 : 2 } : null,
             series_id: null, occurrence_start: null, compensates_time_off_request_id: null,
             invites: [{ event_id: id("7"), user_id: userId, status: "accepted" }], participants: [],
-          }]);
+          };
+          if (url.searchParams.get("series_id")?.startsWith("in.")) {
+            return Response.json(withOverrides ? [{ ...event, id: id("9"), recurrence_rule: null, series_id: id("7"),
+              occurrence_start: "2026-11-05T08:00:00Z", starts_at: "2026-11-06T12:00:00Z", ends_at: "2026-11-06T13:00:00Z" }] : []);
+          }
+          return Response.json([event]);
+        }
         case "/rest/v1/time_off_requests":
         case "/rest/v1/studio_days_off":
         case "/rest/v1/task_deadline_completions":
@@ -211,19 +218,24 @@ describe("StudioFlow read catalog over Streamable HTTP", () => {
     }
   });
 
-  it("suppresses a work occurrence replaced by a visible excluded override", async () => {
+  it("suppresses an inaccessible replacement while retaining a visible moved occurrence", async () => {
     const { client, transport, requests } = createCatalogFixture(false, true, true);
     await client.connect(transport);
     try {
       const result = await client.callTool({ name: "list_calendar", arguments: {
-        start: "2026-11-03", end: "2026-11-04", eventType: "meeting",
+        start: "2026-11-03", end: "2026-11-06", eventType: "meeting",
       } });
       expect(result.isError).toBeFalsy();
-      expect(result.structuredContent).toHaveProperty("data", expect.objectContaining({ total: 1,
-        items: [expect.objectContaining({ id: `${id("7")}@${Date.parse("2026-11-03T08:00:00Z")}` })],
+      expect(result.structuredContent).toHaveProperty("data", expect.objectContaining({ total: 2,
+        items: [
+          expect.objectContaining({ id: `${id("7")}@${Date.parse("2026-11-03T08:00:00Z")}` }),
+          expect.objectContaining({ id: id("9"), startsAt: "2026-11-06T12:00:00Z" }),
+        ],
       }));
-      expect(requests.find((url) => url.searchParams.get("or")?.includes("event_type.eq.interview"))?.searchParams.get("select"))
-        .toBe("id,series_id,occurrence_start");
+      const keysRequest = requests.find((url) => url.pathname === "/rest/v1/rpc/get_work_calendar_override_keys");
+      expect(keysRequest?.searchParams.get("p_studio_id")).toBe(studioId);
+      expect(keysRequest?.searchParams.get("p_series_ids")).toBe(`{${id("7")}}`);
+      expect(keysRequest?.searchParams.get("order")).toBe("series_id.asc,occurrence_start.asc");
     } finally {
       await client.close();
     }

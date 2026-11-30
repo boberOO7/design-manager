@@ -20,7 +20,7 @@ const daysBetween = (from: string, through: string) => (dateMs(through) - dateMs
 const midnight = (date: string) => Date.parse(zonedWallTimeToIso(`${date}T00:00`, APPLICATION_TIME_ZONE));
 const rangeBounds = (range: StatisticsCalendarRange) => ({ start: midnight(range.from), end: midnight(addCalendarDays(range.through, 1)) });
 const emptyMetrics = (): StatisticsCalendarMetrics => ({ count: 0, timedCount: 0, hours: 0, averageHours: null, allDayCount: 0, allDayDays: 0, unknownDurationCount: 0 });
-const occurrenceKey = (seriesId: string, start: string) => `${seriesId}:${Date.parse(start)}`;
+export const occurrenceKey = (seriesId: string, start: string) => `${seriesId}:${Date.parse(start)}`;
 
 /** Calendar visibility includes the creator on every type. Scheduled involvement
  * instead follows each type's explicit roles: e.g. a trip's participants, not

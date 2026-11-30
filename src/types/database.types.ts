@@ -12459,6 +12459,13 @@ export type Database = {
         Args: { p_as_of: string; p_studio_id: string; p_user_id: string }
         Returns: number
       }
+      get_work_calendar_override_keys: {
+        Args: { p_series_ids: string[]; p_studio_id: string }
+        Returns: {
+          occurrence_start: string
+          series_id: string
+        }[]
+      }
       get_work_log_aggregation: {
         Args: {
           p_end: string

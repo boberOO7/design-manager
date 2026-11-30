@@ -3,7 +3,7 @@ import { getStudioDayOffDates } from "@/lib/studio-days-off";
 import { getActiveStudioAdmin } from "./active-studio-admin";
 import { loadAllRows } from "./all-rows";
 import { getStatisticsWorkday } from "./statistics-workday";
-import { suppressExcludedCalendarOverrides } from "./work-calendar-overrides";
+import { suppressMissingWorkCalendarOverrides } from "./work-calendar-overrides";
 import { createClient } from "@/lib/supabase/server";
 import { getKyivDateOnly } from "@/lib/validation/project";
 import { addCalendarDays, instantToDateOnly, zonedWallTimeToIso } from "@/lib/calendar";
@@ -63,7 +63,7 @@ export async function getTeamActivity(month: string, today = getKyivDateOnly(), 
     if (result.error || !result.data) throw new Error("Unable to load team activity.", { cause: result.error });
   }
   const workEvents = options.excludeInterviews
-    ? await suppressExcludedCalendarOverrides(client, studio, events.data ?? [])
+    ? await suppressMissingWorkCalendarOverrides(client, studio, events.data ?? [])
     : events.data ?? [];
   return buildTeamActivity({ month, today, workdayMinutes, entries: entries.data ?? [], submissions: submissions.data ?? [], timers: timers.data ?? [],
     people: (people.data ?? []).map(row => ({ id: row.user_id, name: row.profile?.full_name ?? "", active: row.is_active && !!row.profile?.is_active,

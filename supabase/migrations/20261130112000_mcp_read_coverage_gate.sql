@@ -1,4 +1,31 @@
 -- Add exact read endpoints and audit actions for MCP Read Coverage 2.0.
+-- A visible series occurrence must not reappear when its replacement is
+-- outside the caller's work calendar. Project only the original series key.
+create function public.get_work_calendar_override_keys(p_studio_id uuid, p_series_ids uuid[])
+returns table (series_id uuid, occurrence_start timestamptz)
+language sql stable security definer
+set search_path = ''
+as $$
+  select parent.id, child.occurrence_start
+  from public.calendar_events parent
+  join public.calendar_events child on child.studio_id = parent.studio_id and child.series_id = parent.id
+  where (select auth.jwt()->>'role') = 'studioflow_mcp'
+    and current_setting('transaction_read_only') = 'on'
+    and cardinality(p_series_ids) between 1 and 100
+    and parent.studio_id = p_studio_id
+    and parent.id = any(p_series_ids)
+    and parent.series_id is null
+    and parent.recurrence_rule is not null
+    and parent.cancelled_at is null
+    and parent.event_type <> 'interview'
+    and parent.recruiting_cycle_id is null
+    and child.occurrence_start is not null
+    and private.can_view_calendar_event(parent.id);
+$$;
+
+revoke all on function public.get_work_calendar_override_keys(uuid, uuid[]) from public, anon;
+grant execute on function public.get_work_calendar_override_keys(uuid, uuid[]) to authenticated;
+
 create or replace function studioflow_mcp_private.pre_request()
 returns void
 language plpgsql
@@ -37,7 +64,8 @@ begin
       '/task_correction_events', '/task_deadlines', '/task_review_rounds', '/task_status_periods',
       '/project_members', '/project_work_directions', '/calendar_event_invites', '/calendar_event_participants',
       '/time_off_requests', '/studio_days_off', '/work_log_days', '/review_timer_sessions',
-      '/rpc/get_calendar_coworker_availability', '/rpc/get_work_log_aggregation'
+      '/rpc/get_calendar_coworker_availability', '/rpc/get_work_log_aggregation',
+      '/rpc/get_work_calendar_override_keys'
     )
     or proof is null or proof !~ '^[0-9]{10,12}[.][0-9a-f]{64}$'
   then

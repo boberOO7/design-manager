@@ -5,7 +5,7 @@ import { resolveActiveStudioMembership } from "@/data/queries/active-studio-memb
 import { getMyTasks } from "@/data/queries/tasks";
 import { loadAllRows } from "@/data/queries/all-rows";
 import { getWeeklyWorkLog } from "@/data/queries/work-log";
-import { suppressExcludedCalendarOverrides } from "@/data/queries/work-calendar-overrides";
+import { suppressMissingWorkCalendarOverrides } from "@/data/queries/work-calendar-overrides";
 import { createClient } from "@/lib/supabase/server";
 import { addCalendarDays, APPLICATION_TIME_ZONE, instantToDateOnly, startOfMondayWeek, zonedWallTimeToIso } from "@/lib/calendar";
 import { getKyivDateOnly } from "@/lib/validation/project";
@@ -173,7 +173,7 @@ export async function listCalendar(input: z.input<typeof listCalendarInput>) {
     if (overrides.error || !overrides.data) throw new Error("Unable to load recurring calendar overrides.", { cause: overrides.error });
     eventRows.push(...overrides.data);
   }
-  const materializationRows = await suppressExcludedCalendarOverrides(client, studioId, eventRows);
+  const materializationRows = await suppressMissingWorkCalendarOverrides(client, studioId, eventRows);
   const sources = new Map(eventRows.map((event) => [event.id, event]));
   const foldedSearch = search?.toLocaleLowerCase();
   const eventItems = materializeStatisticsEvents(materializationRows, { from: start, through: end }).flatMap((occurrence) => {

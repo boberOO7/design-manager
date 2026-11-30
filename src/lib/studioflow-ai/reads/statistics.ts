@@ -11,7 +11,7 @@ import { getKyivDateOnly } from "@/lib/validation/project";
 import { buildCalendarStatistics, calendarStatisticsAssignments } from "@/lib/statistics-calendar";
 import { buildWorkStatistics, type ReviewStatisticsRound, type ReviewStatisticsSession } from "@/lib/work-log";
 import { readStatisticsPages } from "@/data/queries/statistics";
-import { suppressExcludedCalendarOverrides } from "@/data/queries/work-calendar-overrides";
+import { suppressMissingWorkCalendarOverrides } from "@/data/queries/work-calendar-overrides";
 import { readPage, readText } from "./shared";
 
 export const productivityAnalysisInput = z.object({
@@ -77,7 +77,7 @@ export async function calendarStatistics(input: z.input<typeof calendarStatistic
       .eq("event.studio_id", access.membership.studio_id).neq("event.event_type", "interview").neq("event.event_type", "work_makeup").is("event.recruiting_cycle_id", null)
       .order("event_id").order("user_id").range(pageOffset, pageOffset + 999)),
   ]);
-  const materializationRows = await suppressExcludedCalendarOverrides(client, access.membership.studio_id, events);
+  const materializationRows = await suppressMissingWorkCalendarOverrides(client, access.membership.studio_id, events);
   const report = buildCalendarStatistics(materializationRows, projects, range, new Date().toISOString(), {
     members: members.map((row) => ({ id: row.user_id, name: row.profile?.full_name ?? "", active: row.is_active && !!row.profile?.is_active })),
     assignments: calendarStatisticsAssignments(events, invites, participants),

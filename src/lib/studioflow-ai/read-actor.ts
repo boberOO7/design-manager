@@ -14,6 +14,7 @@ const delegatedReadRpcs = new Set([
   "/rest/v1/rpc/get_personal_task_ids",
   "/rest/v1/rpc/get_calendar_coworker_availability",
   "/rest/v1/rpc/get_work_log_aggregation",
+  "/rest/v1/rpc/get_work_calendar_override_keys",
 ]);
 
 function encode(value: object) {

@@ -47,19 +47,21 @@ The original tool names and default payload shapes remain supported. The legacy
 notification totals now omit inaccessible task targets and excluded calendar
 targets. The inbox verifies compact recipient records against current targets
 before it counts them, so source work grows with the inbox or requested window.
-Recurring calendar results use recorded schedules and RLS-visible overrides.
-If an employee can see a work series but RLS hides an override converted to a
-recruiting event, StudioFlow's delegated read sees the parent occurrence. Calendar,
-weekly Work Log, and Team Activity share this visibility limit. The reader obtains
-only occurrence keys for excluded overrides that RLS permits it to see.
+A recorded calendar replacement suppresses its original occurrence in delegated
+reads. The broker's read-only RPC checks the caller's visibility of the work
+series in the requested studio and pages pairs of series IDs and original
+occurrence starts. The materializer preserves visible moved occurrences and
+suppresses originals whose replacement is absent from the work results. The
+ordinary Calendar view may still show the original when RLS hides its replacement.
 
 ## Acceptance and release evidence
 
 - **Database** — `pnpm exec supabase test db supabase/tests/task_read_authorization_sets.test.sql --local` passed 126 assertions after applying the local active-deadline view and Work Log aggregation. The test checks caller-visible project sets for the new view, the next milestone, admin summed Work Log time, employee self-only totals and foreign-studio rejection.
-- **Focused Vitest** — 82 tests passed across 12 files covering MCP transport, read tool contracts, Calendar materialization, Statistics and Work Log domain logic. The [SDK fixture](../../src/lib/studioflow-ai/read-catalog.test.ts) uses the official MCP client and the application's request-local query context. It exercises role-specific discovery, task search to description, Unicode slices, fallback, read-only weekly Calendar time, recurring IDs, and excluded override suppression. Its Data API responses are fixtures.
-- **Production build and HTTP smoke** — `pnpm build` passed for `b81de60`, including TypeScript and static generation. The built loopback app returned `200` on both OAuth discovery routes, `401` with the MCP read-scope challenge for a missing bearer, and `403` for a foreign Origin. This smoke ends at the authorization boundary.
-- **Independent review** — registration and audit lists match all 28 tools, and the delegated gate lists the direct application endpoints. Review corrections include exact deadline filtering, canonical historical Statistics coverage, paged calendar and detail responses, scope-safe notification counts, and exclusion of content from recruiting overrides. The RLS visibility limit above remains.
-- **Delegated acceptance** — [Playwright scenarios](../../tests/e2e/ai-integration.spec.ts) cover administrator and employee credentials, task search and paging, a complete description, checklist and comments, project membership and privacy, historic activity, Work Log scope and totals, statistics, Calendar overlap, recruiting exclusion and time-off privacy. They also distinguish a project outside the employee's assignment from a project in another studio. Run the two affected scenarios with the [loopback native OAuth fixture](../../integrations/studioflow-ai/production-runbook.md#локальна-валідація-фінальних-змін) after applying the local gate migration.
+- **Focused Vitest** — 82 tests passed across 12 files for the initial catalog. The recurrence follow-up passed 92 tests across seven affected files. The [SDK fixture](../../src/lib/studioflow-ai/read-catalog.test.ts) uses the official MCP client and fixture Data API responses. It covers role-specific discovery, task search to description, Unicode slices, read-only weekly Calendar time, recurring IDs, suppression of an inaccessible replacement, and preservation of a visible moved occurrence.
+- **Calendar projection** — ten assertions passed in isolated PostgreSQL (PGlite) using the new RPC and the repository's Calendar visibility predicates. They cover a visible parent with an RLS-hidden child, narrow output fields, same-studio scoping, inactive and anonymous callers, ordinary authenticated claims, read-only enforcement, and request size. The RPC type was generated from that local system catalog. The native Auth and PostgREST gate are covered by the pending delegated acceptance.
+- **Production build and HTTP smoke** — `pnpm build` passed for the final code, including TypeScript and static generation. The built loopback app returned `200` on both OAuth discovery routes, `401` with the MCP read-scope challenge for a missing bearer, and `403` for a foreign Origin.
+- **Independent review** — registration and audit lists match all 28 tools, and the delegated gate lists the direct application endpoints. Review corrections include exact deadline filtering, canonical historical Statistics coverage, paged calendar and detail responses, scope-safe notification counts, and recurrence suppression without returning replacement details.
+- **Delegated acceptance** — [Playwright scenarios](../../tests/e2e/ai-integration.spec.ts) cover administrator and employee credentials, task search and paging, a complete description, checklist and comments, project membership and privacy, historic activity, Work Log scope and totals, statistics, Calendar overlap and recurrence, recruiting exclusion and time-off privacy. They also distinguish a project outside the employee's assignment from a project in another studio. Run the two affected scenarios with the [loopback native OAuth fixture](../../integrations/studioflow-ai/production-runbook.md#локальна-валідація-фінальних-змін) after applying the local gate migration.
 
 ```sh
 pnpm exec supabase migration up --local

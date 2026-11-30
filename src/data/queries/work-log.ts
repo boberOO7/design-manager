@@ -9,7 +9,7 @@ import { reviewTimerSyncSchema } from "@/lib/review-timer";
 import { resolveActiveStudioMembership, type ActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getMyTaskStageNames } from "@/data/queries/tasks";
 import { loadAllRows } from "@/data/queries/all-rows";
-import { suppressExcludedCalendarOverrides } from "./work-calendar-overrides";
+import { suppressMissingWorkCalendarOverrides } from "./work-calendar-overrides";
 import { createClient } from "@/lib/supabase/server";
 import { addCalendarDays, instantToDateOnly, startOfMondayWeek } from "@/lib/calendar";
 import { workLogTimerSnapshotSchema, buildWeeklyWorkLog, buildWorkLogReminders, completedReviewCredits, completedReviewSessions, dailyWorkLogSchema, getDailyCalendarContext, getSuggestedReviewRoundIds, getSuggestedTaskIds, isTaskWorkPlausible, getWorkLogReminderWindow, summarizeLoggedTime, workLogDayBounds, workLogRowKey } from "@/lib/work-log";
@@ -183,7 +183,7 @@ export async function getWeeklyWorkLog(date: string, now = new Date(), { readOnl
   ]);
   if (entries.error || submissions.error || events.error) throw new Error("Unable to load weekly work log.", { cause: entries.error ?? submissions.error ?? events.error });
   const calendarEvents = readOnly
-    ? await suppressExcludedCalendarOverrides(client, studioId, events.data ?? [])
+    ? await suppressMissingWorkCalendarOverrides(client, studioId, events.data ?? [])
     : events.data ?? [];
   const eligibility = await loadWorkLogEligibility(client, membership, start, through, calendarEvents);
   const invites = calendarEvents.flatMap(row => row.invites), participants = calendarEvents.flatMap(row => row.participants);
