@@ -2,11 +2,7 @@
   "mcpServers": {
     "studioflow": {
       "type": "http",
-      "url": "https://YOUR_STUDIOFLOW_HOST/api/mcp",
-      "oauth": {
-        "clientId": "studioflow-claude-code",
-        "callbackPort": 43124
-      }
+      "url": "https://YOUR_STUDIOFLOW_HOST/api/mcp"
     }
   }
 }

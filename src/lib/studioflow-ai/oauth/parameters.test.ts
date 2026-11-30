@@ -7,7 +7,8 @@ import { authorizationMetadata, resourceMetadata } from "./discovery";
 import { loginDestination } from "./login-destination";
 import { trustedRateSource } from "./rate-source";
 import {
-  authorizationRedirect, clientCredentials, dynamicRedirectLabel, parseRequestedScopes, singleOAuthParameters,
+  authorizationRedirect, clientCredentials, configuredOAuthClient, dynamicRedirectLabel, matchesOAuthRedirect,
+  parseRequestedScopes, singleOAuthParameters,
 } from "./parameters";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -51,11 +52,37 @@ describe("StudioFlow OAuth discovery and request validation", () => {
     expect(dynamicRedirectLabel(["http://localhost:9811/redirect"])).toBeNull();
   });
 
+  it.each([
+    "https://chatgpt.com/oauth/codex/client.json",
+    "https://claude.ai/oauth/claude-code-client-metadata",
+  ])("allows only the published native callback shape for %s", (id) => {
+    const client = configuredOAuthClient(id);
+    if (!client) throw new Error("Published client missing");
+    expect(matchesOAuthRedirect(client, "http://127.0.0.1:41801/callback")).toBe(true);
+    expect(matchesOAuthRedirect(client, "http://localhost:41802/callback")).toBe(true);
+    for (const redirect of [
+      "http://localhost:0/callback",
+      "http://localhost:65536/callback",
+      "http://localhost:41802/callback/",
+      "http://localhost:41802/callback?",
+      "http://localhost:41802/callback#",
+      "http://localhost.evil.test:41802/callback",
+      "http://localhost:41802@evil.test/callback",
+      "https://localhost:41802/callback",
+      "http://[::1]:41802/callback",
+    ]) {
+      expect(matchesOAuthRedirect(client, redirect), redirect).toBe(false);
+    }
+    expect(matchesOAuthRedirect({ id: "registered-client", label: "Registered", redirects: ["http://localhost:41801/callback"] },
+      "http://localhost:41802/callback")).toBe(false);
+  });
+
   it("rejects duplicate protocol parameters, multiple client auth methods and off-site login returns", () => {
     expect(singleOAuthParameters(new URLSearchParams("resource=z&resource=a"))).toBeNull();
     const basic = "Basic " + Buffer.from("registered:secret%2Btest").toString("base64");
     expect(clientCredentials({}, basic)).toEqual({ client_id: "registered", client_secret: "secret+test" });
     expect(clientCredentials({ client_id: "registered" }, basic)).toBeNull();
+    expect(clientCredentials({ client_id: "registered", client_assertion: "unsupported" }, null)).toBeNull();
     expect(loginDestination("?next=https%3A%2F%2Felsewhere.test")).toEqual("/dashboard");
     expect(loginDestination("?next=%2Foauth%2Fauthorize%3Fstate%3Dx")).toEqual("/oauth/authorize?state=x");
   });

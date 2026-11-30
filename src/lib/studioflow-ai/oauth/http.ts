@@ -8,8 +8,20 @@ const oauthHeaders = {
   "X-Content-Type-Options": "nosniff",
 };
 
+const oauthDescriptions: Record<string, string> = {
+  invalid_request: "The sign-in request is incomplete. Start again from your AI client.",
+  invalid_client: "StudioFlow could not verify the AI client. Check its connection settings and try again.",
+  invalid_client_metadata: "StudioFlow could not register the AI client. Check its OAuth settings.",
+  invalid_redirect_uri: "StudioFlow does not recognize the return address for this AI client.",
+  invalid_grant: "This connection has expired or was revoked. Reconnect from your AI client.",
+  invalid_target: "Use the StudioFlow server URL shown in AI integrations.",
+  invalid_scope: "This StudioFlow connection supports read access only.",
+  unsupported_grant_type: "Reconnect from your AI client to sign in to StudioFlow.",
+  temporarily_unavailable: "StudioFlow could not complete sign-in right now. Try again in a moment.",
+};
+
 export function oauthError(error: string, status = 400, headers?: HeadersInit) {
-  return Response.json({ error }, { status, headers: { ...oauthHeaders, ...headers } });
+  return Response.json({ error, error_description: oauthDescriptions[error] }, { status, headers: { ...oauthHeaders, ...headers } });
 }
 
 export function oauthJson(value: unknown, status = 200) {

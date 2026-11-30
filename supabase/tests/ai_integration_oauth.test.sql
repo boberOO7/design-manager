@@ -83,6 +83,45 @@ select is((select count(*)::integer from public.ai_integration_resolve_access(
   'access_hash_for_ai_oauth_test_0000001000000000000000000000000000','https://studio.example',
   'https://attacker.example/mcp')),0,'resource mismatch cannot resolve token');
 
+select lives_ok($$select public.ai_integration_register_client(
+  'https://chatgpt.com/oauth/codex/client.json','Codex',array['http://127.0.0.1/callback','http://localhost/callback']
+)$$,'published native client is registered with the portless callbacks');
+select lives_ok($$select public.ai_integration_create_code(
+  repeat('n',64), 'ca100000-0000-0000-0000-000000000010', 'ca100000-0000-0000-0000-000000000001',
+  'https://chatgpt.com/oauth/codex/client.json','http://127.0.0.1:48101/callback',
+  'https://studio.example','https://studio.example/api/mcp',
+  translate(rtrim(encode(extensions.digest(convert_to(repeat('v',43),'UTF8'),'sha256'),'base64'),'='),'+/','-_'),
+  array['studioflow:read'])$$,'native client may choose a loopback port');
+select throws_ok($$select public.ai_integration_exchange_code(
+  repeat('n',64),repeat('v',43),'http://127.0.0.1:48102/callback','https://chatgpt.com/oauth/codex/client.json',
+  'https://studio.example','https://studio.example/api/mcp',repeat('a',64),repeat('r',64),300,86400
+)$$,'P0001',null,'authorization code retains the precise port from consent');
+select lives_ok($$select public.ai_integration_exchange_code(
+  repeat('n',64),repeat('v',43),'http://127.0.0.1:48101/callback','https://chatgpt.com/oauth/codex/client.json',
+  'https://studio.example','https://studio.example/api/mcp',repeat('a',64),repeat('r',64),300,86400
+)$$,'native authorization code exchanges on the exact callback');
+select lives_ok($$select public.ai_integration_audit_tool(
+  (select grant_id from public.ai_integration_tokens where token_hash=repeat('a',64)),'list_projects',false
+)$$,'failed MCP call is audited');
+select is((select g.last_used_at from public.ai_integration_grants g
+  join public.ai_integration_tokens t on t.grant_id=g.id where t.token_hash=repeat('a',64)),
+  null::timestamptz,'failed MCP call does not mark usage');
+select lives_ok($$select public.ai_integration_audit_tool(
+  (select grant_id from public.ai_integration_tokens where token_hash=repeat('a',64)),'list_projects',true
+)$$,'successful MCP call is audited');
+set local role authenticated;
+select is((select count(*)::integer from public.ai_integration_list_grants() where last_used_at is not null),1,
+  'activity belongs to the exact connection used');
+select is((select is_usable from public.ai_integration_list_grants() where client_id='https://chatgpt.com/oauth/codex/client.json'),
+  false,'grant without a delegated pilot session is not active');
+set local request.jwt.claim.sub='ca100000-0000-0000-0000-000000000011';
+select is((select count(*)::integer from public.ai_integration_list_grants()),0,'employee cannot read another user’s connections');
+set local request.jwt.claim.sub='ca100000-0000-0000-0000-000000000010';
+select lives_ok($$select public.ai_integration_revoke_grant(
+  (select id from public.ai_integration_list_grants() where client_id='https://chatgpt.com/oauth/codex/client.json')
+)$$,'owner can revoke a stale connection');
+set local role service_role;
+
 insert into ai_oauth_exchange
 select public.ai_integration_rotate_refresh(
   'refresh_hash_for_ai_oauth_test_000000100000000000000000000000000','rotated_access_hash_for_ai_oauth_test_00000100000000000000000000',

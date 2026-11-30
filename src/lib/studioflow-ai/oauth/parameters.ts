@@ -21,7 +21,7 @@ const clientId = z.string().min(1).max(256);
 const redirectUrl = z.string().min(1).max(1000).refine((value) => {
   try {
     const url = new URL(value);
-    return !url.hash && !url.username && !url.password &&
+    return !value.includes("#") && !url.username && !url.password &&
       (url.protocol === "https:" || (url.protocol === "http:" && isLoopback(url.hostname)));
   } catch {
     return false;
@@ -81,7 +81,7 @@ export const staticClientSchema = z.object({
   redirects: z.array(redirectUrl).min(1).max(5),
   secretHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
-export type OAuthClient = z.infer<typeof staticClientSchema>;
+export type OAuthClient = z.infer<typeof staticClientSchema> & { variableLoopbackPort?: boolean };
 
 export const digest = (input: string) => createHash("sha256").update(input).digest("hex");
 
@@ -113,18 +113,32 @@ const chatGpt: OAuthClient = {
   label: "ChatGPT",
   redirects: ["https://chatgpt.com/connector_platform_oauth_redirect"],
 };
+const nativeRedirects = ["http://127.0.0.1/callback", "http://localhost/callback"];
+const nativeClients: OAuthClient[] = [
+  { id: "https://chatgpt.com/oauth/codex/client.json", label: "Codex", redirects: nativeRedirects, variableLoopbackPort: true },
+  { id: "https://claude.ai/oauth/claude-code-client-metadata", label: "Claude Code", redirects: nativeRedirects, variableLoopbackPort: true },
+];
 const claudeRedirect = "https://claude.ai/api/mcp/auth_callback";
 
 export function configuredOAuthClient(id: string): OAuthClient | null {
+  // Only these published CIMD identities are trusted. Never fetch a client-supplied URL.
   if (id === chatGpt.id) return chatGpt;
   const configured = process.env.STUDIOFLOW_AI_OAUTH_CLIENTS;
-  if (!configured) return null;
+  const native = nativeClients.find((client) => client.id === id) ?? null;
+  if (!configured) return native;
   try {
     const clients = z.array(staticClientSchema).max(50).parse(JSON.parse(configured));
-    return clients.find((client) => client.id === id) ?? null;
+    return clients.find((client) => client.id === id) ?? native;
   } catch {
     throw new Error("Invalid StudioFlow OAuth client configuration");
   }
+}
+
+export function matchesOAuthRedirect(client: OAuthClient, redirect: string) {
+  if (client.redirects.includes(redirect)) return true;
+  if (!client.variableLoopbackPort) return false;
+  const loopback = /^http:\/\/(127\.0\.0\.1|localhost):([1-9][0-9]{0,4})\/callback$/.exec(redirect);
+  return Boolean(loopback && Number(loopback[2]) <= 65535 && client.redirects.includes(`http://${loopback[1]}/callback`));
 }
 
 export function dynamicRedirectLabel(redirects: string[]) {
@@ -134,7 +148,7 @@ export function dynamicRedirectLabel(redirects: string[]) {
     if (value === claudeRedirect) return "Claude";
     if (configured.includes(value)) return new URL(value).host;
     const url = new URL(value);
-    if (url.protocol === "http:" && isLoopback(url.hostname) && url.port && !url.search &&
+    if (url.protocol === "http:" && isLoopback(url.hostname) && url.port && !value.includes("?") &&
         (url.pathname === "/callback" || url.pathname === "/oauth/callback")) return "Local MCP client";
     return null;
   }));
@@ -165,6 +179,7 @@ export function singleOAuthParameters(params: Iterable<[string, string]>) {
 }
 
 export function clientCredentials(params: Record<string, string>, authorization: string | null) {
+  if (params.client_assertion !== undefined || params.client_assertion_type !== undefined) return null;
   if (authorization === null) return credentialsSchema.safeParse(params).data ?? null;
   if (params.client_id || params.client_secret) return null;
   const header = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(authorization)?.[1];

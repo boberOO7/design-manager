@@ -1,7 +1,8 @@
 import { artifactPath } from "../helpers/local-artifacts.cjs";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import { createInterface } from "node:readline";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -358,6 +359,8 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
   dynamicClients.push(client.client_id);
 
   const mismatch = await authorizeInBrowser(page, client.client_id, "foreign-resource-state", "https://example.invalid/api/mcp");
+  await expect(page.getByText("This request uses a different server URL.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Return to AI client" }).click();
   const mismatchResult = await mismatch.callback;
   expect(mismatchResult.error).toBe("invalid_target");
   expect(mismatchResult.state).toBe("foreign-resource-state");
@@ -463,6 +466,8 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
       await foreignPage.getByRole("button", { name: "Enable", exact: true }).click();
       await expect(foreignPage.getByText("Enabled", { exact: true })).toBeVisible();
       const foreignApproval = await authorizeInBrowser(foreignPage, client.client_id, randomUUID());
+      await expect(foreignPage.getByText("AI integrations are available to your studio’s pilot participants.", { exact: false })).toBeVisible();
+      await foreignPage.getByRole("link", { name: "Return to AI client" }).click();
       expect(await foreignApproval.callback).toMatchObject({ error: "access_denied" });
     } finally {
       await foreignContext.close();
@@ -507,9 +512,11 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
 
   await page.goto("/settings/ai-integrations");
   await captureMobile(page, "ai-settings-mobile");
-  const grant = page.getByRole("region", { name: "Connected clients" }).getByText("Local MCP client", { exact: true });
+  const grant = page.getByRole("region", { name: "Your connections" }).getByText("Local MCP client", { exact: true });
   await expect(grant).toBeVisible();
-  const row = grant.locator("xpath=ancestor::div[contains(@class,'flex')][1]");
+  const row = page.getByRole("listitem").filter({ has: grant });
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  await expect(row.getByText("Last used", { exact: false })).toBeVisible();
   await row.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText("No AI clients are connected.")).toBeVisible();
 
@@ -688,6 +695,7 @@ test("expired credentials and removed studio membership both reject the MCP bear
 
 test("ChatGPT pinned OAuth client returns to its fixed callback and persists the grant", async ({ page }) => {
   await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
   await page.route(`${chatgptRedirectUri}**`, async (route) => {
     callbackResult = Object.fromEntries(new URL(route.request().url()).searchParams.entries());
     finishCallback?.(callbackResult);
@@ -706,14 +714,15 @@ test("ChatGPT pinned OAuth client returns to its fixed callback and persists the
   await exchangeAuthorizationCode(page.request, token_endpoint, chatgptClientId, callback, approval.verifier, chatgptRedirectUri);
 
   await page.goto("/settings/ai-integrations");
-  await expect(page.getByRole("region", { name: "Connected clients" }).getByText("ChatGPT", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your connections" }).getByText("ChatGPT", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("region", { name: "Connected clients" }).getByText("ChatGPT", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your connections" }).getByText("ChatGPT", { exact: true })).toBeVisible();
   await page.unroute(`${chatgptRedirectUri}**`);
 });
 
 test("the delegated pilot does not issue a write grant", async ({ page }) => {
   await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
   await page.goto("/settings/ai-integrations");
   await expect(page.getByRole("button", { name: "Allow actions", exact: true })).toHaveCount(0);
   const metadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
@@ -727,97 +736,279 @@ test("the delegated pilot does not issue a write grant", async ({ page }) => {
   const clientId = z.object({ client_id: z.uuid() }).parse(await registration.json()).client_id;
   dynamicClients.push(clientId);
   const consent = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, "studioflow:read studioflow:write");
+  await expect(page.getByText("This connection supports read access only.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Return to AI client" }).click();
   expect(await consent.callback).toMatchObject({ error: "invalid_scope" });
 });
 
-test("Codex CLI completes OAuth and reads StudioFlow through its MCP connection", async ({ page }) => {
-  test.skip(process.env.STUDIOFLOW_AI_TEST_CODEX !== "1", "Requires the local Codex CLI.");
-  await signInLocalTestUser(page, accounts[0]);
+function codexAppServer(profile: string, name: string) {
+  const server = spawn("codex", ["-c", 'mcp_oauth_credentials_store="file"', "app-server", "--stdio"], {
+    env: { ...process.env, CODEX_HOME: profile }, stdio: "pipe",
+  });
+  server.stderr.resume();
+  const lines = createInterface({ input: server.stdout });
+  let requestId = 0;
+
+  function receive(match: (event: Record<string, unknown>) => boolean) {
+    return new Promise<Record<string, unknown>>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        lines.off("line", read);
+        reject(new Error("Codex App Server response timed out"));
+      }, 30_000);
+      function read(line: string) {
+        const event = z.record(z.string(), z.unknown()).safeParse(JSON.parse(line));
+        if (!event.success || !match(event.data)) return;
+        clearTimeout(timeout);
+        lines.off("line", read);
+        resolve(event.data);
+      }
+      lines.on("line", read);
+    });
+  }
+
+  async function call(method: string, params: object) {
+    const id = ++requestId;
+    const response = receive((event) => event.id === id);
+    server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    const result = await response;
+    if (result.error) throw new Error(`Codex App Server rejected ${method}`);
+    return result.result;
+  }
+
+  const exited = new Promise<void>((resolve) => server.once("close", () => resolve()));
+  return {
+    call,
+    async initialize() {
+      await call("initialize", { clientInfo: { name: "studioflow-onboarding", version: "1.0.0" }, capabilities: { experimentalApi: true } });
+      server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized" }) + "\n");
+    },
+    async readProjects() {
+      const status = z.object({ data: z.array(z.object({
+        name: z.string(), tools: z.record(z.string(), z.unknown()),
+      })) }).parse(await call("mcpServerStatus/list", { serverName: name, detail: "toolsAndAuthOnly" })).data[0];
+      expect(status?.name).toBe(name);
+      expect(Object.keys(status?.tools ?? {})).toContain("list_projects");
+      expect(Object.keys(status?.tools ?? {})).not.toContain("create_task");
+      const { thread } = z.object({ thread: z.object({ id: z.string() }) })
+        .parse(await call("thread/start", { cwd: process.cwd(), ephemeral: true }));
+      const result = await call("mcpServer/tool/call", { server: name, threadId: thread.id, tool: "list_projects", arguments: { limit: 25 } });
+      expect(result).toHaveProperty("structuredContent.data.items", expect.arrayContaining([expect.objectContaining({ id: ownProjectId })]));
+      expect(JSON.stringify(result)).not.toContain(foreignProjectId);
+    },
+    awaitLogin() {
+      return receive((event) => event.method === "mcpServer/oauthLogin/completed");
+    },
+    async close() {
+      server.kill();
+      await exited;
+    },
+  };
+}
+
+async function enableStudioAi(page: Page) {
   await page.goto("/settings/ai-integrations");
   const enable = page.getByRole("button", { name: "Enable", exact: true });
   if (await enable.isVisible()) await enable.click();
   await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
+}
 
-  const name = `studioflow_pilot_${randomUUID().replaceAll("-", "")}`;
-  const overrides = ["-c", `mcp_servers={${name}={url=${JSON.stringify(resource)}}}`,
-    "-c", 'mcp_oauth_credentials_store="file"'];
-  const login = spawn("codex", [...overrides, "mcp", "login", name,
-    "--no-browser", "--oauth-client-registration", "dcr", "--scopes", "studioflow:read"], { stdio: "pipe" });
-  const loginEnd = new Promise<number | null>((resolve, reject) => {
-    login.once("error", reject);
-    login.once("exit", resolve);
-  });
-  login.stderr.resume();
-  let appServer: ReturnType<typeof spawn> | undefined;
+test("Codex App Server uses standard OAuth and keeps its connection across restarts", async ({ page }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_CODEX !== "1", "Requires the local Codex CLI.");
+  await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
+
+  const name = "studioflow";
+  const codexClientId = "https://chatgpt.com/oauth/codex/client.json";
+  const directory = artifactPath("mcp-onboarding");
+  await mkdir(directory, { recursive: true });
+  const profile = await mkdtemp(join(directory, "codex-"));
+  const config = `[mcp_servers.studioflow]\nurl = ${JSON.stringify(resource)}\n`;
+  await writeFile(join(profile, "config.toml"), config);
+  let server = codexAppServer(profile, name);
   try {
-    const authorization = await new Promise<URL>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("Codex did not start an OAuth authorization")), 20_000);
-      const lines = createInterface({ input: login.stdout });
-      lines.on("line", (line) => {
-        const match = line.match(/https?:\/\/\S+\/oauth\/authorize\?\S+/);
-        if (match) {
-          clearTimeout(timeout);
-          resolve(new URL(match[0]));
-        }
-      });
-      void loginEnd.finally(() => clearTimeout(timeout)).then(() => reject(new Error("Codex OAuth login exited")), reject);
-    });
+    await server.initialize();
+    const login = z.object({ authorizationUrl: z.url() }).parse(await server.call("mcpServer/oauth/login", { name }));
+    const authorization = new URL(login.authorizationUrl);
     expect(authorization.origin).toBe(appOrigin);
+    expect(authorization.searchParams.get("client_id")).toBe(codexClientId);
     const callback = new URL(z.string().parse(authorization.searchParams.get("redirect_uri")));
     expect(callback.hostname).toBe("127.0.0.1");
-    dynamicClients.push(z.uuid().parse(authorization.searchParams.get("client_id")));
-    await page.route(`${callback.href}**`, (route) => route.fulfill({ status: 200, body: "Codex callback captured" }));
+    expect(callback.port).toMatch(/^[0-9]+$/);
+    expect(callback.pathname).toBe("/callback");
     await page.goto(authorization.href);
     const allow = page.getByRole("button", { name: "Allow access", exact: true });
     await expect(allow).toBeVisible();
-    const callbackRequest = page.waitForRequest((request) => request.url().startsWith(callback.href + "?"));
+    const completed = server.awaitLogin();
     await allow.click();
-    const redirected = new URL((await callbackRequest).url());
-    expect(redirected.searchParams.get("code")).toMatch(/^sf_ac_/);
-    login.stdin.end(redirected.href + "\n");
-    expect(await loginEnd).toBe(0);
+    expect(await completed).toMatchObject({ params: { name, success: true } });
+    await server.readProjects();
+    await server.close();
 
-    const server = spawn("codex", [...overrides, "app-server", "--stdio"], { stdio: "pipe" });
-    appServer = server;
-    server.stderr.resume();
-    const lines = createInterface({ input: server.stdout });
-    let requestId = 0;
-    function call(method: string, params: object) {
-      const id = ++requestId;
-      return new Promise<unknown>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          lines.off("line", read);
-          reject(new Error(`Codex app-server ${method} timed out`));
-        }, 20_000);
-        function read(line: string) {
-          const response = z.object({ id: z.number(), result: z.unknown().optional(), error: z.unknown().optional() })
-            .safeParse(JSON.parse(line));
-          if (!response.success || response.data.id !== id) return;
-          clearTimeout(timeout);
-          lines.off("line", read);
-          if (response.data.error) reject(new Error(`Codex app-server ${method} rejected the request`));
-          else resolve(response.data.result);
-        }
-        lines.on("line", read);
-        server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-      });
+    server = codexAppServer(profile, name);
+    await server.initialize();
+    await server.readProjects();
+    await server.close();
+
+    const credentialPath = join(profile, ".credentials.json");
+    const credentialFile = z.record(z.string(), z.looseObject({
+      expires_at: z.number(), refresh_token: z.string().startsWith("sf_rt_"),
+    }));
+    const credentials = credentialFile.parse(JSON.parse(await readFile(credentialPath, "utf8")));
+    const entries = Object.values(credentials);
+    expect(entries).toHaveLength(1);
+    const originalRefresh = createHash("sha256").update(entries[0].refresh_token).digest("hex");
+    entries[0].expires_at = Date.now() - 5_000;
+    await writeFile(credentialPath, JSON.stringify(credentials));
+    expect(automaticLaborSql(`with updated as (
+      update private.ai_integration_delegated_sessions d set access_expires_at=now()-interval '1 second'
+      from public.ai_integration_grants g where d.grant_id=g.id
+        and g.client_id=${sqlText(codexClientId)} and g.user_id=${sqlUuid(accounts[0].id)}
+      returning 1
+    ) select count(*) from updated;`)).toBe("1");
+
+    server = codexAppServer(profile, name);
+    const concurrentServer = codexAppServer(profile, name);
+    try {
+      await Promise.all([server.initialize(), concurrentServer.initialize()]);
+      await Promise.all([server.readProjects(), concurrentServer.readProjects()]);
+    } finally {
+      await concurrentServer.close();
     }
-    await call("initialize", { clientInfo: { name: "studioflow-pilot-smoke", version: "1.0.0" }, capabilities: { experimentalApi: true } });
-    server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized" }) + "\n");
-    const { data: [status] } = z.object({ data: z.array(z.object({ name: z.string(),
-      tools: z.record(z.string(), z.unknown()) })) }).parse(await call("mcpServerStatus/list", { serverName: name, detail: "toolsAndAuthOnly" }));
-    expect(status?.name).toBe(name);
-    expect(Object.keys(status.tools)).toContain("list_projects");
-    expect(Object.keys(status.tools)).not.toContain("create_task");
-    const { thread } = z.object({ thread: z.object({ id: z.string() }) })
-      .parse(await call("thread/start", { cwd: process.cwd(), ephemeral: true }));
-    const result = await call("mcpServer/tool/call", { server: name, threadId: thread.id, tool: "list_projects", arguments: { limit: 25 } });
-    expect(result).toHaveProperty("structuredContent.data.items", expect.arrayContaining([expect.objectContaining({ id: ownProjectId })]));
-    expect(JSON.stringify(result)).not.toContain(foreignProjectId);
+    const [rotated] = Object.values(credentialFile.parse(JSON.parse(await readFile(credentialPath, "utf8"))));
+    expect(createHash("sha256").update(rotated.refresh_token).digest("hex")).not.toBe(originalRefresh);
+    await server.close();
+
+    await page.goto("/settings/ai-integrations");
+    const connection = page.getByRole("listitem").filter({ has: page.getByText("Codex", { exact: true }) });
+    await expect(connection.getByText("Last used", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on daily reminder" })).toHaveCount(0);
+    await captureMobile(page, "ai-onboarding-connected-mobile");
+    await connection.getByRole("button", { name: "Revoke" }).click();
+    await expect(connection).toHaveCount(0);
+    server = codexAppServer(profile, name);
+    await server.initialize();
+    const status = await server.call("mcpServerStatus/list", { serverName: name, detail: "toolsAndAuthOnly" });
+    expect(status).toHaveProperty("data.0.tools", {});
   } finally {
-    login.kill();
-    appServer?.kill();
-    spawnSync("codex", [...overrides, "mcp", "logout", name], { stdio: "ignore", timeout: 10_000 });
+    await server.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("Claude Code registers a standard connection with its published identity", async ({ page }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_CLAUDE !== "1", "Requires the local Claude Code CLI and script.");
+  await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
+  const directory = artifactPath("mcp-onboarding");
+  await mkdir(directory, { recursive: true });
+  const profile = await mkdtemp(join(directory, "claude-"));
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: profile, DISABLE_TELEMETRY: "1" };
+  let terminal: ReturnType<typeof spawn> | undefined;
+  try {
+    execFileSync("claude", ["mcp", "add", "--transport", "http", "studioflow", resource], { env, stdio: "ignore" });
+    const cli = spawn("script", ["-q", "-e", "-c", "claude mcp login studioflow --no-browser", "/dev/null"], {
+      env, stdio: "pipe",
+    });
+    terminal = cli;
+    cli.stderr.resume();
+    const completed = new Promise<number | null>((resolve, reject) => {
+      cli.once("error", reject);
+      cli.once("exit", resolve);
+    });
+    const authorization = await new Promise<URL>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Claude Code did not start OAuth")), 20_000);
+      const lines = createInterface({ input: cli.stdout });
+      lines.on("line", (line) => {
+        const match = line.match(/https?:\/\/[^\u0000-\u0020]+\/oauth\/authorize\?[^\u0000-\u0020]+/);
+        if (!match) return;
+        clearTimeout(timeout);
+        resolve(new URL(match[0]));
+      });
+      void completed.then(() => {
+        clearTimeout(timeout);
+        reject(new Error("Claude Code OAuth exited before consent"));
+      }, reject);
+    });
+    expect(authorization.origin).toBe(appOrigin);
+    expect(authorization.searchParams.get("client_id")).toBe("https://claude.ai/oauth/claude-code-client-metadata");
+    const callback = new URL(z.string().parse(authorization.searchParams.get("redirect_uri")));
+    expect(callback.hostname).toBe("localhost");
+    expect(callback.port).toMatch(/^[0-9]+$/);
+    expect(callback.pathname).toBe("/callback");
+
+    await page.route(`${callback.href}**`, (route) => route.fulfill({ status: 200, body: "Claude Code test callback captured" }));
+    await page.goto(authorization.href);
+    const returned = page.waitForRequest((request) => request.url().startsWith(callback.href + "?"));
+    await page.getByRole("button", { name: "Allow access" }).click();
+    cli.stdin.write((await returned).url() + "\n");
+    expect(await completed).toBe(0);
+
+    const health = () => execFileSync("claude", ["mcp", "get", "studioflow"], { env, encoding: "utf8", timeout: 20_000 });
+    expect(health()).toMatch(/Status:.*Connected/);
+    await page.goto("/settings/ai-integrations");
+    const connection = page.getByRole("listitem").filter({ has: page.getByText("Claude Code", { exact: true }) });
+    await expect(connection.getByText("Active", { exact: true })).toBeVisible();
+    await connection.getByRole("button", { name: "Revoke" }).click();
+    await expect(connection).toHaveCount(0);
+    expect(health()).toMatch(/Status:.*(?:Needs authentication|Failed to connect)/i);
+  } finally {
+    terminal?.kill();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("AI client instructions and copy are usable on mobile", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: appOrigin, viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"],
+  });
+  try {
+    const page = await context.newPage();
+    await signInLocalTestUser(page, accounts[0]);
+    await page.goto("/settings/ai-integrations");
+    const disable = page.getByRole("button", { name: "Disable", exact: true });
+    if (await disable.isVisible()) await disable.click();
+    await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
+    await signInLocalTestUser(page, accounts[1]);
+    await page.goto("/settings/ai-integrations");
+    await expect(page.getByText("Your studio administrator has not enabled AI integrations.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Connect an AI client" })).toHaveCount(0);
+
+    await signInLocalTestUser(page, accounts[0]);
+    await enableStudioAi(page);
+    await signInLocalTestUser(page, accounts[1]);
+    await page.goto("/settings/ai-integrations");
+    const setup = page.getByRole("region", { name: "Connect an AI client" });
+    const codex = setup.locator("summary").filter({ hasText: "Codex" });
+    await codex.focus();
+    await page.keyboard.press("Enter");
+    await expect(setup.getByText("config.toml", { exact: true })).toBeVisible();
+    await setup.getByRole("button", { name: "Copy config" }).click();
+    await expect(setup.getByText("Copied", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`[mcp_servers.studioflow]\nurl = "${resource}"`);
+    await captureMobile(page, "ai-onboarding-codex-mobile");
+    await codex.click();
+    await expect(setup.getByText("config.toml", { exact: true })).toBeHidden();
+
+    for (const provider of ["Claude", "ChatGPT"]) {
+      const row = setup.locator("summary").filter({ hasText: provider });
+      await row.click();
+      const copyUrl = setup.getByRole("button", { name: "Copy server URL" });
+      await copyUrl.click();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(resource);
+      await row.click();
+      await expect(copyUrl).toBeHidden();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await expect(page.getByRole("heading", { name: "Allow AI integrations for this studio" })).toHaveCount(0);
+    await expect(page.getByText("No AI clients are connected.")).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await mkdir(artifactPath("studioflow-ai", "previews"), { recursive: true });
+    const devBadge = await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+    await page.screenshot({ path: artifactPath("studioflow-ai", "previews", "ai-onboarding-desktop.png"), fullPage: true });
+    await devBadge.evaluate((style) => style.parentNode?.removeChild(style));
+  } finally {
+    await context.close();
   }
 });
 

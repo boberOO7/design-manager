@@ -209,13 +209,10 @@ JS
 
 8. Увімкнути **Settings → AI integrations → Tenant access** тільки для пілотної студії. Погоджений користувач проходить OAuth у Codex і перевіряє `list_projects`, `list_my_tasks`, посилання на записи та збіг із StudioFlow. Звірити видимість адміністратора й працівника та відмову для учасника поза списком. Після refresh і відкликання перевірити, що старий доступ закритий. Тільки після hosted smoke додати інших погоджених учасників. Дайджести, mutation tools і автоматизації `list_project_changes` залишити вимкненими.
 
-```sh
-codex mcp add studioflow --url https://studio-flow.space/api/mcp \
-  --oauth-client-registration dcr
-codex mcp login studioflow --oauth-client-registration dcr --scopes studioflow:read --no-browser
-```
-
-Якщо `mcp add` уже успішно відкрив OAuth і зберіг доступ, повторний `mcp login` зайвий. У режимі `--no-browser` відкрити URL із термінала, увійти до StudioFlow, підтвердити згоду і вставити повний URL повернення в Codex. Codex 0.172.0 отримує `resource` із discovery. Явний `--oauth-resource` у цій версії дублює параметр. [Codex MCP](https://developers.openai.com/codex/mcp).
+Використати [стандартне підключення Codex](setup.md#codex-desktop-app) через
+**Settings → MCP servers**. Після згоди перевірити виклик інструмента в новій
+розмові та після перезапуску застосунку. Повторити перевірку після закінчення
+строку дії access token і після відкликання у StudioFlow.
 
 Зовнішній клієнт отримує opaque credentials. GoTrue підписує внутрішній JWT зі спеціальним `sub`, який не має Auth account, і окремим signed actor ID. Внутрішні токени зберігаються зашифрованими. Data API приймає тільки GET/HEAD у read-only транзакції на дозволених маршрутах із короткочасним HMAC і живим зв’язком між сесією, грантом, учасником та пілотом. Браузерний Auth зберігає звичайний `sub` і `auth.getUser()`. Після оновлення managed Auth або PostgREST перевірити ці межі на фактично виданих токенах. [GoTrue v2.193.0](https://github.com/supabase/auth/blob/v2.193.0/internal/api/auth.go), [PostgREST transaction access mode](https://docs.postgrest.org/en/stable/references/transactions.html).
 
@@ -259,13 +256,15 @@ STUDIOFLOW_AI_TEST_ORIGIN=http://127.0.0.1:3837 \
 STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID="$STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID" \
 STUDIOFLOW_AI_TEST_DELEGATION_KEY="$STUDIOFLOW_AI_DELEGATION_KEY" \
 STUDIOFLOW_AI_TEST_CODEX=1 \
+STUDIOFLOW_AI_TEST_CLAUDE=1 \
 pnpm exec playwright test -c tests/ai-integration.config.ts
 ```
 
-На локальному production build пройшли всі шість сценаріїв Playwright. OAuth використовував реально видані токени Supabase Auth v2.193.0 для адміністратора і працівника. Підтверджено прямі відмови на Auth, Data API, finance view, SECURITY DEFINER RPC, приватний Storage object і Work Log API з підставленою сесією. Звичайний Realtime клієнт отримав тестове сповіщення, делегований не отримав. Перевірено всі read tools, звичайний вхід і Work Log, відкликання, native refresh, зміну ролі й штатне видалення учасника через `remove_studio_member`. Відновлення учасника не відновило старий грант. Codex CLI 0.172.0 завершив OAuth і виконав `list_projects` через власний App Server. У тому самому білді з порожнім `STUDIOFLOW_AI_ORIGIN` логін повернув `200`, а MCP і OAuth routes — `404`.
+Для MCP Onboarding також застосувати міграцію `20261130100000`. Перевірка Codex використовує свіжий профіль і App Server. Перевірка Claude Code використовує встановлений CLI та команду `script`. ChatGPT OAuth тестує callback і видачу гранту локально. Для перевірки графічного Codex Desktop, Claude Connectors та ChatGPT Plugins потрібні відповідні клієнти й дозволене HTTPS-середовище.
 
 Перевірки першого релізу наведені нижче як історія базового кандидата.
 
+- На локальному production build пройшли всі шість сценаріїв Playwright. OAuth використовував реально видані токени Supabase Auth v2.193.0 для адміністратора і працівника. Підтверджено прямі відмови на Auth, Data API, finance view, SECURITY DEFINER RPC, приватний Storage object і Work Log API з підставленою сесією. Звичайний Realtime клієнт отримав тестове сповіщення, делегований не отримав. Перевірено всі read tools, звичайний вхід і Work Log, відкликання, native refresh, зміну ролі й штатне видалення учасника через `remove_studio_member`. Відновлення учасника не відновило старий грант. Codex CLI 0.172.0 завершив OAuth і виконав `list_projects` через власний App Server. У тому самому білді з порожнім `STUDIOFLOW_AI_ORIGIN` логін повернув `200`, а MCP і OAuth routes — `404`.
 - `pnpm build` пройшов компіляцію, TypeScript і статичну генерацію. Спочатку стандартна збірка зупинилася на compile в обмеженому оточенні. Повтор із доступом до loopback пройшов.
 - Вузький Vitest перевірив 20 випадків Proxy, OAuth і MCP transport. Окремо перевірено 66 випадків календаря після виправлення типу тестової фікстури.
 - `pnpm exec supabase migration up --local` застосував лише `20261129162400`. `pnpm exec supabase test db supabase/tests/ai_integration_daily_digest.test.sql --local` пройшов 34 перевірки. Поточний локальний digest job paused, prune job active.

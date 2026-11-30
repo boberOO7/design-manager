@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import {
-  authorizationRedirect, authorizeSchema, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
+  authorizationRedirect, authorizeSchema, matchesOAuthRedirect, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
 } from "@/lib/studioflow-ai/oauth/parameters";
 import { consumeOAuthRate, issueAuthorizationCode, loadOAuthClient } from "@/lib/studioflow-ai/oauth/store";
 import { pilotAllows } from "@/lib/studioflow-ai/oauth/native-session";
@@ -18,6 +19,18 @@ export const metadata: Metadata = { robots: { index: false, follow: false }, ref
 
 const authorizeDestination = authorizeSchema.pick({ client_id: true, redirect_uri: true, state: true });
 const authorizationPageLifetime = 10 * 60_000;
+const consentErrors = {
+  request: ["invalid_request", "consentInvalidRequest"],
+  client: ["invalid_request", "consentInvalidClient"],
+  target: ["invalid_target", "consentWrongServer"],
+  scope: ["invalid_scope", "consentInvalidScope"],
+  membership: ["access_denied", "consentMembershipRequired"],
+  disabled: ["access_denied", "unavailable"],
+  pilot: ["access_denied", "pilotUnavailable"],
+  expired: ["access_denied", "consentExpired"],
+  retry: ["temporarily_unavailable", "consentRetry"],
+} as const;
+type ConsentError = keyof typeof consentErrors;
 
 function consentDeadline() {
   return Date.now() + authorizationPageLifetime;
@@ -32,13 +45,22 @@ async function getTenantSettings() {
   return error ? null : data?.[0] ?? null;
 }
 
-async function unavailable() {
+async function failure(reason: ConsentError, returnToClient?: (error: string) => string) {
   const t = await getTranslations("AiIntegrations");
+  const [error, message] = consentErrors[reason];
   return (
     <main className="grid min-h-svh place-items-center bg-[var(--ui-surface-muted)] px-4 py-10">
       <Panel className="w-full max-w-lg p-6 sm:p-8">
         <h1 className="text-xl font-semibold text-[var(--ui-text)]">{t("consentTitle")}</h1>
-        <p className="mt-2 text-sm text-[var(--ui-text-secondary)]">{t("consentUnavailable")}</p>
+        <p className="mt-2 text-sm text-[var(--ui-text-secondary)]">{t(message)}</p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          {returnToClient ? <Button asChild>
+            <a href={returnToClient(error)}>{t("consentReturn")}</a>
+          </Button> : null}
+          <Button asChild variant={returnToClient ? "outline" : "default"}>
+            <Link href="/settings/ai-integrations">{t("title")}</Link>
+          </Button>
+        </div>
       </Panel>
     </main>
   );
@@ -48,39 +70,41 @@ export default async function AiConsentPage({
   searchParams,
 }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const config = getAiIntegrationConfig();
-  if (!config) return unavailable();
+  if (!config) return failure("retry");
   const params = await searchParams;
   const destination = authorizeDestination.safeParse(params);
-  if (!destination.success) return unavailable();
-  const client = await loadOAuthClient(destination.data.client_id).catch(() => null);
-  if (!client?.redirects.includes(destination.data.redirect_uri)) return unavailable();
+  if (!destination.success) return failure("request");
+  let client;
+  try {
+    client = await loadOAuthClient(destination.data.client_id);
+  } catch {
+    return failure("retry");
+  }
+  if (!client || !matchesOAuthRedirect(client, destination.data.redirect_uri)) return failure("client");
+  const returnToClient = (error: string) => authorizationRedirect(config, destination.data, { error });
   const request = authorizeSchema.safeParse(params);
-  if (!request.success) redirect(authorizationRedirect(config, destination.data, { error: "invalid_request" }));
-  if (request.data.resource !== config.resource) {
-    redirect(authorizationRedirect(config, request.data, { error: "invalid_target" }));
+  if (!request.success) return failure("request", returnToClient);
+  if (request.data.resource !== config.resource) return failure("target", returnToClient);
+  if (!parseRequestedScopes(request.data.scope)) return failure("scope", returnToClient);
+  if (params.outcome === "expired" || params.outcome === "retry") return failure(params.outcome, returnToClient);
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(request.data)) {
+    if (value !== undefined) query.set(key, value);
   }
-  const scopes = parseRequestedScopes(request.data.scope);
-  if (!scopes) redirect(authorizationRedirect(config, request.data, { error: "invalid_scope" }));
+  const consentUrl = `${OAUTH_AUTHORIZE_PATH}?${query}`;
   const access = await resolveActiveStudioMembership();
-  if (access.status === "UNAUTHENTICATED" || access.status === "AUTH_ERROR") {
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(request.data)) {
-      if (value !== undefined) query.set(key, value);
-    }
-    redirect(`/login?next=${encodeURIComponent(`${OAUTH_AUTHORIZE_PATH}?${query}`)}`);
-  }
-  if (access.status !== "ACTIVE_STUDIO") {
-    redirect(authorizationRedirect(config, request.data, { error: "access_denied" }));
-  }
+  if (access.status === "UNAUTHENTICATED") redirect(`/login?next=${encodeURIComponent(consentUrl)}`);
+  if (access.status === "AUTH_ERROR") return failure("retry", returnToClient);
+  if (access.status !== "ACTIVE_STUDIO") return failure("membership", returnToClient);
   const approvedRequest = request.data;
   const actor = {
     userId: access.membership.authenticatedUserId,
     studioId: access.membership.studio_id,
   };
-  const [settings, permitted] = await Promise.all([getTenantSettings(), pilotAllows(config, actor).catch(() => false)]);
-  if (!settings?.enabled || !permitted) {
-    redirect(authorizationRedirect(config, request.data, { error: "access_denied" }));
-  }
+  const [settings, permitted] = await Promise.all([getTenantSettings(), pilotAllows(config, actor).catch(() => null)]);
+  if (!settings || permitted === null) return failure("retry", returnToClient);
+  if (!settings.enabled) return failure("disabled", returnToClient);
+  if (!permitted) return failure("pilot", returnToClient);
   const deadline = consentDeadline();
   const issuer = config.origin;
 
@@ -93,34 +117,34 @@ export default async function AiConsentPage({
     const destination = (outcome: { code: string } | { error: string }) =>
       authorizationRedirect(liveConfig, approvedRequest, outcome);
     const freshClient = await loadOAuthClient(approvedRequest.client_id).catch(() => null);
-    if (!freshClient?.redirects.includes(approvedRequest.redirect_uri)) return;
-    if (form.get("decision") !== "allow" || consentExpired(deadline)) {
-      redirect(destination({ error: "access_denied" }));
+    if (!freshClient || !matchesOAuthRedirect(freshClient, approvedRequest.redirect_uri)) {
+      redirect(`${consentUrl}&outcome=retry`);
     }
+    if (form.get("decision") !== "allow") redirect(destination({ error: "access_denied" }));
+    if (consentExpired(deadline)) redirect(`${consentUrl}&outcome=expired`);
     const fresh = await resolveActiveStudioMembership();
     if (fresh.status !== "ACTIVE_STUDIO" ||
       fresh.membership.authenticatedUserId !== actor.userId ||
       fresh.membership.studio_id !== actor.studioId ||
       liveConfig.resource !== approvedRequest.resource) {
-      redirect(destination({ error: "access_denied" }));
+      redirect(`${consentUrl}&outcome=expired`);
     }
     if (!parseRequestedScopes(approvedRequest.scope)) {
       redirect(destination({ error: "invalid_scope" }));
     }
-    const [status, allowed] = await Promise.all([getTenantSettings(), pilotAllows(liveConfig, actor).catch(() => false)]);
-    if (!status?.enabled || !allowed) {
-      redirect(destination({ error: "access_denied" }));
-    }
+    const [status, allowed] = await Promise.all([getTenantSettings(), pilotAllows(liveConfig, actor).catch(() => null)]);
+    if (!status || allowed === null) redirect(`${consentUrl}&outcome=retry`);
+    if (!status.enabled || !allowed) redirect(consentUrl);
     if (!await consumeOAuthRate(`oauth:consent:${actor.userId}`, 15).catch(() => false)) {
-      redirect(destination({ error: "temporarily_unavailable" }));
+      redirect(`${consentUrl}&outcome=retry`);
     }
     let code: string | null;
     try {
       code = await issueAuthorizationCode(liveConfig, approvedRequest, actor);
     } catch {
-      redirect(destination({ error: "temporarily_unavailable" }));
+      redirect(`${consentUrl}&outcome=retry`);
     }
-    if (!code) redirect(destination({ error: "access_denied" }));
+    if (!code) redirect(`${consentUrl}&outcome=expired`);
     redirect(destination({ code }));
   }
 

@@ -38,6 +38,12 @@ studio-wide access. Grants bind a specific client, user, studio, issuer, and
 resource. Authorization uses PKCE S256, exact registered redirect URIs,
 single-use codes, state round-tripping, and authorization-response issuer
 identification. Refresh rotation and reuse revocation limit credential replay.
+CIMD is restricted to the published Codex, Claude Code, and ChatGPT identities.
+Only the two native clients may vary the port on their published loopback
+callbacks. The authorization code and exchange remain bound to the exact URI
+used for that login. DCR and configured clients use exact registered redirects.
+The personal connection list assigns activity to individual grants when a tool
+call succeeds. Earlier audit rows have no per-grant activity timestamp.
 
 Write tools require both the server environment flag
 `STUDIOFLOW_AI_ACTIONS_ENABLED=true` and a separate studio opt-in for

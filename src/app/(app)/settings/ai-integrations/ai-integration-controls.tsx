@@ -1,12 +1,38 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { revokeAiIntegrationGrant, setAiIntegrationsEnabled, setAiIntegrationWriteEnabled } from "./actions";
 
 type ActionState = { status: "idle" | "saved" | "revoked" | "error" | "forbidden" | "invalid" };
 const initialState: ActionState = { status: "idle" };
+
+export function CopySetupValue({ value, config }: { value: string; config: boolean }) {
+  const t = useTranslations("AiIntegrations");
+  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
+  const label = t(config ? "copyConfig" : "copyEndpoint");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus("copied");
+    } catch {
+      setStatus("error");
+    }
+  }
+
+  return <div className="flex flex-wrap items-center gap-x-2">
+    <Button type="button" variant="outline" size="compact" onClick={copy}>
+      {status === "copied" ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+      {label}
+    </Button>
+    <span role="status" className="text-xs text-[var(--ui-text-secondary)]">
+      {status === "copied" ? t("copied") : status === "error" ? t("copyFailed") : null}
+    </span>
+  </div>;
+}
 
 function Status({ status }: ActionState) {
   const t = useTranslations("AiIntegrations");

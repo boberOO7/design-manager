@@ -260,6 +260,7 @@ export type Database = {
           expires_at: string
           id: string
           issuer: string
+          last_used_at: string | null
           resource: string
           revoked_at: string | null
           scopes: string[]
@@ -272,6 +273,7 @@ export type Database = {
           expires_at: string
           id?: string
           issuer: string
+          last_used_at?: string | null
           resource: string
           revoked_at?: string | null
           scopes: string[]
@@ -284,6 +286,7 @@ export type Database = {
           expires_at?: string
           id?: string
           issuer?: string
+          last_used_at?: string | null
           resource?: string
           revoked_at?: string | null
           scopes?: string[]
@@ -11477,6 +11480,8 @@ export type Database = {
           display_name: string
           expires_at: string
           id: string
+          is_usable: boolean
+          last_used_at: string
           resource: string
           revoked_at: string
           scopes: string[]

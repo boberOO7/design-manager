@@ -3,7 +3,7 @@ import "server-only";
 import { getAiIntegrationConfig, type AiIntegrationConfig } from "../config";
 import { oauthError, oauthJson, readOAuthForm, readOAuthRegistration } from "./http";
 import {
-  clientCredentials, dynamicRedirectLabel, parseRequestedScopes, registrationSchema, revocationSchema, tokenSchema,
+  clientCredentials, dynamicRedirectLabel, matchesOAuthRedirect, parseRequestedScopes, registrationSchema, revocationSchema, tokenSchema,
 } from "./parameters";
 import { trustedRateSource } from "./rate-source";
 import { authenticateOAuthClient, consumeOAuthRate, issueTokens, registerOAuthClient, revokeOAuthToken } from "./store";
@@ -59,7 +59,7 @@ export function oauthToken(request: Request) {
     if (!parsed.success) return oauthError("invalid_request");
     const token = parsed.data;
     if (token.grant_type === "authorization_code") {
-      if (!client.redirects.includes(token.redirect_uri)) return oauthError("invalid_grant");
+      if (!matchesOAuthRedirect(client, token.redirect_uri)) return oauthError("invalid_grant");
       const issued = await issueTokens(config, client.id, {
         code: token.code,
         verifier: token.code_verifier,
