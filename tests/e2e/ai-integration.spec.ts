@@ -715,6 +715,7 @@ test("ChatGPT pinned OAuth client returns to its fixed callback and persists the
 
   await page.goto("/settings/ai-integrations");
   await expect(page.getByRole("region", { name: "Your connections" }).getByText("ChatGPT", { exact: true })).toBeVisible();
+  await expect(page.locator("summary").filter({ hasText: "ChatGPT" }).getByText("Connected", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("region", { name: "Your connections" }).getByText("ChatGPT", { exact: true })).toBeVisible();
   await page.unroute(`${chatgptRedirectUri}**`);
@@ -979,25 +980,43 @@ test("AI client instructions and copy are usable on mobile", async ({ browser })
     await signInLocalTestUser(page, accounts[1]);
     await page.goto("/settings/ai-integrations");
     const setup = page.getByRole("region", { name: "Connect an AI client" });
+    const copyUrl = setup.getByRole("button", { name: "Copy server URL" });
+    await expect(copyUrl).toHaveCount(1);
+    await copyUrl.click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(resource);
+    await setup.getByRole("button", { name: "Copy example prompt" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Show me my active projects in StudioFlow.");
+
     const codex = setup.locator("summary").filter({ hasText: "Codex" });
     await codex.focus();
     await page.keyboard.press("Enter");
+    const codexDetails = codex.locator("..");
+    await codexDetails.getByRole("button", { name: "Copy prompt", exact: true }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`codex mcp add studioflow --url "${resource}"`);
+    await codexDetails.getByText("Manual setup", { exact: true }).click();
     await expect(setup.getByText("config.toml", { exact: true })).toBeVisible();
-    await setup.getByRole("button", { name: "Copy config" }).click();
-    await expect(setup.getByText("Copied", { exact: true })).toBeVisible();
+    const copyConfig = setup.getByRole("button", { name: "Copy config" });
+    await copyConfig.click();
+    await expect(copyConfig).toHaveText("Copied");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`[mcp_servers.studioflow]\nurl = "${resource}"`);
     await captureMobile(page, "ai-onboarding-codex-mobile");
     await codex.click();
     await expect(setup.getByText("config.toml", { exact: true })).toBeHidden();
 
+    const claudeCode = setup.locator("summary").filter({ has: page.getByText("Claude Code", { exact: true }) });
+    await claudeCode.click();
+    await claudeCode.locator("..").getByRole("button", { name: "Copy prompt", exact: true }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`claude mcp add --transport http --scope user studioflow "${resource}"`);
+    await claudeCode.click();
+
     for (const provider of ["Claude", "ChatGPT"]) {
-      const row = setup.locator("summary").filter({ hasText: provider });
+      const row = setup.locator("summary").filter({ has: page.getByText(provider, { exact: true }) });
       await row.click();
-      const copyUrl = setup.getByRole("button", { name: "Copy server URL" });
-      await copyUrl.click();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(resource);
+      await expect(row.locator("..").locator("ol li")).toHaveCount(3);
+      await expect(row.locator("..").locator("ol")).toBeVisible();
+      await expect(copyUrl).toHaveCount(1);
       await row.click();
-      await expect(copyUrl).toBeHidden();
+      await expect(row.locator("..").locator("ol")).toBeHidden();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await expect(page.getByRole("heading", { name: "Allow AI integrations for this studio" })).toHaveCount(0);

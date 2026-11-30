@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import { Check, CircleOff, PlugZap } from "lucide-react";
+import { PlugZap } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
@@ -12,6 +12,7 @@ import { DomainMessages } from "@/i18n/domain-messages";
 import { AiIntegrationEnableForm, AiIntegrationRevokeForm, AiIntegrationWriteForm } from "./ai-integration-controls";
 import { DailyDigestControls } from "./daily-digest-controls";
 import { ClientSetup } from "./client-setup";
+import { IntegrationClientIcon, integrationClientProvider } from "./integration-client";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("AiIntegrations");
@@ -40,20 +41,21 @@ export default async function AiIntegrationsPage() {
   const visibleGrants = grantsError ? [] : grants ?? [];
   const isConnected = (grant: (typeof visibleGrants)[number]) =>
     canConnect && grant.resource === config?.resource && grant.is_usable;
+  const connectedProviders = new Set(visibleGrants.flatMap((grant) => {
+    const provider = integrationClientProvider(grant.client_id, grant.display_name);
+    return provider && isConnected(grant) ? [provider] : [];
+  }));
   const digest = digestPreferenceError ? null : digestPreference?.[0] ?? null;
 
   return <DomainMessages scope="aiIntegrations">
-    <div className="mx-auto w-full max-w-4xl space-y-7 pb-8 sm:space-y-8">
+    <div className="mx-auto w-full max-w-4xl space-y-5 pb-8 sm:space-y-6">
       <PageHeader title={t("title")} description={t("description")} />
 
-      {isAdmin ? <Panel className="p-4 sm:p-6">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] text-[var(--ui-text-secondary)]" aria-hidden="true">
-            {enabled ? <Check className="size-4" /> : <CircleOff className="size-4" />}
-          </span>
-          <div className="min-w-0 flex-1">
+      {isAdmin ? <Panel className="px-3 py-2 shadow-none sm:px-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <h2 className="text-sm font-semibold text-[var(--ui-text)]">{t("tenantAccess")}</h2>
-            <p className="mt-1 text-sm leading-5 text-[var(--ui-text-secondary)]">{enabled ? t("enabled") : t("disabled")}</p>
+            <p className="text-xs text-[var(--ui-text-secondary)]">{t(enabled ? "enabled" : "disabled")}</p>
           </div>
           <AiIntegrationEnableForm enabled={enabled} />
         </div>
@@ -67,7 +69,7 @@ export default async function AiIntegrationsPage() {
         {settingsError ? <p role="status" className="mt-4 text-sm text-[var(--ui-danger-text)]">{t("error")}</p> : null}
       </Panel> : null}
 
-      {config && enabled && pilotAccess ? <ClientSetup resource={config.resource} /> : (
+      {config && enabled && pilotAccess ? <ClientSetup resource={config.resource} connected={connectedProviders} /> : (
         <p role="status" className="rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-subtle)] px-4 py-3 text-sm text-[var(--ui-text-secondary)]">
           {settingsError || pilotAccess === null ? t("connectionUnavailable")
             : !enabled ? t("unavailable")
@@ -75,12 +77,12 @@ export default async function AiIntegrationsPage() {
         </p>
       )}
 
-      <section aria-labelledby="ai-grants-title" className="space-y-3">
+      <section aria-labelledby="ai-grants-title" className="space-y-2.5">
         <h2 id="ai-grants-title" className="text-base font-semibold text-[var(--ui-text)]">{t("yourConnections")}</h2>
         {grantsError ? (
           <p role="status" className="text-sm text-[var(--ui-danger-text)]">{t("grantsUnavailable")}</p>
         ) : visibleGrants.length === 0 ? (
-          <div className="flex items-start gap-3 rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-subtle)] p-4">
+          <div className="flex items-start gap-2.5 rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-subtle)] px-3 py-2.5 sm:px-4">
             <PlugZap className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
             <p className="text-sm leading-5 text-[var(--ui-text-secondary)]">{t("noConnections")}</p>
           </div>
@@ -90,29 +92,35 @@ export default async function AiIntegrationsPage() {
               {visibleGrants.map((grant) => {
                 const active = isConnected(grant);
                 const status = active ? "connectionActive" : canConnect ? "connectionExpired" : "connectionInactive";
-                const activity = grant.last_used_at ? t("lastActivity", {
-                  time: format.dateTime(new Date(grant.last_used_at), {
-                    dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv",
-                  }),
-                }) : t("noActivity");
+                const activity = grant.last_used_at ? format.dateTime(new Date(grant.last_used_at), {
+                  dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv",
+                }) : null;
                 return (
-                  <li key={grant.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="break-words text-sm font-medium text-[var(--ui-text)]">{grant.display_name || grant.client_id}</p>
+                  <li key={grant.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3 py-2 sm:px-4">
+                    <span className="col-start-1 row-start-1 grid size-8 place-items-center rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] text-[var(--ui-text)]">
+                      <IntegrationClientIcon provider={integrationClientProvider(grant.client_id, grant.display_name)} className="size-[18px]" />
+                    </span>
+                    <div className="contents sm:col-start-2 sm:row-start-1 sm:block sm:min-w-0">
+                      <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="text-sm font-medium text-[var(--ui-text)] [overflow-wrap:anywhere]">{grant.display_name || grant.client_id}</p>
                         <span className={`rounded-md px-1.5 py-0.5 text-xs ${active
                           ? "bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]"
                           : "bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)]"}`}>
                           {t(status)}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[var(--ui-text-secondary)]">
-                        {grant.scopes.includes("studioflow:write") ? t("grantReadWrite") : t("grantReadOnly")}
+                      <p className="col-span-2 col-start-2 row-start-2 mt-0.5 text-xs leading-4 text-[var(--ui-text-secondary)]">
+                        <span>{grant.scopes.includes("studioflow:write") ? t("grantReadWrite") : t("grantReadOnly")}</span>
                         <span aria-hidden="true"> · </span>
-                        {activity}
+                        <span>{activity ? t.rich("lastActivity", {
+                          time: activity,
+                          date: (chunks) => <time dateTime={grant.last_used_at}>{chunks}</time>,
+                        }) : t("noActivity")}</span>
                       </p>
                     </div>
-                    <AiIntegrationRevokeForm grantId={grant.id} />
+                    <div className="col-start-3 row-start-1">
+                      <AiIntegrationRevokeForm grantId={grant.id} />
+                    </div>
                   </li>
                 );
               })}

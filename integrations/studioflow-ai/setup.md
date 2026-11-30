@@ -4,7 +4,11 @@ Use `https://studio-flow.space/api/mcp` after the operator enables the read-only
 
 ## Codex desktop app
 
-Open **Settings → MCP servers → Add server**. Choose **Streamable HTTP**, name
+In **StudioFlow → Settings → AI integrations**, open **Codex** and choose
+**Copy prompt**. Paste it into Codex on the computer where you want to connect,
+then sign in and approve read access when the browser opens.
+
+For manual setup, open **Settings → MCP servers → Add server**. Choose **Streamable HTTP**, name
 the server StudioFlow, and paste the MCP URL. Save and restart when prompted.
 In **MCP servers**, choose **Authenticate**, sign in to StudioFlow, and approve
 read access. Open a new conversation and ask Codex to list your StudioFlow
@@ -19,18 +23,31 @@ url = "https://studio-flow.space/api/mcp"
 ```
 
 Codex discovers the server and selects its published CIMD identity
-automatically. The CLI can use the same config with `codex mcp login studioflow`.
+automatically. To add it from the CLI, run
+`codex mcp add studioflow --url https://studio-flow.space/api/mcp`.
+Use `codex mcp login studioflow` if sign-in did not start.
 [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=app).
 
 ## Claude
 
 On Claude web, open **Customize → Connectors → Add custom connector**. For Team or Enterprise, an authorized workspace owner first adds it in **Organization settings → Connectors → Add → Custom → Web**. Enter the StudioFlow MCP URL, pick **Sign in now**, and select **Register automatically** under OAuth client. StudioFlow accepts the exact Claude web callback `https://claude.ai/api/mcp/auth_callback`. Leave request headers empty. Each member selects **Connect** and authorizes their own account, then enables the connector from the chat's **Connectors** menu. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
-For **Claude Code**, configure the same URL as a remote HTTP MCP server,
-then select **Authenticate** for StudioFlow in `/mcp`. Claude Code 2.1.283 uses
-its published OAuth identity and a local callback. The
-[example Claude Code config](claude-mcp-config.example.json) only needs your
-StudioFlow host. Existing manually configured clients can keep their settings.
+## Claude Code
+
+In **StudioFlow → Settings → AI integrations**, open **Claude Code** and choose
+**Copy prompt**. Paste it into Claude Code on the computer where you want to
+connect. Complete the browser sign-in when Claude Code asks.
+
+For manual setup, use the user scope so the entry is available across projects.
+
+```sh
+claude mcp add --transport http --scope user studioflow https://studio-flow.space/api/mcp
+claude mcp login studioflow
+```
+
+You can also merge the [example config](claude-mcp-config.example.json) into the
+user-level `mcpServers` in `~/.claude.json` and select **Authenticate** for
+StudioFlow in `/mcp`. [Claude Code MCP setup](https://code.claude.com/docs/en/mcp).
 
 ## ChatGPT web
 

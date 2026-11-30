@@ -9,10 +9,15 @@ import { revokeAiIntegrationGrant, setAiIntegrationsEnabled, setAiIntegrationWri
 type ActionState = { status: "idle" | "saved" | "revoked" | "error" | "forbidden" | "invalid" };
 const initialState: ActionState = { status: "idle" };
 
-export function CopySetupValue({ value, config }: { value: string; config: boolean }) {
+export function CopySetupValue({ value, label, revealOnError = false }: {
+  value: string;
+  label: "copyEndpoint" | "copyConfig" | "copyPrompt" | "copySetupPrompt";
+  revealOnError?: boolean;
+}) {
   const t = useTranslations("AiIntegrations");
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
-  const label = t(config ? "copyConfig" : "copyEndpoint");
+  const primary = label === "copySetupPrompt";
+  const copyLabel = primary || label === "copyConfig" ? label : "copyShort";
 
   async function copy() {
     try {
@@ -23,18 +28,22 @@ export function CopySetupValue({ value, config }: { value: string; config: boole
     }
   }
 
-  return <div className="flex flex-wrap items-center gap-x-2">
-    <Button type="button" variant="outline" size="compact" onClick={copy}>
+  return <>
+    <Button type="button" variant={primary ? "default" : "outline"} size="compact" className="min-w-[6rem] justify-self-end text-xs"
+      aria-label={t(label)} onClick={copy}>
       {status === "copied" ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-      {label}
+      {t(status === "copied" ? "copied" : copyLabel)}
     </Button>
-    <span role="status" className="text-xs text-[var(--ui-text-secondary)]">
+    <span role="status" className={status === "error" ? "col-span-full w-full text-xs text-[var(--ui-text-secondary)]" : "sr-only"}>
       {status === "copied" ? t("copied") : status === "error" ? t("copyFailed") : null}
     </span>
-  </div>;
+    {status === "error" && revealOnError ? (
+      <pre className="w-full whitespace-pre-wrap break-all rounded-md bg-[var(--ui-surface-muted)] p-2 text-xs text-[var(--ui-text)]" dir="ltr">{value}</pre>
+    ) : null}
+  </>;
 }
 
-function Status({ status }: ActionState) {
+function Status({ status, className = "mt-2 text-sm text-[var(--ui-text-secondary)]" }: ActionState & { className?: string }) {
   const t = useTranslations("AiIntegrations");
   if (status === "idle") return null;
   const message = status === "saved" ? t("saved")
@@ -42,21 +51,21 @@ function Status({ status }: ActionState) {
       : status === "forbidden" ? t("forbidden")
         : status === "invalid" ? t("error")
           : t("error");
-  return <p role="status" className="mt-3 text-sm text-[var(--ui-text-secondary)]">{message}</p>;
+  return <p role="status" className={className}>{message}</p>;
 }
 
 export function AiIntegrationEnableForm({ enabled }: { enabled: boolean }) {
   const t = useTranslations("AiIntegrations");
   const [state, action, pending] = useActionState(setAiIntegrationsEnabled, initialState);
-  return <div className="shrink-0">
+  return <>
     <form action={action}>
       <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
-      <Button type="submit" variant={enabled ? "outline" : "default"} size="sm" disabled={pending}>
+      <Button type="submit" variant={enabled ? "outline" : "default"} size="compact" disabled={pending}>
         {pending ? t("saving") : enabled ? t("disable") : t("enable")}
       </Button>
     </form>
-    <Status status={state.status} />
-  </div>;
+    <Status status={state.status} className="col-span-full text-xs text-[var(--ui-text-secondary)]" />
+  </>;
 }
 
 export function AiIntegrationRevokeForm({ grantId }: { grantId: string }) {
@@ -65,7 +74,7 @@ export function AiIntegrationRevokeForm({ grantId }: { grantId: string }) {
   return <div className="shrink-0 text-right">
     <form action={action}>
       <input type="hidden" name="grantId" value={grantId} />
-      <Button type="submit" variant="outline" size="sm" disabled={pending}>
+      <Button type="submit" variant="outline" size="compact" disabled={pending}>
         {pending ? t("saving") : t("revoke")}
       </Button>
     </form>

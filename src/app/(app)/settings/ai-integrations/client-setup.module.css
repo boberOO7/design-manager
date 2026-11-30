@@ -1,0 +1,25 @@
+@supports (interpolate-size: allow-keywords) {
+  .client {
+    interpolate-size: allow-keywords;
+  }
+
+  .client::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition: block-size 180ms ease-out, content-visibility 180ms allow-discrete;
+  }
+
+  .client[open]::details-content {
+    block-size: auto;
+  }
+
+  :global(:root[data-motion="off"]) .client::details-content {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .client::details-content {
+      transition: none;
+    }
+  }
+}
