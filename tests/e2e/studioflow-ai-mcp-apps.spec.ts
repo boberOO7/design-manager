@@ -12,6 +12,8 @@ declare global {
     preview: {
       calls: Array<{ name: string; arguments?: Record<string, unknown> }>;
       opened: string[];
+      modelContext: unknown[];
+      messages: unknown[];
     };
     loadStudioFlowView?: (value: string) => void;
   }
@@ -62,10 +64,12 @@ const productivityData = (period: string, focusHours: number, hostile = false) =
   dataSource: hostile ? 'Imported note: <img src=x onerror="window.compromised=true">' : "Recorded values from StudioFlow.",
 });
 
-function hostPageFor(initial: unknown, refreshed: unknown, title: string) {
+function hostPageFor(initial: unknown, refreshed: unknown, title: string, initialMeta: object = {}, shareStructuredContext = true) {
   const serialize = (value: unknown) => JSON.stringify(value).replaceAll("<", "\\u003c");
   return hostPageTemplate.replaceAll("__APP_TITLE__", title)
     .replace("__BRIEFING_INITIAL__", serialize(initial))
+    .replace("__INITIAL_META__", serialize(initialMeta))
+    .replace("__CONTEXT_HOST_CAPABILITY__", String(shareStructuredContext))
     .replace("__BRIEFING_REFRESHED__", serialize(refreshed));
 }
 
@@ -97,24 +101,32 @@ const hostPageTemplate = [
   "<script>",
   "(() => {",
   " const iframe = document.getElementById('app');",
-  " window.preview = { origin: '__STUDIO_ORIGIN__', calls: [], opened: [] };",
+  " window.preview = { origin: '__STUDIO_ORIGIN__', calls: [], opened: [], modelContext: [], messages: [] };",
   " const send = (message) => iframe.contentWindow.postMessage(message, '*');",
-  " const sendToolResult = (data) => send({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: { data, studioflowOrigin: window.preview.origin, timezone: 'Europe/Kyiv' } } });",
+  " const sendToolResult = (data, _meta = {}) => send({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: { data, studioflowOrigin: window.preview.origin, timezone: 'Europe/Kyiv' }, _meta } });",
   " window.addEventListener('message', (event) => {",
   "  if (event.source !== iframe.contentWindow || !event.data || event.data.jsonrpc !== '2.0') return;",
   "  const message = event.data;",
   "  if (message.method === 'ui/initialize') {",
-  "   send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2026-01-26', capabilities: { serverTools: {} }, serverInfo: { name: 'StudioFlow preview host', version: '1.0.0' }, hostContext: { theme: 'light', locale: 'en', timeZone: 'Europe/Kyiv', platform: 'web' } } });",
+  "   send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2026-01-26', hostCapabilities: { serverTools: {}, message: { text: {} }, ...(__CONTEXT_HOST_CAPABILITY__ ? { updateModelContext: { structuredContent: {} } } : {}) }, capabilities: { serverTools: {} }, serverInfo: { name: 'StudioFlow preview host', version: '1.0.0' }, hostContext: { theme: 'light', locale: 'en', timeZone: 'Europe/Kyiv', platform: 'web' } } });",
   "  } else if (message.method === 'ui/notifications/initialized') {",
   "   send({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: {} } });",
-  "   sendToolResult(__BRIEFING_INITIAL__);",
+  "   sendToolResult(__BRIEFING_INITIAL__, __INITIAL_META__);",
   "  } else if (message.method === 'tools/call') {",
   "   window.preview.calls.push(message.params);",
-  "   const result = __BRIEFING_REFRESHED__;",
-  "   send({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { data: result, studioflowOrigin: window.preview.origin, timezone: 'Europe/Kyiv' } } });",
-  "   sendToolResult(result);",
+  "   const refreshed = __BRIEFING_REFRESHED__;",
+  "   const result = message.params.name === 'cancel_action' ? { ...refreshed, status: 'cancelled' } : refreshed;",
+  "   const response = { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: { data: result, studioflowOrigin: window.preview.origin, timezone: 'Europe/Kyiv' }, isError: result.unavailable === true };",
+  "   send({ jsonrpc: '2.0', id: message.id, result: response });",
+  "   if (message.params.name !== 'get_action_status') sendToolResult(result);",
   "  } else if (message.method === 'ui/open-link') {",
   "   window.preview.opened.push(message.params.url);",
+  "   send({ jsonrpc: '2.0', id: message.id, result: {} });",
+  "  } else if (message.method === 'ui/update-model-context') {",
+  "   window.preview.modelContext.push(message.params.structuredContent);",
+  "   send({ jsonrpc: '2.0', id: message.id, result: {} });",
+  "  } else if (message.method === 'ui/message') {",
+  "   window.preview.messages.push(message.params);",
   "   send({ jsonrpc: '2.0', id: message.id, result: {} });",
   "  }",
   " });",
@@ -122,6 +134,107 @@ const hostPageTemplate = [
   "})();",
   "</script></body></html>",
 ].join("").replaceAll("__STUDIO_ORIGIN__", studioOrigin);
+
+test("action review confirms in chat and forwards the recorded receipt", async ({ page }, testInfo) => {
+  const html = await getAppView("ui://studioflow/action-approval");
+  const id = "512be776-fe36-41cd-81ef-000000000001";
+  const fingerprint = "f".repeat(64);
+  const summary = "Record a supplier payment";
+  const supplier = '<img src=x onerror="window.compromised=true"> & Studio';
+  const receipt = { movementId: "512be776-fe36-41cd-81ef-000000000002", amount: 12500, currency: "UAH" };
+  const finalStatus = { id, operation: "record_finance_movement", status: "completed", result: receipt };
+  await page.setContent(hostPageFor({ id, fingerprint, operation: "record_finance_movement", status: "pending" }, finalStatus,
+    "StudioFlow finance confirmation", { studioflowApproval: { summary, fields: [
+      { label: "Supplier", value: supplier }, { label: "Amount", value: "UAH 12,500.00" },
+    ], consequences: ["Creates a posted payment in the selected account."] } }));
+  await page.evaluate((document) => window.loadStudioFlowView?.(document), html);
+  const app = page.frameLocator("#app");
+  await expect(app.getByRole("heading", { name: summary })).toBeVisible();
+  await expect(app.getByText("Review this operation")).toBeVisible();
+  await expect(app.getByText(supplier)).toBeVisible();
+  await expect(app.locator("img")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("finance-approval-desktop.png") });
+  await page.setViewportSize({ width: 360, height: 760 });
+  await expect(app.getByText("UAH 12,500.00")).toBeVisible();
+  expect(await app.locator("body").evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.screenshot({ path: testInfo.outputPath("finance-approval-mobile.png") });
+
+  await expect(app.getByText("Creates a posted payment in the selected account.")).toBeVisible();
+  const cancel = app.getByRole("button", { name: "Cancel operation" });
+  await cancel.focus();
+  await cancel.press("Shift+Tab");
+  const confirm = app.getByRole("button", { name: "Confirm operation" });
+  await expect(confirm).toBeFocused();
+  await confirm.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.preview.calls)).toEqual([
+    { name: "execute_action", arguments: { id, fingerprint } },
+  ]);
+  await expect(app.getByText("Action completed")).toBeVisible();
+  await expect(app.getByText(receipt.movementId)).toBeVisible();
+  await expect(app.getByText(supplier)).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("action-receipt-mobile.png") });
+  await expect.poll(() => page.evaluate(() => window.preview.calls))
+    .toEqual([{ name: "execute_action", arguments: { id, fingerprint } }]);
+  await expect.poll(() => page.evaluate(() => window.preview.modelContext)).toEqual([finalStatus]);
+  await expect.poll(() => page.evaluate(() => window.preview.messages)).toEqual([{
+    role: "user", content: [{ type: "text", text: "The StudioFlow operation result is available in structured context. Continue the workflow accordingly." }],
+  }]);
+  await expect.poll(() => page.evaluate(() => window.preview.opened)).toEqual([]);
+});
+
+test("action review clears expired and revoked previews without a mutation", async ({ page }) => {
+  const html = await getAppView("ui://studioflow/action-approval");
+  const id = "512be776-fe36-41cd-81ef-000000000001";
+  for (const example of [
+    { title: "Change task status", field: "Task", value: "MCP connector", status: "expired", text: "This request expired" },
+    { title: "Create a calendar event", field: "Event", value: "Studio review", status: "unavailable", text: "Action unavailable" },
+  ]) {
+    const initial = { id, status: "pending" };
+    const refreshed = { id, status: example.status, unavailable: example.status === "unavailable" };
+    const meta = { studioflowApproval: { summary: example.title, fields: [{ label: example.field, value: example.value }] } };
+    await page.setContent(hostPageFor(initial, refreshed, example.title, meta));
+    await page.evaluate((document) => window.loadStudioFlowView?.(document), html);
+    const app = page.frameLocator("#app");
+    await expect(app.getByRole("heading", { name: example.title })).toBeVisible();
+    await expect(app.getByText(example.value)).toBeVisible();
+    await app.getByRole("button", { name: "Check status" }).click();
+    await expect.poll(() => page.evaluate(() => window.preview.calls)).toEqual([
+      { name: "get_action_status", arguments: { id } },
+    ]);
+    await expect(app.getByText(example.text)).toBeVisible();
+    await expect(app.getByText(example.value)).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Confirm operation" })).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.preview.calls))
+      .toEqual([{ name: "get_action_status", arguments: { id } }]);
+    await expect.poll(() => page.evaluate(() => window.preview.messages)).toEqual([]);
+  }
+});
+
+test("action review cancels the prepared operation and forwards that outcome without a structured context bridge", async ({ page }) => {
+  const html = await getAppView("ui://studioflow/action-approval");
+  const id = "512be776-fe36-41cd-81ef-000000000001";
+  const fingerprint = "f".repeat(64);
+  await page.setContent(hostPageFor(
+    { id, fingerprint, operation: "create_project_proposal", status: "pending" },
+    { id, operation: "create_project_proposal", status: "cancelled" },
+    "StudioFlow operation",
+    { studioflowApproval: { summary: "Create a project proposal", fields: [{ label: "Project", value: "Northstar" }] } },
+    false,
+  ));
+  await page.evaluate((document) => window.loadStudioFlowView?.(document), html);
+  const app = page.frameLocator("#app");
+  await expect(app.getByRole("heading", { name: "Create a project proposal" })).toBeVisible();
+  await app.getByRole("button", { name: "Cancel operation" }).click();
+  await expect(app.getByText("Action cancelled")).toBeVisible();
+  await expect(app.getByRole("button", { name: "Confirm operation" })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.preview.calls))
+    .toEqual([{ name: "cancel_action", arguments: { id, fingerprint } }]);
+  await expect.poll(() => page.evaluate(() => window.preview.modelContext))
+    .toEqual([]);
+  await expect.poll(() => page.evaluate(() => window.preview.messages)).toEqual([{
+    role: "user", content: [{ type: "text", text: `StudioFlow operation result for ${id}: Action cancelled. Use get_action_status if you need the full receipt.` }],
+  }]);
+});
 
 test("daily briefing MCP App works inside a sandboxed host at desktop and mobile sizes", async ({ page }) => {
   const html = await getAppView("ui://studioflow/daily-briefing");
@@ -151,6 +264,9 @@ test("daily briefing MCP App works inside a sandboxed host at desktop and mobile
   await expect(refresh).toBeFocused();
   await expect(refresh).toBeVisible();
   await refresh.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.preview.calls)).toEqual([
+    { name: "daily_briefing", arguments: {} },
+  ]);
   await expect(app.getByRole("heading", { name: "Overdue · 2" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.preview.calls))
     .toEqual([{ name: "daily_briefing", arguments: {} }]);
@@ -206,6 +322,9 @@ test("project health MCP App keeps hostile labels inert and works by keyboard at
   const refresh = app.getByRole("button", { name: "Refresh" });
   await refresh.focus();
   await refresh.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.preview.calls)).toEqual([
+    { name: "project_health", arguments: {} },
+  ]);
   await expect(app.getByRole("heading", { name: "Overdue open tasks" }).locator(".." ).getByText("3")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.preview.calls))
     .toEqual([{ name: "project_health", arguments: {} }]);

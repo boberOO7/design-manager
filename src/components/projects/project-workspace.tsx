@@ -10,6 +10,7 @@ import { ProjectStageConfigurationDialog } from "@/components/tasks/project-stag
 import { ProjectBoardBlueprint, ProjectSectionBlueprint } from "./project-detail-blueprint";
 import { InstaLoadReady } from "@/components/shared/instaload-motion";
 import type { AssignableProjectMember } from "@/data/queries/project-members";
+import type { ProjectWorkTime } from "@/data/queries/project-work-time";
 import { useProjectLifecycle } from "@/components/projects/project-lifecycle-context";
 import { areProjectTaskSnapshotsEqual } from "@/lib/tasks";
 import type { ProjectTask } from "@/types/tasks";
@@ -31,7 +32,7 @@ import { WorkDirectionDetails } from "./work-direction-details";
 import { ProjectWorkspaceMotion } from "./project-workspace-motion";
 
 export type ProjectWorkspaceCore = { tasks: ProjectTaskForProgress[]; configuration: ProjectStageConfiguration };
-export type ProjectWorkspaceBoardData = ProjectWorkspaceCore & { tasks: ProjectTask[]; members: AssignableProjectMember[]; projectTemplates: ProjectTemplate[]; templates: StudioChecklistTemplate[]; presets?: DirectionPreset[] };
+export type ProjectWorkspaceBoardData = ProjectWorkspaceCore & { tasks: ProjectTask[]; members: AssignableProjectMember[]; projectTemplates: ProjectTemplate[]; templates: StudioChecklistTemplate[]; presets?: DirectionPreset[]; workTime?: ProjectWorkTime | null };
 type WorkspaceProps = {
   archiveAction: (formData: FormData) => Promise<void>;
   backHref?: string;
@@ -131,7 +132,7 @@ export function ProjectWorkspaceContext({ data, ...props }: WorkspaceProps & { d
 
 export function ProjectWorkspaceBoard({ data, ...props }: WorkspaceProps & { data: ProjectWorkspaceBoardData }) {
   const state = useWorkspace();
-  const { configuration, tasks, members, projectTemplates, templates } = data;
+  const { configuration, tasks, members, projectTemplates, templates, workTime } = data;
   const { status, setStatus } = useProjectLifecycle();
   const { setProgressMethods } = state;
   const directionLabels = useTranslations("ProjectWorkspace.directions"), stageLabels = useTranslations("TaskStages");
@@ -159,7 +160,7 @@ export function ProjectWorkspaceBoard({ data, ...props }: WorkspaceProps & { dat
   return <InstaLoadReady name="project-board" className="instaload-panel"><div hidden={navigation?.view === "details"}>
     <div className="space-y-3">
       <div>
-        <ProjectTaskBoard key={`${props.projectId}:${configuration.version}`} onTasksChange={onTasksChange} taskStageOptions={taskStageOptions} visibleStages={visibleStages} canCreate={props.canCreate} canManageTasks={props.canManageTasks} currentUserId={props.currentUserId} initialTaskId={navigation ? navigation.taskId : props.initialTaskId} isProjectReadOnly={props.isProjectReadOnly} members={members} projectId={props.projectId} projectStatus={direction?.status === "completed" ? "completed" : status} projectTemplates={projectTemplates} stageColumns={configuration.columns} stageProgressMethods={state.progressMethods ?? configuration.progressMethods} onStageProgressMethodChange={(stage, method) => { navigation?.invalidateRelated(); setProgressMethods(current => ({ ...(current ?? configuration.progressMethods), [stage]: method })); }} schedulePause={configuration.schedulePause} showProgress={state.showProgress ?? configuration.showProgress} stages={configuredStages} tasks={tasks} templates={templates} onProjectStatusChange={setStatus} onSummaryChange={state.setSummary} />
+        <ProjectTaskBoard key={`${props.projectId}:${configuration.version}`} onTasksChange={onTasksChange} taskStageOptions={taskStageOptions} visibleStages={visibleStages} canCreate={props.canCreate} canManageTasks={props.canManageTasks} currentUserId={props.currentUserId} initialTaskId={navigation ? navigation.taskId : props.initialTaskId} isProjectReadOnly={props.isProjectReadOnly} members={members} projectId={props.projectId} projectStatus={direction?.status === "completed" ? "completed" : status} projectTemplates={projectTemplates} stageColumns={configuration.columns} stageProgressMethods={state.progressMethods ?? configuration.progressMethods} onStageProgressMethodChange={(stage, method) => { navigation?.invalidateRelated(); setProgressMethods(current => ({ ...(current ?? configuration.progressMethods), [stage]: method })); }} schedulePause={configuration.schedulePause} showProgress={state.showProgress ?? configuration.showProgress} stages={configuredStages} tasks={tasks} templates={templates} workTime={workTime} onProjectStatusChange={setStatus} onSummaryChange={state.setSummary} />
       </div>
     </div>
   </div>{navigation?.view === "details" ? <ProjectWorkspaceDetails {...props} data={data}/> : null}</InstaLoadReady>;

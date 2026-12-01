@@ -2,15 +2,28 @@
 
 ## Executive overview
 
-The local baseline provided 28 read tools and four approval actions. The 3.0
-catalog defines 130 tools across 57 readers and 73 approval actions. It
-preserves the existing names and adds operational writes, CRM and commercial
+The local baseline provided 28 read tools and four mutation tools. The 3.0
+catalog retains 57 read tools and 73 existing mutation capabilities. The full
+delegated catalog has 133 tool names, including execute, cancel, and the
+prepared entry point for recurring calendar creation. The product surface
+includes operational writes, CRM and commercial
 proposals, ledger and planning workflows, contractor and office tools, and
 privacy-bounded submissions and feedback. The catalog below lists tool
 families and their access requirements. Scope and role determine the visible
 catalog per connection.
 
-Local verification covers the historical baseline, 3.0 module contracts, focused
+The mutation policy is an explicit operation allowlist in
+[`execution-policy.ts`](../../src/lib/studioflow-ai/execution-policy.ts).
+Ordinary task, calendar, contractor, equipment, office and CRM changes use a
+delegated write grant. Consequential and cross-domain changes use the persisted
+prepare → execute intent flow with an in-chat preview. The server records the
+delegated grant as authority. A client confirmation, MCP App interaction,
+elicitation response, annotation or tool argument does not prove that a person
+confirmed the operation. Finance changes require the separate Finance read and
+write scopes and remain prepared actions.
+
+The historical validation evidence below covers the previous site-confirmed
+flow, 3.0 module contracts, focused
 database and privacy tests, and the full mobile acceptance scenario with native
 Supabase OAuth. Hosted verification and activation require a separate release
 decision. [Activation and rollback](../../integrations/studioflow-ai/production-runbook.md#coverage-30-поетапне-ввімкнення)
@@ -25,40 +38,40 @@ the capability has no corresponding write or read operation.
 
 ### Projects, tasks and core operations
 
-| Capability | Read | Write and confirmation | Access, limits and evidence |
+| Capability | Read | Write execution policy | Access, limits and evidence |
 | --- | --- | --- | --- |
-| Task search, details, descriptions, participants and recorded related collections | Covered | Partial · create, edit, status and comments require confirmation | Standard grant and current task or project permissions. 2.0 accepted filters and related reads. New edits use the task details RPC and approved task version. |
-| Checklist, schedule and dependencies | Covered for recorded data | Partial · edit an item or apply a template to an empty checklist with confirmation | Canonical checklist and milestone workflows preserve completion records. Project template instantiation creates dependencies. The product exposes no standalone dependency edit for an existing task. |
-| Task corrections and internal review | Covered for recorded rounds and corrections | Partial · start, edit, submit, complete or resume corrections. Approve or request changes in an eligible review after confirmation. | Native acceptance verifies correction creation, submission and approval while preserving original task completion. Current assignee, reviewer and administrator permissions apply per operation. Active timer effects stay in the browser. |
-| Portfolio, archive, progress, team, directions, stages and activity | Covered | Partial · create from template, edit, lifecycle, archive, restore, assign or remove members and configure stages require confirmation | Standard grant and current project visibility. Removal shows every affected open task and its replacement assignment. Stage configuration preserves the set of stages. |
-| Project work directions | Covered for recorded directions | Partial · create, edit, reorder and change status require confirmation | Current administrator. Direction creation uses the active preset and previews generated stage configuration. Completion names tasks affected by the recorded transition. |
-| Calendar visibility, recurring events, invitations and milestones | Covered | Partial · create, move or cancel events, replace project participants and respond to invitations after confirmation | Native acceptance verifies employee site visits, meeting invites, RSVP and a moved occurrence. Site visits, business trips and employee work makeup use existing role rules. Occurrence edits and cancellations apply to participant-free general series organized by the caller. |
+| Task search, details, descriptions, participants and recorded related collections | Covered | Partial · task create, edit, status, comments and checklist-item edits use delegated execution. Correction and review workflows use prepare → execute. | Standard grant and current task or project permissions. 2.0 accepted filters and related reads. Edits use the task details RPC and approved task version. |
+| Checklist, schedule and dependencies | Covered for recorded data | Partial · checklist-item edits use delegated execution. Template assignment uses prepare → execute. | Canonical checklist and milestone workflows preserve completion records. Project template instantiation creates dependencies. The product exposes no standalone dependency edit for an existing task. |
+| Task corrections and internal review | Covered for recorded rounds and corrections | Partial · correction and review operations use prepare → execute. | Native acceptance verifies correction creation, submission and approval while preserving original task completion. Current assignee, reviewer and administrator permissions apply per operation. Active timer effects stay in the browser. |
+| Portfolio, archive, progress, team, directions, stages and activity | Covered | Partial · project creation, details, lifecycle, archive, restore, membership and stage changes use prepare → execute. | Standard grant and current project visibility. Removal shows every affected open task and its replacement assignment. Stage configuration preserves the set of stages. |
+| Project work directions | Covered for recorded directions | Partial · create, edit, reorder and status changes use prepare → execute. | Current administrator. Direction creation uses the active preset and previews generated stage configuration. Completion names tasks affected by the recorded transition. |
+| Calendar visibility, recurring events, invitations and milestones | Covered | Partial · event creation, rescheduling, participant updates and invitation responses use delegated execution. Cancellation, occurrence edits and cancellations use prepare → execute. Recurring event creation also uses prepare → execute. | Native acceptance verifies employee site visits, meeting invites, RSVP and a moved occurrence. Site visits, business trips and employee work makeup use existing role rules. Occurrence edits and cancellations apply to participant-free general series organized by the caller. |
 | Professional directory, availability and workload | Covered | Not applicable for directory and reporting | Self, colleague and administrator fields follow existing Team visibility. Membership and HR administration are considered separately. |
-| Time-off request, status and approval | Covered | Covered · request, cancel, approve or reject after confirmation | Native acceptance verifies two distinct vacation approvals, cancellation, and rejection with a visible review note. Editing follows the existing cancel-and-refile workflow. Vacation approval count remains database-owned. Request notes stay private. |
-| Saved Work Log, daily submission and aggregates | Covered for saved records | Partial · submit or edit caller's manual task or internal work with confirmation | Canonical day saver preserves other rows and rechecks the version. Internal work requires administrator permission. Timer-backed dates retain the StudioFlow timer workflow. |
-| Notifications, dashboard, Statistics and Leaderboard | Covered for work inbox and existing reports | Partial · confirm marking one visible work notification read | Recipient inbox, named periods and administrator report restrictions are unchanged. Dashboard and report writes are not applicable. |
+| Time-off request, status and approval | Covered | Covered · requests use delegated execution. Cancellation and manager decisions use prepare → execute. | Native acceptance verifies two distinct vacation approvals, cancellation, and rejection with a visible review note. Editing follows the existing cancel-and-refile workflow. Vacation approval count remains database-owned. Request notes stay private. |
+| Saved Work Log, daily submission and aggregates | Covered for saved records | Partial · caller's manual Work Log uses delegated execution. Internal work uses prepare → execute. | Canonical day saver preserves other rows and rechecks the version. Internal work requires administrator permission. Timer-backed dates retain the StudioFlow timer workflow. |
+| Notifications, dashboard, Statistics and Leaderboard | Covered for work inbox and existing reports | Partial · marking one visible work notification read uses delegated execution | Recipient inbox, named periods and administrator report restrictions are unchanged. Dashboard and report writes are not applicable. |
 
 ### Studio operations and feedback
 
-| Capability | Read | Write and confirmation | Access, limits and evidence |
+| Capability | Read | Write execution policy | Access, limits and evidence |
 | --- | --- | --- | --- |
-| Contractor professional profiles, category, phone and website | Covered for directory and profile | Covered · create and edit after confirmation | Confidential scope and current directory permissions. Search omits contact data, which is available for one authorized profile. Native acceptance rejects a stale profile or renamed classification. Category administration remains in the browser. |
-| Equipment inventory, workstations and service records | Partial | Partial · create or edit assets and workstations, assign or return equipment, assign employees and record service after confirmation | Confidential scope and administrator permission. Workstation metadata edits preserve the approved staff assignment. The product has service history and current location. |
-| Office assignments | Partial | Partial · create or transition require confirmation | Standard grant and current actor or administrator permissions. Lifecycle transitions use the office assignment RPC. |
-| Project, checklist and direction templates | Partial | Partial · save or use requires confirmation | Administrator permission. Canonical template writes and project creation own copy behavior. Preview lists template contents. |
-| Project and checklist template folders | Partial | Partial · create, rename and move templates require confirmation | Administrator permission. Moves run as one operation for the full selected set. Folder deletion remains a browser workflow. |
-| Identified and anonymous internal submissions | Partial | Partial · create, nonanonymous discussion and administration require confirmation | Confidential scope. Anonymous records omit author, identifiers and precise times in MCP, and cannot be opened for discussion. Private administrative notes are preserved by the browser operation. |
-| Client survey template, preparation and aggregate results | Covered for published template, current draft and studio-wide aggregate | Covered · save or publish a template and prepare an invitation after confirmation | Confidential scope and administrator permission. Invitation receipts omit access tokens. A single response does not reveal ratings. Result output is studio-wide and excludes response rows. |
+| Contractor professional profiles, category, phone and website | Covered for directory and profile | Covered · create and edit use delegated execution | Confidential scope and current directory permissions. Search omits contact data, which is available for one authorized profile. Native acceptance rejects a stale profile or renamed classification. Category administration remains in the browser. |
+| Equipment inventory, workstations and service records | Partial | Partial · inventory, workstation, assignment and service operations use delegated execution | Confidential scope and administrator permission. Workstation metadata edits preserve the approved staff assignment. The product has service history and current location. |
+| Office assignments | Partial | Partial · create and transition use delegated execution | Standard grant and current actor or administrator permissions. Lifecycle transitions use the office assignment RPC. |
+| Project, checklist and direction templates | Partial | Partial · save and template creation use prepare → execute | Administrator permission. Canonical template writes and project creation own copy behavior. Preview lists template contents. |
+| Project and checklist template folders | Partial | Partial · create, rename and batch moves use prepare → execute | Administrator permission. Moves run as one operation for the full selected set. Folder deletion remains a browser workflow. |
+| Identified and anonymous internal submissions | Partial | Partial · submission and comment operations use delegated execution. Administrative handling uses prepare → execute. | Confidential scope. Anonymous records omit author, identifiers and precise times in MCP, and cannot be opened for discussion. Private administrative notes are preserved by the browser operation. |
+| Client survey template, preparation and aggregate results | Covered for published template, current draft and studio-wide aggregate | Covered · survey creation uses delegated execution. Template administration uses prepare → execute. | Confidential scope and administrator permission. Invitation receipts omit access tokens. A single response does not reveal ratings. Result output is studio-wide and excludes response rows. |
 
 ### Commercial and financial operations
 
-| Capability | Read | Write and confirmation | Access, limits and evidence |
+| Capability | Read | Write execution policy | Access, limits and evidence |
 | --- | --- | --- | --- |
-| CRM lead and contact lookup, statuses, follow-up and history | Partial | Partial · create, edit, status and follow-up require confirmation | CRM scope and administrator permission. Internal notes stay outside tool results. Lead record changes match the approved fields and row version. |
-| CRM lead conversion | Covered for the project link and conversion history | Covered · create a linked project and mark the lead won after confirmation | CRM scope, write consent and administrator permission. Native acceptance and SQL tests verify the project and single history entry from the existing project creation transaction. |
-| Lead commercial proposal | Covered for saved proposals, calculation and authorized PDF | Covered · save an immutable PDF revision after confirmation | CRM scope and administrator permission. Native acceptance verifies calculation, saved proposal and PDF delivery with a StudioFlow session. |
+| CRM lead and contact lookup, statuses, follow-up and history | Partial | Partial · lead create, edit, status and follow-up use delegated execution | CRM scope and administrator permission. Internal notes stay outside tool results. Lead record changes recheck current fields and row version. |
+| CRM lead conversion | Covered for the project link and conversion history | Covered · linked project creation and lead conversion use prepare → execute | CRM scope, write consent and administrator permission. Native acceptance and SQL tests verify the project and single history entry from the existing project creation transaction. |
+| Lead commercial proposal | Covered for saved proposals, calculation and authorized PDF | Covered · saving an immutable PDF revision uses prepare → execute | CRM scope and administrator permission. Native acceptance verifies calculation, saved proposal and PDF delivery with a StudioFlow session. |
 | Project order proposal | Partial | Partial · approve and save an immutable PDF revision | Finance read for calculation and history. Finance write for saving. The existing order calculation and PDF renderer are reused. The source fingerprint and presentation match the approved data before the order is recomputed under lock. |
-| Accounts, ledger movements, expected items, due state and actuals | Partial | Partial · record, settle, allocate, transfer and reverse eligible movements after confirmation | Separate Finance read and write consent, administrator permission and active tenant settings. Settlement shows both currency amounts. Reversal preserves the original entry and shows each allocation release. |
+| Accounts, ledger movements, expected items, due state and actuals | Partial | Partial · record, settle, allocate, transfer and reverse eligible movements use prepare → execute | Separate Finance read and write consent, administrator permission and active tenant settings. Settlement shows both currency amounts. Reversal preserves the original entry and shows each allocation release. |
 | Budget, saved Forecast, project agreement and settlement reports | Partial | Not applicable for reports | Finance read. Saved forecast months and totals omit raw line items. Project totals describe revenue, design agreements and payment progress. |
 | Recognized actual P&L and project profitability | Partial | Not applicable for reports | Finance read. One month per request in reporting currency, with paginated projects, known recognized amounts and recorded review or FX gaps. |
 | Payroll, compensation, opening balances and financial periods | Excluded | Excluded | Individual compensation and financial administration require a separate product decision. Posted entries are immutable and balances are ledger-derived. |
@@ -67,10 +80,14 @@ the capability has no corresponding write or read operation.
 
 Baseline operational read tools use `studioflow:read`. Each administrator
 report and sensitive domain also applies current StudioFlow authorization.
-All writes need the general write grant, any listed domain scope, and their
-own signed-in StudioFlow approval.
+All writes need the general write grant and any listed domain scope. The
+operation's execution class is explicitly listed in the
+[policy map](../../src/lib/studioflow-ai/execution-policy.ts). Direct actions
+run under delegated authority after the AI client invokes the tool. Prepared
+actions return a persisted intent for an in-chat review and execute call. MCP
+does not attest that a human accepted the preview.
 
-| Domain and access | Read tools | Approval actions |
+| Domain and access | Read tools | Mutation tools |
 | --- | --- | --- |
 | Tasks · standard | `list_my_tasks`, `search_tasks`, `task_detail`, `task_collection` | `create_task`, `edit_task`, `update_task_status`, `add_task_comment`, `create_task_correction`, `manage_task_correction`, `resolve_task_review`, `update_task_checklist_item`, `assign_task_checklist_template` |
 | Projects · standard | `list_projects`, `search_projects`, `project_detail`, `project_health`, `list_project_changes` | `create_project_from_template`, `edit_project`, `change_project_lifecycle`, `archive_project`, `restore_project`, `assign_project_member`, `remove_project_member`, `update_project_stage_configuration`, `create_project_work_direction`, `update_project_work_direction`, `reorder_project_work_direction`, `set_project_work_direction_status` |
@@ -83,7 +100,7 @@ own signed-in StudioFlow approval.
 | Submissions and feedback · confidential | `list_submissions`, `submission_detail`, `feedback_template`, `feedback_summary` | `create_submission`, `add_submission_comment`, `manage_submission`, `save_feedback_template`, `create_project_feedback` |
 | CRM and lead proposals · CRM | `search_crm_leads`, `crm_lead_detail`, `crm_lead_history`, `crm_lead_proposals`, `calculate_lead_proposal` | `create_crm_lead`, `update_crm_lead`, `update_crm_lead_status`, `update_crm_lead_follow_up`, `create_lead_proposal`, `convert_crm_lead_to_project` |
 | Finance and project proposals · separate read/write scopes | `finance_balances`, `finance_movements`, `finance_expected_items`, `finance_actuals`, `finance_budgets`, `finance_saved_forecasts`, `finance_project_reports`, `finance_recognized_profitability`, `finance_payment_availability`, `project_proposals`, `calculate_project_proposal` | `record_finance_movement`, `save_finance_expected_item`, `record_finance_expected_payment`, `allocate_finance_payment`, `transfer_finance_funds`, `reverse_finance_movement`, `create_project_proposal` |
-| Approval receipt · current write grant | `get_action_status` for an action ID from the same grant | Each row above prepares its own intent |
+| Action lifecycle · current write grant | `get_action_status` returns a recorded outcome for an intent from the same grant. | Prepared actions use `execute_action` or `cancel_action` with the saved intent ID and fingerprint. The MCP App presents the preview and recorded result in the client. These calls express delegated authority and do not attest to human confirmation. |
 
 ## Known limitations and exclusions
 
@@ -136,9 +153,31 @@ own signed-in StudioFlow approval.
   OAuth, transport and background boundaries.
 - The authority for 3.0 is the
   [application catalog](../../src/lib/studioflow-ai/domain-catalog.ts),
-  [approval page](../../src/app/(app)/settings/ai-integrations/actions/%5BintentId%5D/page.tsx),
-  and [database gate](../../supabase/migrations/20261130115000_mcp_product_coverage_foundation.sql).
+  [execution policy](../../src/lib/studioflow-ai/execution-policy.ts),
+  and [delegated execution gate](../../supabase/migrations/20261201010000_mcp_delegated_execution.sql).
   Domain migrations bind each endpoint and preserve caller RLS.
+
+### Delegated release evidence
+
+- The two loopback acceptance scenarios passed with locally issued OAuth
+  credentials. They exercised task creation and editing, calendar and
+  contractor operations, proposal calculation and PDF retrieval, finance
+  posting, settlement and reversal, cancellation, concurrent idempotent
+  retry, stale preview rejection, tampering, revocation, and insufficient
+  scopes. The MCP App review, receipt, and text bridge fallback passed in
+  the Chromium host simulator. [Acceptance scenarios](../../tests/e2e/ai-integration.spec.ts) · [App simulator](../../tests/e2e/studioflow-ai-mcp-apps.spec.ts)
+- TypeScript, 62 focused Vitest assertions, and 115 pgTAP assertions passed.
+  The independent security review verified grant renewal, same-session ticket
+  binding, the exact mutation endpoint, and current Finance and tenant guards.
+  [Delegated execution checks](../../supabase/tests/ai_integration_delegated_execution.test.sql)
+- Codex App Server performed a local write after OAuth opt-in. Claude Code
+  completed local OAuth connection and revocation. ChatGPT's pinned OAuth
+  callback passed a loopback test. Hosted client rendering, in-client PDF
+  display, and StudioFlow in Voice remain unverified.
+  [Client setup and validation scope](../../integrations/studioflow-ai/setup.md)
+
+### Previous release evidence
+
 - Focused Vitest passed 113 checks across 34 relevant files for the expanded
   130-tool catalog. Coverage includes scoped discovery, same-origin transport, OAuth
   prerequisites, recurrence input, Unicode approval previews and privacy

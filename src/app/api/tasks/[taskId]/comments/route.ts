@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
+import { getVerifiedRequestUser } from "@/lib/supabase/delegated-read-context";
 
 const commentInputSchema = z.object({ body: z.string().trim().min(1).max(2000) }).strict();
 const uuidSchema = z.uuid();
@@ -10,7 +11,7 @@ async function getActor() {
   const resolution = await resolveActiveStudioMembership();
   if (resolution.status !== "ACTIVE_STUDIO") return null;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getVerifiedRequestUser(supabase);
   return user && user.id === resolution.membership.authenticatedUserId ? { access: resolution.membership, supabase, user } : null;
 }
 

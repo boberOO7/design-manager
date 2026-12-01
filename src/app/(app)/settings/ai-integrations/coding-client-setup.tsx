@@ -1,11 +1,13 @@
 import { ChevronDown } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { focusVisibleClassName } from "@/components/ui/form-field";
+import { MCP_READ_SCOPE, MCP_WRITE_SCOPE } from "@/lib/studioflow-ai/scopes";
 import { CopySetupValue } from "./ai-integration-controls";
 
-export async function CodingClientSetup({ client, resource }: {
+export async function CodingClientSetup({ client, resource, canRequestActions }: {
   client: "codex" | "claudeCode";
   resource: string;
+  canRequestActions: boolean;
 }) {
   const t = await getTranslations("AiIntegrations");
   const codex = client === "codex";
@@ -14,6 +16,7 @@ export async function CodingClientSetup({ client, resource }: {
     ? `codex mcp add studioflow --url ${JSON.stringify(resource)}`
     : `claude mcp add --transport http --scope user studioflow ${JSON.stringify(resource)}`;
   const login = `${cli} mcp login studioflow`;
+  const writeLogin = `${login} --scopes ${MCP_READ_SCOPE},${MCP_WRITE_SCOPE}`;
   const config = codex
     ? `[mcp_servers.studioflow]\nurl = ${JSON.stringify(resource)}`
     : JSON.stringify({ mcpServers: { studioflow: { type: "http", url: resource } } }, null, 2);
@@ -28,6 +31,12 @@ export async function CodingClientSetup({ client, resource }: {
           {t("codingClientPromptHint", { client: t(client) })}
         </p>
       </div>
+      {codex && canRequestActions ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <CopySetupValue value={writeLogin} label="copyWriteLogin" revealOnError />
+          <p className="min-w-40 flex-1 text-xs leading-5 text-[var(--ui-text-secondary)]">{t("codexWriteSetup")}</p>
+        </div>
+      ) : null}
       <details className="group/manual border-t border-[var(--ui-border-subtle)] pt-1">
         <summary className={`flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md text-xs font-medium text-[var(--ui-text-secondary)] [&::-webkit-details-marker]:hidden ${focusVisibleClassName}`}>
           <ChevronDown className="size-3.5 transition-transform duration-200 group-open/manual:rotate-180 motion-reduce:transition-none" aria-hidden="true" />

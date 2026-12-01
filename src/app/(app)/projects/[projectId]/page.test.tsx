@@ -6,7 +6,7 @@ import { DEFAULT_PROJECT_STAGE_PROGRESS_METHODS } from "@/lib/project-progress";
 import { DEFAULT_STAGE_COLUMN_STATUSES } from "@/lib/tasks";
 
 vi.mock("server-only", () => ({}));
-const mocks = vi.hoisted(() => ({ project: vi.fn(), admin: vi.fn(), profile: vi.fn(), city: vi.fn(), tasks: vi.fn(), progress: vi.fn(), configuration: vi.fn(), calendar: vi.fn(), assignees: vi.fn(), members: vi.fn(), assignables: vi.fn(), checklists: vi.fn(), templates: vi.fn(), activity: vi.fn(), feedback: vi.fn(), finance: vi.fn() }));
+const mocks = vi.hoisted(() => ({ project: vi.fn(), admin: vi.fn(), profile: vi.fn(), city: vi.fn(), tasks: vi.fn(), progress: vi.fn(), configuration: vi.fn(), calendar: vi.fn(), workTime: vi.fn(), assignees: vi.fn(), members: vi.fn(), assignables: vi.fn(), checklists: vi.fn(), templates: vi.fn(), activity: vi.fn(), feedback: vi.fn(), finance: vi.fn() }));
 vi.mock("@/data/queries/project-by-id", () => ({ getProjectById: mocks.project }));
 vi.mock("@/data/queries/active-studio-admin", () => ({ getActiveStudioAdmin: mocks.admin }));
 vi.mock("@/data/queries", () => ({ getCurrentUserProfile: mocks.profile }));
@@ -15,6 +15,7 @@ vi.mock("@/data/queries/tasks", () => ({ getProjectTasks: mocks.tasks }));
 vi.mock("@/data/queries/project-progress", () => ({ getProjectTasksForProgress: mocks.progress }));
 vi.mock("@/data/queries/project-stage-columns", () => ({ getProjectStageConfiguration: mocks.configuration }));
 vi.mock("@/data/queries/project-calendar-time", () => ({ getProjectCalendarTime: mocks.calendar }));
+vi.mock("@/data/queries/project-work-time", () => ({ getProjectWorkTime: mocks.workTime }));
 vi.mock("@/data/queries/project-members", () => ({ getAssignableProjectMembers: mocks.assignees, getProjectMembers: mocks.members, getAssignableStudioMembers: mocks.assignables }));
 vi.mock("@/data/queries/checklist-templates", () => ({ getStudioChecklistTemplates: mocks.checklists }));
 vi.mock("@/data/queries/project-templates", () => ({ getStudioProjectTemplates: mocks.templates }));
@@ -75,9 +76,28 @@ beforeEach(() => {
   mocks.progress.mockResolvedValue([]);
   mocks.configuration.mockResolvedValue(configuration);
   mocks.calendar.mockResolvedValue({ count: 0, minutes: 0 });
+  mocks.workTime.mockResolvedValue(null);
   for (const mock of [mocks.assignees, mocks.members, mocks.assignables, mocks.checklists, mocks.templates, mocks.activity]) mock.mockResolvedValue([]);
   mocks.feedback.mockResolvedValue({ invitations: [], hasNext: false });
   mocks.finance.mockResolvedValue(<section>Finance</section>);
+});
+
+it("shares the project work time read with the board and overview", async () => {
+  mocks.admin.mockResolvedValue(null);
+  mocks.configuration.mockResolvedValue({ ...configuration, directions: [{ id: "direction" }] });
+  const workTime = {
+    byTask: { task: { taskMinutes: 60, reviewMinutes: 15 } },
+    total: { taskMinutes: 60, reviewMinutes: 15 },
+    ownTimeOnly: true,
+  };
+  const time = deferred<typeof workTime>();
+  mocks.workTime.mockReturnValue(time.promise);
+
+  const props = workspace(await route());
+  expect(await pendingSection(props.overview, "project-overview")).toBeTruthy();
+  expect(mocks.workTime).toHaveBeenCalledExactlyOnceWith("project", "studio");
+  time.resolve(workTime);
+  expect(await props.board).toMatchObject({ workTime });
 });
 
 it("returns the board shell while tasks, city and calendar are delayed; shares each read once", async () => {
@@ -143,7 +163,7 @@ it("rejects inaccessible projects and unauthorized finance before starting detai
   await expect(route()).rejects.toThrow("NOT_FOUND");
   mocks.admin.mockResolvedValue({ studio_id: "other-studio" });
   await expect(route({ view: "finance" })).rejects.toThrow("NOT_FOUND");
-  for (const mock of [mocks.tasks, mocks.progress, mocks.configuration, mocks.calendar, mocks.finance]) expect(mock).not.toHaveBeenCalled();
+  for (const mock of [mocks.tasks, mocks.progress, mocks.configuration, mocks.calendar, mocks.workTime, mocks.finance]) expect(mock).not.toHaveBeenCalled();
 });
 
 it.each(["details", "activity", "finance"])("starts %s without waiting for context reads", async view => {

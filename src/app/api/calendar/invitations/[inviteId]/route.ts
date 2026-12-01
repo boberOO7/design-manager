@@ -4,6 +4,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { getActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { getNormalizedCalendarEvent } from "@/data/queries/calendar-item";
 import { createClient } from "@/lib/supabase/server";
+import { getVerifiedRequestUser } from "@/lib/supabase/delegated-read-context";
 import { scheduleGoogleCalendarReconciliation } from "@/lib/google-calendar/queue";
 
 const responseSchema = z.object({ status: z.enum(["accepted", "declined"]) }).strict();
@@ -20,10 +21,10 @@ function persistenceFailure(error: PostgrestError, phase: "update" | "read", inv
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ inviteId: string }> }) {
   const supabase = await createClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) return NextResponse.json({ success: false, errorCode: "INVITATION_AUTH_REQUIRED", error: "Authentication is required." }, { status: 401 });
+  const { user, error: userError } = await getVerifiedRequestUser(supabase);
+  if (userError || !user) return NextResponse.json({ success: false, errorCode: "INVITATION_AUTH_REQUIRED", error: "Authentication is required." }, { status: 401 });
   const membership = await getActiveStudioMembership();
-  if (!membership || membership.authenticatedUserId !== userData.user.id) return unavailableInvitation();
+  if (!membership || membership.authenticatedUserId !== user.id) return unavailableInvitation();
   const { inviteId } = await params;
   if (!z.uuid().safeParse(inviteId).success) return NextResponse.json({ success: false, error: "Invalid invitation ID." }, { status: 400 });
   let body: unknown;
@@ -32,19 +33,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ in
   if (!parsed.success) return NextResponse.json({ success: false, error: "Choose a valid response." }, { status: 400 });
   const { data: updatedInvite, error } = await supabase.from("calendar_event_invites")
     .update({ status: parsed.data.status, responded_at: new Date().toISOString() })
-    .eq("id", inviteId).eq("user_id", userData.user.id).neq("status", parsed.data.status).select("event_id").maybeSingle();
-  if (error) return persistenceFailure(error, "update", inviteId, userData.user.id);
+    .eq("id", inviteId).eq("user_id", user.id).neq("status", parsed.data.status).select("event_id").maybeSingle();
+  if (error) return persistenceFailure(error, "update", inviteId, user.id);
   let eventId = updatedInvite?.event_id;
   if (!eventId) {
     // A retry may repeat an RSVP already saved from Calendar or Notifications.
     // Keep the write filter: the database trigger rejects unchanged statuses.
     const { data: existingInvite, error: readError } = await supabase.from("calendar_event_invites")
       .select("event_id, event:calendar_events!inner(studio_id, cancelled_at)")
-      .eq("id", inviteId).eq("user_id", userData.user.id).eq("status", parsed.data.status)
+      .eq("id", inviteId).eq("user_id", user.id).eq("status", parsed.data.status)
       .eq("event.studio_id", membership.studio_id).maybeSingle();
-    if (readError) return persistenceFailure(readError, "read", inviteId, userData.user.id);
+    if (readError) return persistenceFailure(readError, "read", inviteId, user.id);
     if (!existingInvite || existingInvite.event.cancelled_at) {
-      console.warn("calendar invitation response unavailable", { inviteId, userId: userData.user.id, requestedStatus: parsed.data.status, reason: existingInvite ? "event_cancelled" : "no_matching_visible_invitation" });
+      console.warn("calendar invitation response unavailable", { inviteId, userId: user.id, requestedStatus: parsed.data.status, reason: existingInvite ? "event_cancelled" : "no_matching_visible_invitation" });
       return unavailableInvitation();
     }
     eventId = existingInvite.event_id;

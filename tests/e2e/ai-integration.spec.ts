@@ -411,6 +411,8 @@ test.afterAll(async () => {
     delete from private.finance_labor_membership_events where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.crm_lead_proposals where studio_id in (${sqlUuid(ownStudio)},${sqlUuid(foreignStudio)});
     delete from public.finance_allocations where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_project_cash_items where studio_id=${sqlUuid(ownStudio)};
+    delete from public.finance_project_cash_revisions where studio_id=${sqlUuid(ownStudio)};
     delete from public.finance_expected_items where studio_id=${sqlUuid(ownStudio)};
     delete from public.finance_planning_requests where studio_id=${sqlUuid(ownStudio)};
     delete from public.finance_movement_entries where studio_id=${sqlUuid(ownStudio)};
@@ -946,7 +948,7 @@ test("expired credentials and removed studio membership both reject the MCP bear
   const adminLogin = await admin.auth.signInWithPassword(accounts[0]);
   if (adminLogin.error) throw adminLogin.error;
   await admin.rpc("remove_studio_member", {
-    p_user_id: accounts[1].id, p_reassignments: [], p_allow_unassigned: false,
+    p_user_id: accounts[1].id, p_reassignments: [], p_allow_unassigned: true,
   }).throwOnError();
   const removedMembership = await page.request.post(resource, {
     data: { jsonrpc: "2.0", id: "removed-membership", method: "tools/list", params: {} },
@@ -996,6 +998,7 @@ test("the delegated pilot does not issue a write grant", async ({ page }) => {
   await enableStudioAi(page);
   await page.goto("/settings/ai-integrations");
   await expect(page.getByRole("button", { name: "Allow actions", exact: true })).toHaveCount(0);
+  await expect(page.getByText("AI connections currently have read access only.", { exact: false })).toBeVisible();
   const metadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
   const metadata = z.object({ scopes_supported: z.array(z.string()), registration_endpoint: z.url() })
     .parse(await metadataResponse.json());
@@ -1012,7 +1015,7 @@ test("the delegated pilot does not issue a write grant", async ({ page }) => {
   expect(await consent.callback).toMatchObject({ error: "invalid_scope" });
 });
 
-test("admin opts into native AI writes and approves exact task, status, comment, and calendar requests", async ({ page, request }) => {
+test("admin opts into delegated AI writes and executes exact task, status, comment, and calendar requests", async ({ page, request }) => {
   test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS !== "1", "Requires the local AI action flag.");
   await signInLocalTestUser(page, accounts[0]);
   await enableStudioAi(page);
@@ -1020,6 +1023,8 @@ test("admin opts into native AI writes and approves exact task, status, comment,
   const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
   if (await enableActions.isVisible()) await enableActions.click();
   await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+  await page.locator("summary").filter({ hasText: "Codex" }).click();
+  await expect(page.getByRole("button", { name: "Copy write sign-in command" })).toBeVisible();
 
   const metadataResponse = await request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
   const metadata = z.object({ token_endpoint: z.url(), registration_endpoint: z.url() }).parse(await metadataResponse.json());
@@ -1037,7 +1042,7 @@ test("admin opts into native AI writes and approves exact task, status, comment,
   const consent = async (allowActions: boolean) => {
     const approval = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, "studioflow:read studioflow:write");
     await expect(page.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
-    const optIn = page.getByRole("checkbox", { name: /write|create|edit/i });
+    const optIn = page.getByRole("checkbox", { name: /perform actions on my behalf/i });
     await expect(optIn).toBeVisible();
     if (allowActions) await optIn.check();
     else await expect(optIn).not.toBeChecked();
@@ -1058,6 +1063,8 @@ test("admin opts into native AI writes and approves exact task, status, comment,
     const tools = await readOnlyMcp.listTools();
     expect(tools.tools.map((tool) => tool.name)).not.toContain("create_task");
     expect(tools.tools.map((tool) => tool.name)).not.toContain("update_task_status");
+    expect(tools.tools.map((tool) => tool.name)).not.toContain("execute_action");
+    expect(tools.tools.map((tool) => tool.name)).not.toContain("cancel_action");
   } finally {
     await readOnlyMcp.close();
   }
@@ -1076,21 +1083,32 @@ test("admin opts into native AI writes and approves exact task, status, comment,
   const prepared = async (name: string, args: Record<string, unknown>, client = mcp) => {
     const result = await client.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy();
-    return z.object({ id: z.uuid(), status: z.string(), approvalUrl: z.url() }).parse(result.structuredContent);
+    const receipt = z.object({
+      id: z.uuid(), operation: z.string(), status: z.string(), result: z.json().optional(),
+      expiresAt: z.string().optional(), fingerprint: z.string().optional(),
+      preview: z.object({ summary: z.string(), fields: z.array(z.object({ label: z.string(), value: z.string() })), consequences: z.array(z.string()) }).optional(),
+      instructions: z.string().optional(),
+    }).parse(result.structuredContent);
+    expect(receipt).not.toHaveProperty("approvalUrl");
+    return { ...receipt, client };
   };
-  const approve = async (action: { id: string; approvalUrl: string }, expectedDetails: string[]) => {
-    await page.goto(action.approvalUrl);
-    await expect(page.getByRole("heading", { name: "Review AI action", exact: true })).toBeVisible();
-    const body = await page.locator("main").innerText();
-    for (const detail of expectedDetails) expect(body).toContain(detail);
-    await page.getByRole("button", { name: "Approve action", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+  const approve = async (action: Awaited<ReturnType<typeof prepared>>, expectedDetails: string[]) => {
+    if (action.status === "completed") return action;
+    expect(action.status).toBe("pending");
+    expect(action.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    const preview = JSON.stringify(action.preview);
+    for (const detail of expectedDetails) expect(preview).toContain(detail);
+    const response = await action.client.callTool({ name: "execute_action", arguments: { id: action.id, fingerprint: action.fingerprint } });
+    expect(response.isError, JSON.stringify(response.content)).toBeFalsy();
+    expect(response.structuredContent).toMatchObject({ id: action.id, operation: action.operation, status: "completed" });
+    return response.structuredContent;
   };
 
   try {
     const tools = await mcp.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
-      "create_task", "update_task_status", "add_task_comment", "create_calendar_event",
+      "create_task", "edit_task", "update_task_status", "add_task_comment", "create_calendar_event",
+      "prepare_calendar_series", "execute_action", "cancel_action",
     ]));
     for (const sensitive of ["search_crm_leads", "finance_balances", "record_finance_movement", "list_submissions"]) {
       expect(tools.tools.map((tool) => tool.name)).not.toContain(sensitive);
@@ -1103,26 +1121,40 @@ test("admin opts into native AI writes and approves exact task, status, comment,
       deadlines: [{ targetStatus: "review", dueDate: "2027-01-10" }],
       checklist: [{ title: "Check north elevation" }, { title: "Confirm finish schedule", weight: 3 }],
     };
+    const concurrent = await Promise.all([prepared("create_task", taskArgs), prepared("create_task", taskArgs)]);
+    expect(concurrent[0].id).toBe(concurrent[1].id);
+    expect(concurrent.map(({ status }) => status)).toContain("completed");
     const createIntent = await prepared("create_task", taskArgs);
-    expect(createIntent.status).toBe("pending");
-    expect((await prepared("create_task", taskArgs)).id).toBe(createIntent.id);
-    const { data: tasksBeforeApproval } = await readback.from("tasks").select("id")
+    expect(createIntent).toMatchObject({ id: concurrent[0].id, status: "completed" });
+    const { data: tasksAfterExecution } = await readback.from("tasks").select("id")
       .eq("project_id", ownProjectId).eq("title", taskTitle).throwOnError();
-    expect(tasksBeforeApproval).toEqual([]);
+    expect(tasksAfterExecution).toHaveLength(1);
     await approve(createIntent, [taskTitle, "Check north elevation", "Confirm finish schedule", "2027"]);
 
     const { data: createdTask } = await readback.from("tasks").select("id,status")
       .eq("project_id", ownProjectId).eq("title", taskTitle).single().throwOnError();
-    const { data: checklist } = await readback.from("task_checklist_items").select("title,weight,position")
+    const { data: checklist } = await readback.from("task_checklist_items").select("id,title,weight,position")
       .eq("task_id", createdTask.id).order("position").throwOnError();
     const { data: deadlines } = await readback.from("task_deadlines").select("target_status,due_date")
       .eq("task_id", createdTask.id).throwOnError();
     expect(checklist).toEqual([
-      { title: "Check north elevation", weight: 1, position: 0 },
-      { title: "Confirm finish schedule", weight: 3, position: 1 },
+      { id: expect.any(String), title: "Check north elevation", weight: 1, position: 0 },
+      { id: expect.any(String), title: "Confirm finish schedule", weight: 3, position: 1 },
     ]);
     expect(deadlines).toEqual([{ target_status: "review", due_date: "2027-01-10" }]);
     expect(createdTask.status).toBe("todo");
+
+    const editedDescription = "Refined entrance design brief";
+    const editedTask = await prepared("edit_task", {
+      idempotencyKey: randomUUID(), request: {
+        taskId: createdTask.id, title: taskTitle, description: editedDescription,
+        assignee_id: null, collaborator_ids: [], priority: "normal", stage: "stage_1",
+        deadlines: [{ target_status: "review", due_date: "2027-01-10" }], progress_weight: 1, reviewer_ids: [],
+      },
+    });
+    expect(editedTask.status).toBe("completed");
+    expect(await mcp.callTool({ name: "task_detail", arguments: { taskId: createdTask.id } }))
+      .toMatchObject({ structuredContent: { data: { description: editedDescription } } });
 
     const statusIntent = await prepared("update_task_status", {
       idempotencyKey: randomUUID(), taskId: createdTask.id, status: "in_progress",
@@ -1130,6 +1162,20 @@ test("admin opts into native AI writes and approves exact task, status, comment,
     await approve(statusIntent, [taskTitle, "in_progress"]);
     const { data: updatedTask } = await readback.from("tasks").select("status").eq("id", createdTask.id).single().throwOnError();
     expect(updatedTask.status).toBe("in_progress");
+
+    for (const { id } of checklist) {
+      const response = await page.request.patch(`/api/tasks/${createdTask.id}/checklist/${id}`, {
+        data: { is_completed: true },
+      });
+      expect(response.ok()).toBeTruthy();
+    }
+    const reviewArgs = { idempotencyKey: randomUUID(), taskId: createdTask.id, status: "internal_review" };
+    const reviewIntent = await prepared("update_task_status", reviewArgs);
+    await approve(reviewIntent, [taskTitle, "internal_review"]);
+    const reviewResult = await prepared("update_task_status", reviewArgs);
+    expect(reviewResult).toMatchObject({ id: reviewIntent.id, status: "completed" });
+    const taskDetail = await mcp.callTool({ name: "task_detail", arguments: { taskId: createdTask.id } });
+    expect(taskDetail.structuredContent).toMatchObject({ data: { status: "internal_review" } });
 
     const comment = `Approved MCP comment ${randomUUID()}`;
     const commentIntent = await prepared("add_task_comment", {
@@ -1176,17 +1222,45 @@ test("admin opts into native AI writes and approves exact task, status, comment,
       .eq("studio_id", ownStudio).eq("title", meetingTitle).single().throwOnError();
     expect(meeting).toMatchObject({ event_type: "meeting", meeting_mode: "offline", location: "Meeting room", meeting_url: null });
 
-    const declinedTitle = `MCP declined task ${randomUUID()}`;
-    const declinedIntent = await prepared("create_task", {
-      idempotencyKey: randomUUID(), projectId: ownProjectId, title: declinedTitle,
-      stage: "stage_1", priority: "normal",
+    const cancelledTitle = `MCP cancelled series ${randomUUID()}`;
+    const seriesIntent = await prepared("prepare_calendar_series", {
+      idempotencyKey: randomUUID(), title: cancelledTitle,
+      startsAt: `${workDay}T09:00:00+02:00`, endsAt: `${workDay}T09:30:00+02:00`,
+      eventType: "general", location: "Design room",
+      recurrenceRule: { frequency: "weekly", interval: 1, weekdays: [1], endsOn: null, occurrenceCount: 2 },
     });
-    await page.goto(declinedIntent.approvalUrl);
-    await page.getByRole("button", { name: "Decline", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "This action was declined." })).toBeVisible();
-    const { data: declinedTasks } = await readback.from("tasks").select("id")
-      .eq("project_id", ownProjectId).eq("title", declinedTitle).throwOnError();
-    expect(declinedTasks).toEqual([]);
+    expect(seriesIntent.status).toBe("pending");
+    expect(await mcp.callTool({ name: "execute_action", arguments: {
+      id: seriesIntent.id, fingerprint: "0".repeat(64),
+    } })).toMatchObject({ isError: true });
+    expect(await mcp.callTool({ name: "execute_action", arguments: {
+      id: seriesIntent.id, fingerprint: seriesIntent.fingerprint, request: { title: "Changed after preview" },
+    } })).toMatchObject({ isError: true });
+    expect(await mcp.callTool({ name: "get_action_status", arguments: { id: seriesIntent.id } }))
+      .toMatchObject({ structuredContent: { data: { status: "pending" } } });
+    const cancelled = await mcp.callTool({ name: "cancel_action", arguments: {
+      id: seriesIntent.id, fingerprint: seriesIntent.fingerprint,
+    } });
+    expect(cancelled.structuredContent).toMatchObject({ id: seriesIntent.id, status: "declined" });
+    expect(await mcp.callTool({ name: "execute_action", arguments: {
+      id: seriesIntent.id, fingerprint: seriesIntent.fingerprint,
+    } })).toMatchObject({ structuredContent: { id: seriesIntent.id, status: "declined" } });
+
+    const revokedIntent = await prepared("prepare_calendar_series", {
+      idempotencyKey: randomUUID(), title: `MCP revoked series ${randomUUID()}`,
+      startsAt: `${workDay}T10:00:00+02:00`, endsAt: `${workDay}T10:30:00+02:00`,
+      eventType: "general", location: "Design room",
+      recurrenceRule: { frequency: "weekly", interval: 1, weekdays: [2], endsOn: null, occurrenceCount: 2 },
+    });
+    const writeGrantId = z.uuid().parse(automaticLaborSql(`select id from public.ai_integration_grants
+      where user_id=${sqlUuid(accounts[0].id)} and studio_id=${sqlUuid(ownStudio)}
+        and scopes @> array['studioflow:write']::text[] and revoked_at is null
+      order by created_at desc limit 1;`));
+    automaticLaborSql(`update public.ai_integration_grants set revoked_at=now() where id=${sqlUuid(writeGrantId)};`);
+    const revokedExecution = await mcp.callTool({ name: "execute_action", arguments: {
+      id: revokedIntent.id, fingerprint: revokedIntent.fingerprint,
+    } }).catch(() => null);
+    expect(revokedExecution?.isError ?? true).toBe(true);
   } finally {
     await mcp.close();
   }
@@ -1213,8 +1287,9 @@ test("admin opts into native AI writes and approves exact task, status, comment,
   }
 });
 
-test("v3 keeps scopes separate and approves product workflows on mobile", async ({ page, request }) => {
+test("v3 keeps scopes separate and executes delegated or prepared workflows on mobile", async ({ page, request }) => {
   test.skip(process.env.STUDIOFLOW_AI_TEST_COVERAGE_V3 !== "1", "Requires local Coverage 3.0 and action flags.");
+  test.setTimeout(240_000);
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await signInLocalTestUser(page, accounts[0]);
@@ -1232,6 +1307,18 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
   })).json());
   dynamicClients.push(clientId);
 
+  const requestTimeout = 90_000;
+  class CoverageClient extends Client {
+    override callTool(...[params, options]: Parameters<Client["callTool"]>) {
+      return super.callTool(params, { ...options, timeout: requestTimeout });
+    }
+    override listTools(...[params, options]: Parameters<Client["listTools"]>) {
+      return super.listTools(params, { ...options, timeout: requestTimeout });
+    }
+    override readResource(...[params, options]: Parameters<Client["readResource"]>) {
+      return super.readResource(params, { ...options, timeout: requestTimeout });
+    }
+  }
   const connect = async (scopes: string[], approved: RegExp[]) => {
     const consent = await authorizeInBrowser(page, clientId, randomUUID(), resource, callbackUrl, scopes.join(" "));
     for (const name of approved) {
@@ -1248,30 +1335,55 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     await page.getByRole("button", { name: "Allow access" }).click();
     const authorization = z.object({ code: z.string(), state: z.string() }).parse(await consent.callback);
     const tokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, authorization, consent.verifier, callbackUrl);
-    const client = new Client({ name: "studioflow-v3-acceptance", version: "1.0.0" });
+    const client = new CoverageClient({ name: "studioflow-v3-acceptance", version: "1.0.0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
       requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const retry = request.clone();
+        const response = await fetch(request);
+        const retryAfter = response.headers.get("Retry-After");
+        if (response.status !== 429 || !retryAfter || !/^\d+$/.test(retryAfter)) return response;
+        // The full catalog scenario can cross the production per-user rate window.
+        await new Promise((resolve) => setTimeout(resolve, Number(retryAfter) * 1000));
+        return fetch(retry);
+      },
     }));
     return client;
   };
   const sensitive = await connect(
     ["studioflow:read", "studioflow:write", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read", "studioflow:finance:write"],
-    [/allow this connection to request write/i, /CRM and commercial proposals/i, /private work records/i, /^Finance reports and records/i],
+    [/perform actions on my behalf/i, /CRM and commercial proposals/i, /private work records/i, /^Finance reports and records/i],
   );
-  const other = await connect(["studioflow:read", "studioflow:write"], [/allow this connection to request write/i]);
-  const preparedSchema = z.object({ id: z.uuid(), approvalUrl: z.url(), status: z.string() });
-  const prepare = async (client: Client, name: string, request: Record<string, unknown>) => {
-    const response = await client.callTool({ name, arguments: { idempotencyKey: randomUUID(), request } });
+  const other = await connect(["studioflow:read", "studioflow:write"], [/perform actions on my behalf/i]);
+  const preparedSchema = z.object({
+    id: z.uuid(), operation: z.string(), status: z.string(), result: z.json().optional(),
+    expiresAt: z.string().optional(), fingerprint: z.string().optional(),
+    preview: z.object({ summary: z.string(), fields: z.array(z.object({ label: z.string(), value: z.string() })), consequences: z.array(z.string()) }).optional(),
+    instructions: z.string().optional(),
+  });
+  const receipt = (client: Client, content: unknown) => {
+    const value = preparedSchema.parse(content);
+    expect(value).not.toHaveProperty("approvalUrl");
+    return { ...value, client };
+  };
+  const prepare = async (client: Client, name: string, request: Record<string, unknown>, idempotencyKey = randomUUID()) => {
+    const response = await client.callTool({ name, arguments: { idempotencyKey, request } });
     expect(response.isError, `${name}: ${JSON.stringify(response.content)}`).toBeFalsy();
-    return preparedSchema.parse(response.structuredContent);
+    return receipt(client, response.structuredContent);
   };
-  const approve = async ({ approvalUrl }: z.infer<typeof preparedSchema>, expected: string) => {
-    await page.goto(approvalUrl);
-    await expect(page.getByText(expected, { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Approve action", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+  const approve = async (action: Awaited<ReturnType<typeof prepare>>, expected: string) => {
+    if (action.status === "completed") return action;
+    expect(action.status).toBe("pending");
+    expect(action.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(JSON.stringify(action.preview)).toContain(expected);
+    const response = await action.client.callTool({ name: "execute_action", arguments: {
+      id: action.id, fingerprint: action.fingerprint,
+    } });
+    expect(response.isError, JSON.stringify(response.content)).toBeFalsy();
+    expect(response.structuredContent).toMatchObject({ id: action.id, operation: action.operation, status: "completed" });
+    return response.structuredContent;
   };
-
   try {
     const names = (await sensitive.listTools()).tools.map(({ name }) => name);
     expect(names).toEqual(expect.arrayContaining(["create_submission", "search_crm_leads", "finance_balances", "get_action_status"]));
@@ -1281,6 +1393,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     expect(otherNames).not.toContain("create_submission");
     expect(otherNames).not.toContain("search_crm_leads");
     expect(otherNames).not.toContain("finance_balances");
+    expect(otherNames).not.toContain("record_finance_movement");
     const work = await prepare(other, "save_work_log_entry", { workDate: workDay, taskId: coverageTaskId, minutes: 55 });
     await approve(work, "MCP entrance layout");
     expect(await readCoverageTool(other, "get_action_status", { id: work.id })).toMatchObject({
@@ -1355,31 +1468,22 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     } };
     const prepared = await sensitive.callTool({ name: "create_submission", arguments: input });
     expect(prepared.isError, JSON.stringify(prepared.content)).toBeFalsy();
-    const action = preparedSchema.parse(prepared.structuredContent);
-    expect(action.status).toBe("pending");
-    expect(await readCoverageTool(sensitive, "get_action_status", { id: action.id })).toMatchObject({ status: "pending" });
+    const action = receipt(sensitive, prepared.structuredContent);
+    expect(action.status).toBe("completed");
+    expect(action.result).toMatchObject({ submitted: true, anonymous: true });
+    expect(await readCoverageTool(sensitive, "get_action_status", { id: action.id })).toMatchObject({ status: "completed" });
     const foreignStatus = await other.callTool({ name: "get_action_status", arguments: { id: action.id } });
     expect(foreignStatus.isError).toBe(true);
 
     const loadSubmission = () => z.array(z.object({ author_id: z.uuid().nullable(), is_anonymous: z.boolean() }))
       .parse(JSON.parse(automaticLaborSql(`select coalesce(json_agg(json_build_object('author_id',author_id,'is_anonymous',is_anonymous)), '[]')
         from public.submissions where studio_id=${sqlUuid(ownStudio)} and title=${sqlText(title)};`)));
-    expect(loadSubmission()).toEqual([]);
-    await page.goto(action.approvalUrl);
-    await expect(page.getByRole("heading", { name: "Review AI action", exact: true })).toBeVisible();
-    await expect(page.getByText(title, { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await captureMobile(page, "coverage-3-action-review");
-    const approveButton = page.getByRole("button", { name: "Approve action", exact: true });
-    await approveButton.focus();
-    await approveButton.press("Enter");
-    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
     expect(loadSubmission()).toEqual([{ author_id: null, is_anonymous: true }]);
     const result = await readCoverageTool(sensitive, "get_action_status", { id: action.id });
     expect(result).toMatchObject({ status: "completed", result: { submitted: true, anonymous: true } });
     expect(result).not.toHaveProperty("result.id");
     const retry = await sensitive.callTool({ name: "create_submission", arguments: input });
-    expect(preparedSchema.parse(retry.structuredContent)).toMatchObject({ id: action.id, status: "completed" });
+    expect(receipt(sensitive, retry.structuredContent)).toMatchObject({ id: action.id, status: "completed" });
     expect(loadSubmission()).toHaveLength(1);
 
     const leadId = randomUUID();
@@ -1400,28 +1504,25 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     };
     const calculation = await readCoverageTool(sensitive, "calculate_lead_proposal", { leadId, terms: proposal.terms });
     expect(calculation).toMatchObject({ leadId, pricing: { gross: "4320.00" }, currency: "EUR" });
-    const proposalTool = await sensitive.callTool({
-      name: "create_lead_proposal",
-      arguments: { idempotencyKey: randomUUID(), request: proposal },
+    const quote = await prepare(sensitive, "create_lead_proposal", proposal);
+    expect(quote.preview).toMatchObject({
+      fields: expect.arrayContaining([
+        { label: expect.any(String), value: expect.stringContaining("4320.00 EUR") },
+        { label: expect.any(String), value: expect.stringContaining("Clinic interior") },
+      ]),
     });
-    expect(proposalTool.isError, JSON.stringify(proposalTool.content)).toBeFalsy();
-    const quote = preparedSchema.parse(proposalTool.structuredContent);
-    await page.goto(quote.approvalUrl);
-    await expect(page.getByText("4320.00 EUR", { exact: true })).toBeVisible();
-    await expect(page.getByText("Clinic interior", { exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "Approve action", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "This action was completed." })).toBeVisible();
+    expect((await approve(quote, "4320.00 EUR"))).toMatchObject({ status: "completed" });
     const quoteResult = await readCoverageTool(sensitive, "get_action_status", { id: quote.id });
-    const { result: { proposalId, pdfHref } } = z.object({
+    const { result: { proposalId, pdfResourceUri } } = z.object({
       status: z.literal("completed"),
-      result: z.object({ proposalId: z.uuid(), pdfHref: z.string() }),
+      result: z.object({ proposalId: z.uuid(), pdfResourceUri: z.string() }),
     }).parse(quoteResult);
-    expect(pdfHref).toBe(`/api/crm/leads/${leadId}/proposals?id=${proposalId}`);
-    const pdf = await page.request.get(pdfHref);
-    expect(pdf.ok()).toBe(true);
-    expect(pdf.headers()["content-type"]).toBe("application/pdf");
-    expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
-    expect((await request.get(pdfHref)).status()).toBe(403);
+    expect(pdfResourceUri).toBe(`studioflow://proposals/crm/${proposalId}.pdf`);
+    const pdf = await sensitive.readResource({ uri: pdfResourceUri });
+    const pdfBlob = z.object({ contents: z.tuple([z.object({ mimeType: z.literal("application/pdf"), blob: z.string() })]) })
+      .parse(pdf).contents[0].blob;
+    expect(Buffer.from(pdfBlob, "base64").subarray(0, 5).toString()).toBe("%PDF-");
+    await expect(other.readResource({ uri: pdfResourceUri })).rejects.toThrow();
 
     const convertedName = "Native project converted from CRM";
     const conversion = await prepare(sensitive, "convert_crm_lead_to_project", {
@@ -1442,7 +1543,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
     await signInLocalTestUser(page, vacationReviewer);
     const studioAdmin = await connect(
       ["studioflow:read", "studioflow:write", "studioflow:confidential"],
-      [/allow this connection to request write/i, /private work records/i],
+      [/perform actions on my behalf/i, /private work records/i],
     );
     try {
       const categoryId = randomUUID();
@@ -1454,7 +1555,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
         phone: null, description: "Joinery workshop",
       };
       const contractor = await prepare(studioAdmin, "create_contractor", contractorRequest);
-      await approve(contractor, contractorName);
+      expect(contractor.status).toBe("completed");
       const { result: { id: contractorId } } = z.object({ result: z.object({ id: z.uuid() }) })
         .parse(await readCoverageTool(studioAdmin, "get_action_status", { id: contractor.id }));
       const contractors = await readCoverageTool(studioAdmin, "list_contractors", { query: contractorName, limit: 5 });
@@ -1464,32 +1565,6 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
         ...contractorRequest, contractorId, description: changedDescription, cooperationStatus: "verified",
       });
       await approve(contractorChange, changedDescription);
-      const staleContractorChange = await prepare(studioAdmin, "update_contractor", { ...contractorRequest, contractorId });
-      const concurrentDescription = "Latest workshop profile, with fitted furniture";
-      automaticLaborSql(`begin;
-        set local role authenticated;
-        set local request.jwt.claim.sub = ${sqlText(accounts[0].id)};
-        update public.contractors set description = ${sqlText(concurrentDescription)} where id = ${sqlUuid(contractorId)};
-        commit;`);
-      await page.goto(staleContractorChange.approvalUrl);
-      await page.getByRole("button", { name: "Approve action", exact: true }).click();
-      await expect(page.getByRole("status").filter({ hasText: "The change could not be applied." })).toBeVisible();
-      expect(await readCoverageTool(studioAdmin, "contractor_detail", { contractorId })).toMatchObject({
-        id: contractorId, description: concurrentDescription, status: "verified", website: contractorRequest.websiteUrl,
-      });
-      const staleCategory = await prepare(studioAdmin, "update_contractor", {
-        ...contractorRequest, contractorId, description: concurrentDescription, cooperationStatus: "prospective",
-      });
-      automaticLaborSql(`begin;
-        set local role authenticated;
-        set local request.jwt.claim.sub = ${sqlText(accounts[0].id)};
-        select public.rename_contractor_category(${sqlUuid(categoryId)}, 'Renamed fixture workshop');
-        commit;`);
-      await page.goto(staleCategory.approvalUrl);
-      await page.getByRole("button", { name: "Approve action", exact: true }).click();
-      await expect(page.getByRole("status").filter({ hasText: "The change could not be applied." })).toBeVisible();
-      expect(await readCoverageTool(studioAdmin, "contractor_detail", { contractorId })).toMatchObject({ status: "verified" });
-
       const templates = z.object({
         template: feedbackTemplateSchema, draft: feedbackTemplateSchema, revision: z.number(),
       });
@@ -1569,7 +1644,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
 
     const finance = await connect(
       ["studioflow:read", "studioflow:write", "studioflow:finance:read", "studioflow:finance:write"],
-      [/allow this connection to request write/i, /^Finance reports and records/i, /^Finance actions/i],
+      [/perform actions on my behalf/i, /^Finance reports and records/i, /financial actions on my behalf/i],
     );
     try {
       const accountId = randomUUID();
@@ -1581,8 +1656,11 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
         select set_config('request.jwt.claim.sub',${sqlText(accounts[0].id)},true);
         select public.finalize_finance_setup(${sqlUuid(ownStudio)});
         commit;`);
-      const categoryId = z.uuid().parse(automaticLaborSql(`select id from public.finance_categories
-        where studio_id=${sqlUuid(ownStudio)} and default_key='project_payments';`));
+      const paymentCategory = z.object({ id: z.uuid(), name: z.string() }).parse(JSON.parse(automaticLaborSql(
+        `select json_build_object('id',id,'name',name) from public.finance_categories
+        where studio_id=${sqlUuid(ownStudio)} and default_key='project_payments';`,
+      )));
+      const categoryId = paymentCategory.id;
       const expected = await prepare(finance, "save_finance_expected_item", {
         direction: "incoming", amount: "100", currency: "UAH", categoryId,
         description: "Native expected design payment", dueDate: "2027-01-30", commitment: "agreed", certainty: "fixed", established: true,
@@ -1597,13 +1675,27 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       } };
       const payment = await finance.callTool({ name: "record_finance_expected_payment", arguments: paymentInput });
       expect(payment.isError, JSON.stringify(payment.content)).toBeFalsy();
-      const approvedPayment = preparedSchema.parse(payment.structuredContent);
+      const approvedPayment = receipt(finance, payment.structuredContent);
+      const settlementPreview = z.object({ fields: z.array(z.object({ label: z.string(), value: z.string() })) })
+        .parse(approvedPayment.preview);
+      expect(settlementPreview.fields).toEqual(expect.arrayContaining([
+        { label: "Payment", value: "60 UAH" },
+        { label: "Applied to expected payment", value: "60 UAH" },
+        { label: "Expected payment", value: "Native expected design payment" },
+        { label: "Account", value: "Native settlement account" },
+        { label: "Category", value: paymentCategory.name },
+        { label: "Date", value: workDay },
+        { label: "Remaining after payment", value: expect.stringMatching(/^40(?:[.]0+)? UAH$/) },
+        { label: "Current account balance", value: expect.any(String) },
+        { label: "Account balance after payment", value: expect.any(String) },
+        { label: "Exchange rate", value: expect.any(String) },
+      ]));
       await approve(approvedPayment, "Native partial receipt");
       expect(await readCoverageTool(finance, "finance_expected_items", { direction: "incoming" })).toMatchObject({
         items: [expect.objectContaining({ id: expectedItemId, remainingAmount: "40", settledAmount: "60" })],
       });
       const retry = await finance.callTool({ name: "record_finance_expected_payment", arguments: paymentInput });
-      expect(preparedSchema.parse(retry.structuredContent)).toMatchObject({ id: approvedPayment.id, status: "completed" });
+      expect(receipt(finance, retry.structuredContent)).toMatchObject({ id: approvedPayment.id, status: "completed" });
       const issuedMovements = automaticLaborSql(`select count(*) from public.finance_movements
         where studio_id=${sqlUuid(ownStudio)} and description='Native partial receipt';`);
       expect(issuedMovements).toBe("1");
@@ -1640,6 +1732,26 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       expect(await readCoverageTool(finance, "finance_balances", {})).toMatchObject({
         accounts: [expect.objectContaining({ id: accountId, recordedBalance: "0" })],
       });
+      const incomingRequest = {
+        kind: "incoming", accountId, categoryId, date: workDay, amount: "9",
+        projectReceiptSplits: [{ projectId: createdProjectId, amount: "9" }],
+      };
+      const incoming = await prepare(finance, "record_finance_movement", {
+        ...incomingRequest, description: "Fixture incoming receipt",
+      });
+      const staleIncoming = await prepare(finance, "record_finance_movement", {
+        ...incomingRequest, description: "Fixture stale receipt",
+      });
+      expect(JSON.stringify(incoming.preview)).toContain(createdProjectId);
+      expect(JSON.stringify(incoming.preview)).toContain("Fixture incoming receipt");
+      await approve(incoming, "Balance after this entry");
+      const staleResult = await finance.callTool({ name: "execute_action", arguments: {
+        id: staleIncoming.id, fingerprint: staleIncoming.fingerprint,
+      } });
+      expect(staleResult.structuredContent).toMatchObject({ id: staleIncoming.id, status: "failed" });
+      expect(await readCoverageTool(finance, "finance_balances", {})).toMatchObject({
+        accounts: [expect.objectContaining({ id: accountId, recordedBalance: "9" })],
+      });
     } finally {
       await finance.close();
     }
@@ -1653,7 +1765,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       idempotencyKey: randomUUID(), taskId: coverageTaskId, status: "todo",
     } });
     expect(statusUpdate.isError).toBeFalsy();
-    await approve(preparedSchema.parse(statusUpdate.structuredContent), "MCP entrance layout");
+    await approve(receipt(other, statusUpdate.structuredContent), "MCP entrance layout");
     expect(await readCoverageTool(other, "task_detail", { taskId: coverageTaskId })).toMatchObject({ status: "todo" });
 
     const correctionTaskId = randomUUID();
@@ -1690,7 +1802,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       eventType: "meeting", meetingMode: "offline", location: "Project review room", attendeeIds: [accounts[1].id],
     } });
     expect(schedule.isError, JSON.stringify(schedule.content)).toBeFalsy();
-    await approve(preparedSchema.parse(schedule.structuredContent), meetingTitle);
+    await approve(receipt(other, schedule.structuredContent), meetingTitle);
     const meeting = await service.from("calendar_events").select("id")
       .eq("studio_id", ownStudio).eq("title", meetingTitle).single().throwOnError();
     expect(await readCoverageTool(other, "calendar_event_details", { eventId: meeting.data.id })).toMatchObject({
@@ -1704,7 +1816,7 @@ test("v3 keeps scopes separate and approves product workflows on mobile", async 
       where studio_id=${sqlUuid(ownStudio)} and user_id=${sqlUuid(accounts[1].id)};
       commit;`);
     const standardScopes = ["studioflow:read", "studioflow:write"];
-    const writeConsent = [/allow this connection to request write/i];
+    const writeConsent = [/perform actions on my behalf/i];
     await signInLocalTestUser(page, accounts[1]);
     const employee = await connect(standardScopes, writeConsent);
     const vacationDay = getKyivDateOnly(new Date(Date.now() + 30 * 86_400_000));
@@ -1956,6 +2068,46 @@ test("Codex App Server uses standard OAuth and keeps its connection across resta
     await server.initialize();
     const status = await server.call("mcpServerStatus/list", { serverName: name, detail: "toolsAndAuthOnly" });
     expect(status).toHaveProperty("data.0.tools", {});
+  } finally {
+    await server.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("Codex App Server executes a StudioFlow action after renewed OAuth consent", async ({ page }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_CODEX !== "1" || process.env.STUDIOFLOW_AI_TEST_ACTIONS !== "1",
+    "Requires local Codex CLI and delegated actions.");
+  await signInLocalTestUser(page, accounts[0]);
+  await enableStudioAi(page);
+  const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
+  if (await enableActions.isVisible()) await enableActions.click();
+  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+
+  const name = "studioflow";
+  const directory = artifactPath("mcp-onboarding");
+  await mkdir(directory, { recursive: true });
+  const profile = await mkdtemp(join(directory, "codex-write-"));
+  await writeFile(join(profile, "config.toml"),
+    `[mcp_servers.studioflow]\nurl = ${JSON.stringify(resource)}\nscopes = ["studioflow:read", "studioflow:write"]\n`);
+  const server = codexAppServer(profile, name);
+  try {
+    await server.initialize();
+    const login = z.object({ authorizationUrl: z.url() }).parse(await server.call("mcpServer/oauth/login", { name }));
+    expect(new URL(login.authorizationUrl).searchParams.get("scope")?.split(" ")).toContain("studioflow:write");
+    await page.goto(login.authorizationUrl);
+    await page.getByRole("checkbox", { name: /perform actions on my behalf/i }).check();
+    const completed = server.awaitLogin();
+    await page.getByRole("button", { name: "Allow access", exact: true }).click();
+    expect(await completed).toMatchObject({ params: { name, success: true } });
+    const { thread } = z.object({ thread: z.object({ id: z.string() }) })
+      .parse(await server.call("thread/start", { cwd: process.cwd(), ephemeral: true }));
+    const result = await server.call("mcpServer/tool/call", {
+      server: name, threadId: thread.id, tool: "create_task",
+      arguments: { idempotencyKey: randomUUID(), projectId: ownProjectId,
+        title: "Codex delegated task fixture", stage: "stage_1", priority: "normal" },
+    });
+    expect(result).toHaveProperty("structuredContent.status", "completed");
+    expect(result).toHaveProperty("structuredContent.result.taskId", expect.any(String));
   } finally {
     await server.close();
     await rm(profile, { recursive: true, force: true });

@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
 import { isStageProgressMethod, type ProjectStageProgressMethods } from "@/lib/project-progress";
 import { isTaskStage, type ProjectStageDefinition } from "@/lib/task-stages";
 import { isWritableTaskStatus, type WritableTaskStatus } from "@/lib/tasks";
@@ -15,7 +16,8 @@ export type ProjectStageConfiguration = { columns: ProjectStageColumns; progress
 
 export async function getProjectStageConfiguration(projectId: string, options?: { get: true }): Promise<ProjectStageConfiguration> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_project_stage_configuration", { p_project_id: projectId }, options);
+  const readOptions = options ?? (delegatedReadClient.getStore() ? { get: true } : undefined);
+  const { data, error } = await supabase.rpc("get_project_stage_configuration", { p_project_id: projectId }, readOptions);
   const snapshot = z.object({ version: z.number().int(), stageOnePercent: z.number(), includeInProductivity: z.boolean(), showProgress: z.boolean(), directions: z.array(z.object({
     id: z.uuid(), studio_id: z.uuid(), project_id: z.uuid(), name: z.string().nullable(), kind: directionKindSchema.nullable(), status: directionStatusSchema, is_default: z.boolean(), display_order: z.number(), area_m2: z.number(), complexity_coefficient: z.number(), area_components: z.array(areaComponentSchema).nullable().default(null), equivalent_area_m2: z.number().nullable().optional(), start_date: z.string().nullable(), due_date: z.string().nullable(), created_at: z.string(),
   }).transform(row => ({ ...row, equivalent_area_m2: directionEquivalentArea(row) }))), rows: z.array(z.object({

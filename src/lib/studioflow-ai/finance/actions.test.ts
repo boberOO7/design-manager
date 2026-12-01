@@ -43,6 +43,7 @@ beforeEach(() => {
   mocks.createClient.mockResolvedValue(clientFor({
     finance_settings: { base_currency: "UAH", cutover_date: "2026-01-01", finalized_at: "2026-01-02T00:00:00Z" },
     finance_accounts: { id: request.accountId, name: "USD operating", currency: "USD", archived_at: null },
+    finance_account_balances: { recorded_balance: "250.00", currency: "USD" },
     finance_categories: [
       { id: request.categoryId, name: "Client receipt", direction: "incoming", nature: "operating", default_key: null, archived_at: null },
       { id: "10000000-0000-4000-8000-000000000006", nature: "operating" },
@@ -83,6 +84,8 @@ describe("MCP expected payment settlement", () => {
     expect(preview.fields).toContainEqual({ label: "Applied to expected payment", value: "60.25 EUR" });
     expect(preview.fields).toContainEqual({ label: "Settlement exchange rate", value: "0.9 (manual, 2026-09-02) · USD to EUR" });
     expect(preview.fields).toContainEqual({ label: "Exchange rate", value: "42 (nbu, 2026-09-02)" });
+    expect(preview.fields).toContainEqual({ label: "Current account balance", value: "250.00 USD" });
+    expect(preview.fields).toContainEqual({ label: "Account balance after payment", value: "350.0000 USD" });
     expect(mocks.resolveFx).toHaveBeenCalledWith("USD", "EUR", request.date, "manual", "0.9");
   });
 
@@ -90,6 +93,7 @@ describe("MCP expected payment settlement", () => {
     mocks.createClient.mockResolvedValue(clientFor({
       finance_settings: { base_currency: "UAH", cutover_date: "2026-01-01", finalized_at: "2026-01-02T00:00:00Z" },
       finance_accounts: { id: request.accountId, name: "EUR operating", currency: "EUR", archived_at: null },
+      finance_account_balances: { recorded_balance: "250.00", currency: "EUR" },
       finance_categories: [
         { id: request.categoryId, name: "Client receipt", direction: "incoming", nature: "operating", default_key: null, archived_at: null },
         { id: "10000000-0000-4000-8000-000000000006", nature: "operating" },

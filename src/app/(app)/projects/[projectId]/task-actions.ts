@@ -42,7 +42,7 @@ export async function createProjectTask(
   projectId: string,
   _previousState: TaskActionState,
   formData: FormData,
-): Promise<TaskActionState> {
+): Promise<TaskActionState & { taskId?: string }> {
   const adminMembership = await getActiveStudioAdmin();
   if (!adminMembership) {
     return { formError: "Only active studio administrators can create tasks." };
@@ -121,7 +121,7 @@ export async function createProjectTask(
   }
 
   revalidateTaskCreationRoutes(project.id);
-  return { success: true };
+  return { success: true, taskId: data };
 }
 
 export async function updateTaskStatus(

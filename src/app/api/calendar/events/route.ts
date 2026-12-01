@@ -6,14 +6,14 @@ import { getNormalizedCalendarEvent } from "@/data/queries/calendar-item";
 import { createCalendarEventInsertPayload } from "@/lib/calendar-event-insert";
 import { canCreateCalendarEventType } from "@/lib/calendar-creation";
 import { createClient } from "@/lib/supabase/server";
+import { getVerifiedRequestUser } from "@/lib/supabase/delegated-read-context";
 import { calendarEventSchema, calendarFieldErrors, getCalendarEventPersistenceError } from "@/lib/validation/calendar";
 import { getBusinessTripTitle } from "@/lib/calendar-event-form";
 import { scheduleGoogleCalendarReconciliation } from "@/lib/google-calendar/queue";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  const authenticatedUser = userData.user;
+  const { user: authenticatedUser, error: userError } = await getVerifiedRequestUser(supabase);
   if (userError || !authenticatedUser) return NextResponse.json({ success: false, formError: "Authentication is required." }, { status: 401 });
 
   const activeMembership = await getActiveStudioMembership();

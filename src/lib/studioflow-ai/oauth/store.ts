@@ -71,7 +71,7 @@ export async function issueAuthorizationCode(
   if (configured) await storeOAuthClient(configured.id, configured.label, configured.redirects);
   const delegated = await createNativeSession(config, actor);
   const code = generateCredential("sf_ac_");
-  const { error } = await createAdminClient().rpc("ai_integration_create_delegated_code", {
+  const { error } = await createAdminClient().rpc("ai_integration_create_execution_code", {
     ...boundOAuthResource(config),
     p_code_hash: digest(code),
     p_code_challenge: request.code_challenge,
@@ -178,6 +178,7 @@ export async function auditMcpTool(grantId: string, tool: string, success: boole
 
 export type McpActor = {
   grantId: string;
+  accessTokenHash: string;
   userId: string;
   studioId: string;
   writeAllowed: boolean;
@@ -192,9 +193,10 @@ export async function authorizeMcpAccess(
 ): Promise<McpAuthorization<McpActor>> {
   if (source && !await consumeOAuthRate(`mcp:source:${source}`, 600)) return { status: "rate_limited" };
   if (!await consumeOAuthRate("mcp:resource", 9600)) return { status: "rate_limited" };
+  const accessTokenHash = digest(token);
   const { data, error } = await createAdminClient().rpc("ai_integration_resolve_access", {
     ...boundOAuthResource(config),
-    p_access_hash: digest(token),
+    p_access_hash: accessTokenHash,
   });
   if (error) return { status: "unavailable" };
   const row = data?.[0];
@@ -209,6 +211,7 @@ export async function authorizeMcpAccess(
     status: "authorized",
     actor: {
       grantId: grant.grant_id,
+      accessTokenHash,
       userId: grant.user_id,
       studioId: grant.studio_id,
       writeAllowed: areAiActionsEnabled() && row.write_allowed && grant.scopes.includes(MCP_WRITE_SCOPE),

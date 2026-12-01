@@ -57,7 +57,7 @@ export function ProjectContextBlueprint({ project, backHref = "/projects", confi
 export function ProjectOverviewBlueprint({ canManage = true }: { canManage?: boolean }) {
   return <LoadingScope name="details" className={`${directions.projectOverview} rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 shadow-[var(--ui-shadow-panel)]`}>
     <Ink className="h-6 w-44"/>
-    <div className={`${directions.overviewFacts} mt-4 grid gap-5 md:grid-cols-2`}>{Array.from({ length: 7 }, (_, i) => <div key={i}><Ink className="h-5 w-24"/><Ink className="mt-1 h-5 w-36"/></div>)}</div>
+    <div className={`${directions.overviewFacts} mt-4 grid gap-5 md:grid-cols-2`}>{Array.from({ length: 8 }, (_, i) => <div key={i}><Ink className="h-5 w-24"/><Ink className="mt-1 h-5 w-36"/>{i === 7 ? <Ink className="mt-1 h-4 w-32"/> : null}</div>)}</div>
     <div className="mt-5 grid gap-5 border-t border-[var(--ui-border)] pt-5 md:grid-cols-2">{[0, 1].map(column => <div key={column}><Ink className="h-5 w-16"/><div className="mt-3 space-y-4">{[0, 1].map(row => <div key={row}><Ink className="h-5 w-40"/>{canManage && column === 1 && row === 0 ? <div className="mt-2 flex flex-wrap items-start gap-2"><Ink className="h-11 w-full sm:w-52"/><Ink className="h-10 w-36"/></div> : <Ink className="mt-1 h-5 w-36"/>}</div>)}</div></div>)}</div>
   </LoadingScope>;
 }

@@ -3,7 +3,6 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { delegatedReadClient } from "@/lib/supabase/delegated-read-context";
-import { createCookieClient } from "@/lib/supabase/server";
 import type { ApplicationDatabase } from "@/types/application-database";
 import type { StudioFlowAction } from "./action-inputs";
 import type { DomainAction } from "./domain-tools";
@@ -38,13 +37,17 @@ export function readOnlySupabaseFetch(origin: string, fetcher: typeof fetch = fe
   };
 }
 
-export async function withAiReadActor<T>(
+type ActionTicket = { id: string; operation: string; ticket: string; endpoint?: DomainAction["endpoint"] };
+
+async function withNativeActor<T>(
   actor: McpActor,
   callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
+  action?: ActionTicket,
 ) {
   const session = actor.delegation;
   const { token, proveRead } = await nativeReadCredentials(session);
-  const fetchRead = readOnlySupabaseFetch(session.native.api.origin, async (input, init) => {
+  const origin = session.native.api.origin;
+  const sendRead = readOnlySupabaseFetch(origin, async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (!url.pathname.startsWith("/rest/v1/")) throw new Error("Delegated reads require the Data API gate");
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -52,9 +55,13 @@ export async function withAiReadActor<T>(
     headers.set("x-studioflow-delegated-read", proveRead(method, url.pathname.slice("/rest/v1".length)));
     return fetch(input, { ...init, headers });
   });
+  const sendAction = action ? actionSupabaseFetch(origin, action) : null;
   const client = createClient<ApplicationDatabase>(session.native.api.href, session.native.apiKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { Authorization: `Bearer ${token}` }, fetch: fetchRead },
+    global: { headers: { Authorization: `Bearer ${token}` }, fetch: (input, init) => {
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      return (method === "GET" || method === "HEAD" || !sendAction ? sendRead : sendAction)(input, init);
+    } },
   });
   return delegatedReadClient.run({ client, userId: actor.userId }, async () => {
     const membership = await resolveMembership(actor);
@@ -63,7 +70,21 @@ export async function withAiReadActor<T>(
   });
 }
 
-type Actor = { userId: string; studioId: string };
+export async function withAiReadActor<T>(
+  actor: McpActor,
+  callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
+) {
+  return withNativeActor(actor, callback);
+}
+
+export async function withDelegatedAiAction<T>(
+  actor: McpActor,
+  action: ActionTicket,
+  callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
+) {
+  return withNativeActor(actor, callback, action);
+}
+
 type ApprovedOperation = StudioFlowAction["operation"];
 const permittedMutations: Record<ApprovedOperation, string> = {
   create_task: "POST /rest/v1/rpc/create_task_with_checklist",
@@ -74,7 +95,7 @@ const permittedMutations: Record<ApprovedOperation, string> = {
 
 export function actionSupabaseFetch(
   origin: string,
-  action: { id: string; operation: string; ticket: string; endpoint?: DomainAction["endpoint"] },
+  action: ActionTicket,
   fetcher: typeof fetch = fetch,
 ): typeof fetch {
   const read = readOnlySupabaseFetch(origin, fetcher);
@@ -83,12 +104,7 @@ export function actionSupabaseFetch(
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     if (method === "GET" || method === "HEAD") return read(input, init);
     const endpoint = `${method} ${url.pathname}`;
-    const needsStageConfiguration = action.operation === "create_task" || action.operation === "update_task_status";
-    if (url.origin !== origin) throw new Error("The approved StudioFlow action cannot use this origin");
-    if ((needsStageConfiguration && endpoint === "POST /rest/v1/rpc/get_project_stage_configuration")
-      || (endpoint === "POST /auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token")) {
-      return fetcher(input, { ...init, redirect: "error", cache: "no-store" });
-    }
+    if (url.origin !== origin) throw new Error("The delegated StudioFlow action cannot use this origin");
     const allowedEndpoint = action.endpoint ?? Object.entries(permittedMutations)
       .find(([operation]) => operation === action.operation)?.[1];
     if (endpoint !== allowedEndpoint) {
@@ -98,21 +114,6 @@ export function actionSupabaseFetch(
     headers.set("x-studioflow-approved-action", `${action.id}.${action.ticket}`);
     return fetcher(input, { ...init, headers, redirect: "error", cache: "no-store" });
   };
-}
-
-export async function withApprovedAiAction<T>(
-  actor: Actor,
-  action: { id: string; operation: string; ticket: string; endpoint?: DomainAction["endpoint"] },
-  callback: (membership: NonNullable<Awaited<ReturnType<typeof resolveMembership>>>) => Promise<T>,
-) {
-  const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
-  const client = await createCookieClient(actionSupabaseFetch(base.origin, action));
-
-  return delegatedReadClient.run({ client }, async () => {
-    const membership = await resolveMembership(actor);
-    if (!membership) return { authorized: false as const };
-    return { authorized: true as const, value: await callback(membership) };
-  });
 }
 
 async function resolveMembership(actor: { userId: string; studioId: string }) {

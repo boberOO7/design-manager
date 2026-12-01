@@ -7,7 +7,7 @@ import { Panel } from "@/components/ui/panel";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
 import { areAiActionsEnabled, getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
-import { sensitiveScopeOptions } from "@/lib/studioflow-ai/scopes";
+import { MCP_FINANCE_WRITE_SCOPE, MCP_WRITE_SCOPE, sensitiveScopeOptions } from "@/lib/studioflow-ai/scopes";
 import { pilotAllows } from "@/lib/studioflow-ai/oauth/native-session";
 import { DomainMessages } from "@/i18n/domain-messages";
 import { AiIntegrationEnableForm, AiIntegrationRevokeForm, AiIntegrationWriteForm } from "./ai-integration-controls";
@@ -70,7 +70,11 @@ export default async function AiIntegrationsPage() {
         {settingsError ? <p role="status" className="mt-4 text-sm text-[var(--ui-danger-text)]">{t("error")}</p> : null}
       </Panel> : null}
 
-      {config && enabled && pilotAccess ? <ClientSetup resource={config.resource} connected={connectedProviders} /> : (
+      {config && enabled && pilotAccess ? <ClientSetup
+        resource={config.resource}
+        connected={connectedProviders}
+        canRequestActions={Boolean(canManageActions && settings?.[0]?.write_enabled)}
+      /> : (
         <p role="status" className="rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-subtle)] px-4 py-3 text-sm text-[var(--ui-text-secondary)]">
           {settingsError || pilotAccess === null ? t("connectionUnavailable")
             : !enabled ? t("unavailable")
@@ -111,8 +115,10 @@ export default async function AiIntegrationsPage() {
                         </span>
                       </div>
                       <p className="col-span-2 col-start-2 row-start-2 mt-0.5 text-xs leading-4 text-[var(--ui-text-secondary)]">
-                        <span>{grant.scopes.includes("studioflow:write") ? t("grantReadWrite") : t("grantReadOnly")}</span>
-                        {sensitiveScopeOptions.filter(({ scope }) => grant.scopes.includes(scope)).map(({ scope, label }) =>
+                        <span>{grant.execution_consent ? t("grantReadWrite") : t("grantReadOnly")}</span>
+                        {!grant.execution_consent && grant.scopes.includes(MCP_WRITE_SCOPE) ? <span> · {t("grantReconnectForWrite")}</span> : null}
+                        {sensitiveScopeOptions.filter(({ scope }) => grant.scopes.includes(scope)
+                          && (grant.execution_consent || scope !== MCP_FINANCE_WRITE_SCOPE)).map(({ scope, label }) =>
                           <span key={scope}> · {t(label)}</span>)}
                         <span aria-hidden="true"> · </span>
                         <span>{activity ? t.rich("lastActivity", {

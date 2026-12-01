@@ -132,7 +132,8 @@ it("sends the approval ticket only to the authorized mutation on the configured 
   const action = { id: "approved-intent", operation: "create_task" as const, ticket: "server-ticket" };
   const execute = actionSupabaseFetch(origin, action, downstream);
   await execute(origin + "/rest/v1/projects");
-  await execute(origin + "/rest/v1/rpc/get_project_stage_configuration", { method: "POST" });
+  await execute(origin + "/rest/v1/rpc/get_project_stage_configuration");
+  await expect(execute(origin + "/rest/v1/rpc/get_project_stage_configuration", { method: "POST" })).rejects.toThrow();
   await execute(origin + "/rest/v1/rpc/create_task_with_checklist", { method: "POST" });
   await expect(execute(origin + "/rest/v1/task_comments", { method: "POST" })).rejects.toThrow();
   await expect(execute("https://other.example/rest/v1/rpc/create_task_with_checklist", { method: "POST" })).rejects.toThrow();

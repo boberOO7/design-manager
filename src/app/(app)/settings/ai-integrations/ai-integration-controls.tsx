@@ -11,13 +11,13 @@ const initialState: ActionState = { status: "idle" };
 
 export function CopySetupValue({ value, label, revealOnError = false }: {
   value: string;
-  label: "copyEndpoint" | "copyConfig" | "copyPrompt" | "copySetupPrompt";
+  label: "copyEndpoint" | "copyConfig" | "copyPrompt" | "copySetupPrompt" | "copyWriteLogin";
   revealOnError?: boolean;
 }) {
   const t = useTranslations("AiIntegrations");
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
   const primary = label === "copySetupPrompt";
-  const copyLabel = primary || label === "copyConfig" ? label : "copyShort";
+  const copyLabel = primary || label === "copyConfig" || label === "copyWriteLogin" ? label : "copyShort";
 
   async function copy() {
     try {

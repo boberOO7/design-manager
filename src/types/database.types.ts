@@ -38,6 +38,7 @@ export type Database = {
         Row: {
           created_at: string
           decided_at: string | null
+          execution_access_hash: string | null
           execution_ticket_hash: string | null
           expires_at: string
           finished_at: string | null
@@ -56,6 +57,7 @@ export type Database = {
         Insert: {
           created_at?: string
           decided_at?: string | null
+          execution_access_hash?: string | null
           execution_ticket_hash?: string | null
           expires_at?: string
           finished_at?: string | null
@@ -74,6 +76,7 @@ export type Database = {
         Update: {
           created_at?: string
           decided_at?: string | null
+          execution_access_hash?: string | null
           execution_ticket_hash?: string | null
           expires_at?: string
           finished_at?: string | null
@@ -103,7 +106,9 @@ export type Database = {
         Row: {
           action: string
           client_id: string | null
+          grant_id: string | null
           id: number
+          intent_id: string | null
           occurred_at: string
           outcome: string
           request_hash: string | null
@@ -113,7 +118,9 @@ export type Database = {
         Insert: {
           action: string
           client_id?: string | null
+          grant_id?: string | null
           id?: never
+          intent_id?: string | null
           occurred_at?: string
           outcome: string
           request_hash?: string | null
@@ -123,7 +130,9 @@ export type Database = {
         Update: {
           action?: string
           client_id?: string | null
+          grant_id?: string | null
           id?: never
+          intent_id?: string | null
           occurred_at?: string
           outcome?: string
           request_hash?: string | null
@@ -146,6 +155,7 @@ export type Database = {
           code_challenge: string
           code_hash: string
           created_at: string
+          execution_consent: boolean
           expires_at: string
           issuer: string
           redirect_uri: string
@@ -161,6 +171,7 @@ export type Database = {
           code_challenge: string
           code_hash: string
           created_at?: string
+          execution_consent?: boolean
           expires_at: string
           issuer: string
           redirect_uri: string
@@ -176,6 +187,7 @@ export type Database = {
           code_challenge?: string
           code_hash?: string
           created_at?: string
+          execution_consent?: boolean
           expires_at?: string
           issuer?: string
           redirect_uri?: string
@@ -263,6 +275,7 @@ export type Database = {
         Row: {
           client_id: string
           created_at: string
+          execution_consent: boolean
           expires_at: string
           id: string
           issuer: string
@@ -276,6 +289,7 @@ export type Database = {
         Insert: {
           client_id: string
           created_at?: string
+          execution_consent?: boolean
           expires_at: string
           id?: string
           issuer: string
@@ -289,6 +303,7 @@ export type Database = {
         Update: {
           client_id?: string
           created_at?: string
+          execution_consent?: boolean
           expires_at?: string
           id?: string
           issuer?: string
@@ -7757,18 +7772,6 @@ export type Database = {
           },
         ]
       }
-      schema_migrations: {
-        Row: {
-          version: string
-        }
-        Insert: {
-          version: string
-        }
-        Update: {
-          version?: string
-        }
-        Relationships: []
-      }
       space_design_integration_keys: {
         Row: {
           enabled: boolean
@@ -10537,6 +10540,7 @@ export type Database = {
           id: string | null
           is_established: boolean | null
           payment_state: string | null
+          project_id: string | null
           remaining_amount: number | null
           settled_amount: number | null
           studio_id: string | null
@@ -12361,6 +12365,25 @@ export type Database = {
         }
         Returns: undefined
       }
+      ai_integration_create_execution_code: {
+        Args: {
+          p_access_expires_at: string
+          p_client_id: string
+          p_code_challenge: string
+          p_code_hash: string
+          p_encrypted_tokens: string
+          p_issuer: string
+          p_native_client_id: string
+          p_native_session_id: string
+          p_proof_key: string
+          p_redirect_uri: string
+          p_resource: string
+          p_scopes?: string[]
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       ai_integration_create_project_from_template: {
         Args: {
           p_expected_template_updated_at?: string
@@ -12371,6 +12394,22 @@ export type Database = {
         Returns: string
       }
       ai_integration_create_task_correction: { Args: never; Returns: string }
+      ai_integration_decide_execution: {
+        Args: {
+          p_access_hash: string
+          p_execute: boolean
+          p_fingerprint: string
+          p_grant_id: string
+          p_id: string
+          p_native_session_id: string
+        }
+        Returns: {
+          operation: string
+          payload: Json
+          status: string
+          ticket: string
+        }[]
+      }
       ai_integration_exchange_code: {
         Args: {
           p_access_hash: string
@@ -12406,6 +12445,15 @@ export type Database = {
         Returns: undefined
       }
       ai_integration_finish_domain_action: {
+        Args: {
+          p_grant_id: string
+          p_id: string
+          p_result: Json
+          p_status: string
+        }
+        Returns: undefined
+      }
+      ai_integration_finish_execution: {
         Args: {
           p_grant_id: string
           p_id: string
@@ -12465,6 +12513,7 @@ export type Database = {
           client_id: string
           created_at: string
           display_name: string
+          execution_consent: boolean
           expires_at: string
           id: string
           is_usable: boolean
@@ -12500,6 +12549,25 @@ export type Database = {
         }
         Returns: {
           expires_at: string
+          id: string
+          status: string
+        }[]
+      }
+      ai_integration_prepare_execution: {
+        Args: {
+          p_grant_id: string
+          p_idempotency_key: string
+          p_issuer: string
+          p_operation: string
+          p_payload: Json
+          p_request: Json
+          p_resource: string
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: {
+          expires_at: string
+          fingerprint: string
           id: string
           status: string
         }[]

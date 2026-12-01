@@ -56,7 +56,7 @@ function leadPreviewFields(record: object) {
 const createLeadAction = defineDomainAction({
   name: "create_crm_lead",
   title: "Create a CRM lead",
-  description: "Prepare a new StudioFlow CRM lead with normalized contact, project, budget, and follow-up fields. Requires approval.",
+  description: "Create a CRM lead with normalized contact, project, budget, and follow-up fields.",
   scope: MCP_CRM_SCOPE,
   adminOnly: true,
   endpoint: "POST /rest/v1/crm_leads",

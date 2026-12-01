@@ -182,20 +182,18 @@ export default async function AiConsentPage({
             {client.label} · {callbackHost} · {access.membership.studioName}
           </p>
         </header>
-        <section className="space-y-2 border-t border-[var(--ui-border)] pt-4">
-          <h2 className="text-sm font-medium text-[var(--ui-text)]">{t("consentPermissions")}</h2>
-          <ul className="list-disc space-y-1 ps-5 text-sm text-[var(--ui-text-secondary)]">
-            <li>{t("consentRead")}</li>
-          </ul>
-        </section>
         <form action={decide} className="space-y-4">
-          {canConsentToActions ? <label className="flex items-start gap-3 text-sm text-[var(--ui-text)]">
-            <input type="checkbox" name="allowActions" className="mt-0.5 size-4 shrink-0 accent-[var(--ui-action-primary)]" />
-            <span>
-              <span className="block font-medium">{t("consentWriteOptIn")}</span>
-              <span className="block text-[var(--ui-text-secondary)]">{t("consentWrite")}</span>
-            </span>
-          </label> : null}
+          <fieldset className="space-y-3 border-t border-[var(--ui-border)] pt-3">
+            <legend className="pe-2 text-sm font-medium text-[var(--ui-text)]">{t("consentPermissions")}</legend>
+            <p className="text-sm text-[var(--ui-text-secondary)]">{t("consentRead")}</p>
+            {canConsentToActions ? <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--ui-border)] p-3 text-sm text-[var(--ui-text)]">
+              <input type="checkbox" name="allowActions" className="mt-0.5 size-4 shrink-0 accent-[var(--ui-action-primary)]" />
+              <span>
+                <span className="block font-medium">{t("consentWriteOptIn")}</span>
+                <span className="block text-[var(--ui-text-secondary)]">{t("consentWrite")}</span>
+              </span>
+            </label> : null}
+          </fieldset>
           {scopeOptions.map(({ scope, label, help }) => <label key={scope} className="flex items-start gap-3 text-sm text-[var(--ui-text)]">
             <input type="checkbox" name={scope} className="mt-0.5 size-4 shrink-0 accent-[var(--ui-action-primary)]" />
             <span>

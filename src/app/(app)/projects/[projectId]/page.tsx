@@ -19,12 +19,14 @@ import { ProjectActualStartDateForm } from "@/components/projects/project-actual
 import { ProjectCompletionDateForm } from "@/components/projects/project-completion-date-form";
 import { ProjectActivitySection } from "@/components/projects/project-activity-section";
 import { ProjectLifecycleProvider } from "@/components/projects/project-lifecycle-context";
+import { ProjectWorkTimeSummary } from "@/components/projects/project-work-time";
 import { ProjectTeamSection } from "@/components/projects/project-team-section";
 import { ProjectWorkspace, ProjectWorkspaceContext, ProjectWorkspaceBoard, ProjectWorkspaceDetails } from "@/components/projects/project-workspace";
 import { getCurrentUserProfile } from "@/data/queries";
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { getProjectById } from "@/data/queries/project-by-id";
 import { getProjectCalendarTime } from "@/data/queries/project-calendar-time";
+import { getProjectWorkTime } from "@/data/queries/project-work-time";
 import { getProjectActivity } from "@/data/queries/project-activity";
 import { getAssignableProjectMembers, getAssignableStudioMembers, getProjectMembers } from "@/data/queries/project-members";
 import { getProjectTasksForProgress } from "@/data/queries/project-progress";
@@ -65,25 +67,30 @@ export default async function ProjectDetailsPage({ params, searchParams }: { par
   const projectTemplates = canManage ? getStudioProjectTemplates() : Promise.resolve([]);
   const presets = canManage ? getStudioDirectionPresets() : Promise.resolve([]);
   const calendarTime = getProjectCalendarTime(project.id, project.studio_id);
+  const workTime = getProjectWorkTime(project.id, project.studio_id).catch(error => {
+    console.error("Unable to load project work time", error);
+    return null;
+  });
   for (const pending of [localizedProject, projectTemplates, presets, calendarTime]) void pending.catch(() => {});
   const [configuration, progressTasks] = await Promise.all([getProjectStageConfiguration(project.id), getProjectTasksForProgress(project.id)]);
   const legacyProjectFinance = query.view === "finance" && query.workDirection === undefined && (query.financeTab !== undefined || query.profitFrom !== undefined || query.profitTo !== undefined || (typeof query.stream === "string" && query.stream !== "design"));
   const { view, directionId } = resolveProjectWorkspace({ view: query.view, workDirection: legacyProjectFinance ? "all" : query.workDirection, taskId: initialTaskId, directions: configuration.directions ?? [], tasks: progressTasks, stages: configuration.stages });
   const selectedDirection = configuration.directions?.find(direction => direction.id === directionId);
   const calendarTimeSummary = <Suspense fallback={<span className="instaload-blueprint inline-block h-[1.5em] w-16 align-bottom" role="status" aria-label={common("loading")}><span aria-hidden="true" className="instaload-mark h-full w-full" /></span>}><CalendarTimeStream pending={calendarTime} /></Suspense>;
+  const workTimeSummary = <Suspense fallback={<span className="instaload-blueprint inline-block h-[1.5em] w-16 align-bottom" role="status" aria-label={common("loading")}><span aria-hidden="true" className="instaload-mark h-full w-full" /></span>}><WorkTimeStream pending={workTime} /></Suspense>;
   const href = (nextView: ProjectWorkspaceView, nextDirection: string | null = directionId) => projectWorkspaceHref(project.id, nextView, nextDirection, projectsHref);
   const projectNavigation = <nav aria-label={t("projectNavigation")} className={headerStyles.projectActions}>{([{ id: "team", label: t("team"), icon: Users }, { id: "activity", label: t("activity"), icon: Activity }, ...(canManage ? [{ id: "feedback", label: t("feedback"), icon: MessageSquare }] : [])]).map(item => <ProjectWorkspaceLink key={item.id} href={href(item.id === "team" ? "team" : item.id === "activity" ? "activity" : "feedback", null)} workspaceView={item.id === "team" ? "team" : item.id === "activity" ? "activity" : "feedback"} className={headerStyles.projectAction}><item.icon aria-hidden="true"/><span>{item.label}</span><ProjectNavigationProgress/></ProjectWorkspaceLink>)}</nav>;
   const workspaceProps = { archiveAction: archiveProject.bind(null, project.id), backHref: projectsHref, calendarTimeSummary, projectNavigation, canCreate: canManage && !isArchived, canManage, canManageTasks: canManage, currentUserId: profile.id, initialTaskId, selectedDirectionId: directionId, view, isArchived, isProjectReadOnly: isArchived, projectId: project.id, restoreAction: restoreProject.bind(null, project.id), updateAction: updateProject.bind(null, project.id) };
   const context = Promise.all([localizedProject, projectTemplates, presets]).then(([project, projectTemplates, presets]) => ({ project, projectTemplates, presets, tasks: progressTasks, configuration }));
   void context.catch(() => {});
   // Overview shares data already read for the header; retain it alongside the board.
-  const overviewPending = localizedProject.then(project => ProjectDetails({ actualStartDateAction: updateProjectActualStartDate.bind(null, project.id), calendarTimeSummary, canManage, completionDateAction: updateProjectCompletionDate.bind(null, project.id), locale, project }));
+  const overviewPending = localizedProject.then(project => ProjectDetails({ actualStartDateAction: updateProjectActualStartDate.bind(null, project.id), calendarTimeSummary, canManage, completionDateAction: updateProjectCompletionDate.bind(null, project.id), locale, project, workTimeSummary }));
   void overviewPending?.catch(() => {});
   const overview = <ProjectSectionStream name="project-overview" pending={overviewPending}/>;
   let content: ReactNode;
   if (view === "overview") content = null;
   else if (view === "board") {
-    const board = Promise.all([getProjectTasks(project.id), canManage ? getAssignableProjectMembers(project.id, project.studio_id) : Promise.resolve([]), canManage ? getStudioChecklistTemplates({ includeArchived: true }) : Promise.resolve([]), projectTemplates, presets]).then(([tasks, members, templates, projectTemplates, presets]) => ({ tasks, configuration, members, templates, projectTemplates, presets }));
+    const board = Promise.all([getProjectTasks(project.id), canManage ? getAssignableProjectMembers(project.id, project.studio_id) : Promise.resolve([]), canManage ? getStudioChecklistTemplates({ includeArchived: true }) : Promise.resolve([]), projectTemplates, presets, workTime]).then(([tasks, members, templates, projectTemplates, presets, workTime]) => ({ tasks, configuration, members, templates, projectTemplates, presets, workTime }));
     void board.catch(() => {});
     content = <WorkspaceBoardStream pending={board} workspaceProps={workspaceProps} />;
   } else {
@@ -93,7 +100,7 @@ export default async function ProjectDetailsPage({ params, searchParams }: { par
       : view === "details" && selectedDirection ? Promise.all([projectTemplates, presets]).then(([templates, presets]) => <ProjectWorkspaceDetails {...workspaceProps} data={{ configuration, tasks: progressTasks, projectTemplates: templates, presets }}/>)
       : view === "team" ? getProjectMembers(project.id).then(async members => ProjectTeamSection({ assignableMembers: canManage ? await getAssignableStudioMembers(project, members.map(member => member.user_id)) : [], canManage, members, projectId: project.id }))
       : view === "activity" ? getProjectActivity(project.id).then(activity => ProjectActivitySection({ activity, projectId: project.id }))
-      : localizedProject.then(project => ProjectDetails({ actualStartDateAction: updateProjectActualStartDate.bind(null, project.id), calendarTimeSummary, canManage, completionDateAction: updateProjectCompletionDate.bind(null, project.id), locale, project }));
+      : overviewPending;
     void pending.catch(() => {});
     // ProjectWorkspace owns the fallback across both the request and streamed data.
     content = <ProjectSectionStream name={`project-${view}`} pending={pending} />;
@@ -123,7 +130,14 @@ async function CalendarTimeStream({ pending }: { pending: ReturnType<typeof getP
   return <span data-project-calendar-ready>{calendarTime.count ? `${calendarTime.count} · ${duration}` : "0"}</span>;
 }
 
-async function ProjectDetails({ actualStartDateAction, calendarTimeSummary, canManage, completionDateAction, locale, project }: { actualStartDateAction: ProjectFormAction; calendarTimeSummary: ReactNode; canManage: boolean; completionDateAction: ProjectFormAction; locale: string; project: NonNullable<Awaited<ReturnType<typeof getProjectById>>> }) {
+async function WorkTimeStream({ pending }: { pending: ReturnType<typeof getProjectWorkTime> }) {
+  const workTime = await pending;
+  if (workTime) return <ProjectWorkTimeSummary minutes={workTime.total} ownTimeOnly={workTime.ownTimeOnly} showTotal />;
+  const t = await getTranslations("ProjectWorkspace");
+  return t("notAvailable");
+}
+
+async function ProjectDetails({ actualStartDateAction, calendarTimeSummary, canManage, completionDateAction, locale, project, workTimeSummary }: { actualStartDateAction: ProjectFormAction; calendarTimeSummary: ReactNode; canManage: boolean; completionDateAction: ProjectFormAction; locale: string; project: NonNullable<Awaited<ReturnType<typeof getProjectById>>>; workTimeSummary: ReactNode }) {
   const [t, form, projectTypes, priorities] = await Promise.all([getTranslations("ProjectWorkspace"), getTranslations("ProjectForm"), getTranslations("ProjectTypes"), getTranslations("Priority")]);
   const typeLabel = getProjectTypeDisplayName(project.project_type, project.project_type_custom, projectTypes);
   const items = [
@@ -134,6 +148,7 @@ async function ProjectDetails({ actualStartDateAction, calendarTimeSummary, canM
     { label: t("directions.objectArea"), value: `${formatNumber(project.total_area_m2, locale)} m²` },
     { label: t("siteVisits"), value: calendarTimeSummary },
     { label: form("priority"), value: priorities(project.priority) },
+    { label: t(canManage ? "workTime.projectTotal" : "workTime.ownProjectTotal"), value: workTimeSummary },
   ];
   return <section className={`${workspaceStyles.projectOverview} rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 shadow-[var(--ui-shadow-panel)]`}>
     <h2 className="text-base font-semibold text-[var(--ui-text)]">{t("directions.projectOverview")}</h2>

@@ -1,6 +1,14 @@
 .stagePanel { background: var(--ui-surface-subtle); }
 .stageHeader { position: relative; isolation: isolate; border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0; background: var(--ui-surface-muted); }
 .stageHeader[data-stage-expanded="false"] { border-radius: var(--ui-radius-panel); }
+.stageHeading > button { overflow-wrap: anywhere; }
+.stageMetrics { display: flex; min-width: 0; align-items: start; gap: 16px; padding-block: 6px; }
+.stageWorkTime { min-width: 0; }
+@media (width >= 768px) {
+  .stageHeading { flex-basis: 11.5rem; }
+  .stageMetrics[data-show-progress="true"] { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .stageMetrics[data-show-progress="true"] .stageWorkTime { grid-column: 2; }
+}
 .columnSurface {
   background: color-mix(in srgb, var(--ui-surface-muted) 70%, var(--ui-surface-strong));
   border-color: color-mix(in srgb, var(--ui-border) 60%, var(--ui-border-strong));
@@ -34,8 +42,9 @@
   .boardInstructions, .board .variantSwitch, .globalTaskCreate > button { display: none; }
   .board .stageHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; padding: 2px 8px; }
   .stageHeading { flex-wrap: wrap; column-gap: 4px; row-gap: 0; }
-  .stageHeading > button { display: flex; min-height: 44px; min-width: 0; align-items: center; gap: 4px; padding: 8px 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+  .stageHeading > button { display: flex; min-height: 44px; min-width: 0; align-items: center; gap: 4px; padding: 8px 0; font-size: 14px; line-height: 20px; }
   .stageHeading .stagePauseBadge { flex-basis: 100%; margin-bottom: 6px; }
+  .stageMetrics { grid-column: 1 / -1; grid-row: 2; padding-block: 0 8px; }
   .stageToggleIcon { display: block; width: 14px; height: 14px; flex-shrink: 0; transition: transform 200ms ease; }
   .stageHeaderActions { gap: 0; }
   .stageHeaderActions > button { width: 44px; height: 44px; }

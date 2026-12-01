@@ -8,6 +8,7 @@ import {
 import { defineDomainAction, defineDomainRead, type DomainActor } from "../domain-tools";
 import { readPage, readPageResult } from "../reads/shared";
 import { MCP_FINANCE_READ_SCOPE, MCP_FINANCE_WRITE_SCOPE } from "../scopes";
+import { proposalPdfResourceUri } from "./proposal-resources";
 
 const projectOrderInput = z.strictObject({
   projectId: z.uuid(),
@@ -44,7 +45,7 @@ export const projectProposalReads = [
   defineDomainRead({
     name: "project_proposals",
     title: "Project commercial proposals",
-    description: "Page saved proposal revisions for a project or order. PDF links require StudioFlow sign-in.",
+    description: "Page saved proposal revisions for a project or order. Read an authorized PDF with its StudioFlow proposal resource.",
     scope: MCP_FINANCE_READ_SCOPE,
     adminOnly: true,
     inputSchema: readPage.extend(projectOrderInput.shape),
@@ -60,6 +61,7 @@ export const projectProposalReads = [
           id: row.id, orderId: row.order_id, revision: row.revision, createdAt: row.created_at, title: proposal.projectTitle,
           currency: proposal.currency, gross: proposal.gross, status: "issued",
           pdfHref: pdfHref(projectId, row.order_id, row.id),
+          pdfResourceUri: proposalPdfResourceUri("project", row.id),
         };
       }), { limit, offset });
     },
@@ -135,6 +137,7 @@ export const createProjectProposal = defineDomainAction({
         proposalId: data, status: "issued", revision: snapshot.revision,
         summary: `${snapshot.projectNumber} · ${snapshot.gross} ${snapshot.currency}`,
         pdfHref: pdfHref(input.projectId, approved.orderId, data),
+        pdfResourceUri: proposalPdfResourceUri("project", data),
       },
     };
   },

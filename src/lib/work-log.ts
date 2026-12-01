@@ -242,7 +242,7 @@ export function completedReviewSessions(sessions: ReviewStatisticsSession[]) {
   });
 }
 
-export function summarizeLoggedTime(entries: WorkLogEntry[], calendarMinutes = 0) {
+export function summarizeLoggedTime<T extends Pick<WorkLogEntry, "activity_kind" | "minutes">>(entries: readonly T[], calendarMinutes = 0) {
   const taskMinutes = entries.filter(row => row.activity_kind === "task").reduce((sum, row) => sum + row.minutes, 0);
   const reviewMinutes = entries.filter(row => row.activity_kind === "review").reduce((sum, row) => sum + row.minutes, 0);
   const internalMinutes = entries.filter(row => row.activity_kind === "internal").reduce((sum, row) => sum + row.minutes, 0);

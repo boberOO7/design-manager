@@ -1,17 +1,18 @@
 # Connect StudioFlow to Codex, Claude, or ChatGPT
 
-Use `https://studio-flow.space/api/mcp` after the operator enables the read-only pilot. Use the HTTPS endpoint provided by the operator if testing an isolated environment. Sign in with your own StudioFlow account, check the studio name on the consent page, and approve `studioflow:read`. Each connection inherits the user's current StudioFlow permissions.
+Use `https://studio-flow.space/api/mcp` or the HTTPS endpoint provided by the operator for an isolated environment. Sign in with your own StudioFlow account and check the studio name on the consent page. Each connection inherits your current StudioFlow permissions.
 
-When the operator enables Coverage 3.0, clients that request optional OAuth
-scopes can request sensitive access during a new connection. Use
-`studioflow:crm` for sales and lead quotes, `studioflow:confidential` for
-eligible contractor, equipment, submissions and feedback flows, and
-`studioflow:finance:read` for Finance reports and records. Write tools require
-`studioflow:write` when the tenant has enabled actions. Finance writes also
-require `studioflow:finance:read` and `studioflow:finance:write`. Each write
-returns a StudioFlow approval link. After approving there, use
-`get_action_status` from the same connection to read the result. Existing
-grants keep the access they previously approved.
+For write access, the operator enables MCP actions and the studio
+administrator selects **Allow actions** in **Settings → AI integrations**.
+Connect with `studioflow:read` and `studioflow:write`, then select
+**Allow this client to perform actions on my behalf**. Reconnect if you
+authorized write access under the earlier StudioFlow approval flow. Existing
+read permissions continue to work.
+
+Coverage 3.0 also supports `studioflow:crm`, `studioflow:confidential` and
+`studioflow:finance:read`. To let an eligible client post financial records
+or reversals, select both finance read and the separate **Allow financial
+actions on my behalf** option for `studioflow:finance:write`.
 
 ## Codex desktop app
 
@@ -39,6 +40,14 @@ automatically. To add it from the CLI, run
 Use `codex mcp login studioflow` if sign-in did not start.
 [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=app).
 
+For write access, choose **Copy write sign-in command** in the Codex setup panel and run it in a local terminal:
+
+```sh
+codex mcp login studioflow --scopes studioflow:read,studioflow:write
+```
+
+For future sign-ins from Codex settings, set `scopes = ["studioflow:read", "studioflow:write"]` in the same user-level TOML entry. Reopen the conversation or restart Codex if it still shows the previous tools.
+
 ## Claude
 
 On Claude web, open **Customize → Connectors → Add custom connector**. For Team or Enterprise, an authorized workspace owner first adds it in **Organization settings → Connectors → Add → Custom → Web**. Enter the StudioFlow MCP URL, pick **Sign in now**, and select **Register automatically** under OAuth client. StudioFlow accepts the exact Claude web callback `https://claude.ai/api/mcp/auth_callback`. Leave request headers empty. Each member selects **Connect** and authorizes their own account, then enables the connector from the chat's **Connectors** menu. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
@@ -64,13 +73,34 @@ StudioFlow in `/mcp`. [Claude Code MCP setup](https://code.claude.com/docs/en/mc
 
 In **Plugins → + → Add custom MCP server**, enter the public HTTPS MCP endpoint and select **OAuth → Client ID Metadata Document (CIMD)** when choosing registration. Create the plugin and review the discovered tools. This uses the public client `https://chatgpt.com/oauth/client.json` with token endpoint auth method `none` and the stable redirect `https://chatgpt.com/connector_platform_oauth_redirect`. StudioFlow advertises RFC 9207 issuer identification and pins this redirect. If the management screen shows a connection-specific callback or a different client ID, stop and recheck the mode and the two discovery documents before authorizing.
 
-An admin or owner controls workspace exposure. In Business, custom MCP setup is restricted to admins and owners. In Enterprise/Edu, authorized members can connect or create according to workspace permissions, and admins or owners publish. For the retained Apps interface, use **Settings → Apps → Create** if authorized, or the workspace's **Apps → Create**. Keep any pilot connection private or restricted to its participants. Review the read-only tool list and connect your own account before testing. The bundled `plugin.json` and `mcp.json` are optional packaging templates. [ChatGPT custom MCP setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [OpenAI OAuth requirements](https://developers.openai.com/plugins/build/auth), [published client metadata](https://chatgpt.com/oauth/client.json).
+An admin or owner controls workspace exposure. In Business, custom MCP setup is restricted to admins and owners. In Enterprise/Edu, authorized members can connect or create according to workspace permissions, and admins or owners publish. For the retained Apps interface, use **Settings → Apps → Create** if authorized, or the workspace's **Apps → Create**. Keep any pilot connection private or restricted to its participants. Connect your own account and review the discovered tools before testing. [ChatGPT custom MCP setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [OpenAI OAuth requirements](https://developers.openai.com/plugins/build/auth), [published client metadata](https://chatgpt.com/oauth/client.json).
+
+The bundled `plugin.json` and `mcp.json` are read-only packaging templates. For a write-enabled pilot plugin, set `extensions.com.openai.auth.baseScopes` in its `mcpServers.studioflow` entry to `["studioflow:read", "studioflow:write"]` before connecting. In that copy of `plugin.json`, include `Write` in `extensions.com.openai.interface.capabilities` and describe how actions are approved. After OAuth consent, check for `update_task_status` in the managed tool list and refresh the published catalog if the workspace uses a saved tool list.
 
 ## Verify and disconnect
 
 Run `list_projects` and `list_my_tasks`; compare results with your StudioFlow account and open one deep link. A read-only grant exposes no application mutation tools. Revoke in **StudioFlow → Settings → AI integrations** and verify the client loses access. Then remove the connection from the client. For Codex, `codex mcp logout studioflow` clears cached local OAuth credentials.
 
-The pilot requires an approved StudioFlow account and grants read access for
+To verify ordinary write access, change a test task with
+`update_task_status`, then check the result with `task_detail`. To verify a
+financial posting or proposal, ask the client to prepare it, inspect the exact
+preview in the conversation, and confirm or cancel there. When a host cannot
+render the shared App, it can show the structured preview as text and call
+`execute_action` or `cancel_action` with the unchanged intent reference.
+`get_action_status` reads the receipt using the same connection. Retrying
+with the same idempotency key preserves the original request. A proposal
+receipt includes the PDF as an MCP resource for hosts that support retrieving it.
+
+A dictated prompt enters the regular chat workflow when the client supports
+dictation. ChatGPT Live documents access to eligible plugins and connected apps
+and uses on-screen controls for actions that require approval on web and
+mobile. StudioFlow-specific Live behavior, the hosted MCP App buttons, and PDF
+presentation require a test in the target client and workspace.
+[ChatGPT voice dictation](https://help.openai.com/en/articles/12168547-voice-dictation-faq).
+[ChatGPT Voice](https://help.openai.com/en/articles/20001274-chatgpt-voice).
+[Claude interactive connectors](https://support.claude.com/en/articles/13454812-use-interactive-connectors-in-claude).
+
+The pilot requires an approved StudioFlow account and grants access for
 up to 30 days. Supported clients can refresh automatically within that period.
 The last-used time in StudioFlow reflects a successful tool call recorded for
 that connection. Sign in again from the client after the grant expires.

@@ -20,13 +20,17 @@ then binds the fixed user to a verified Supabase client in request-local
 the integration does not accept a client-supplied user or studio identity.
 Actor context must remain isolated between concurrent requests.
 
-StudioFlow brokers a native Supabase OAuth read session and verifies its ES256
-claims. The delegated token has a non-user subject and the `studioflow_mcp`
-role. The Data API hook validates the broker's short-lived proof against the
-active grant, allowed path, method, and read-only transaction. It binds the
-user identity for RLS within that transaction. The transport permits GET and
-HEAD on the configured Data API origin and uses explicit read RPCs.
-Integration records and session material stay in service-only tables.
+StudioFlow brokers a native Supabase OAuth session and verifies its ES256
+claims. Its JWT uses a synthetic subject and the `studioflow_mcp` role.
+The Data API hook accepts GET and HEAD only on allowed paths in a read-only
+transaction with the broker's short-lived HMAC. A mutation must present a
+server-only one-shot ticket for the same signed native session, client and
+actor, and the exact registered method and path. The hook verifies the proof
+before substituting the actor subject and borrowing the authenticated role
+for that transaction. Neither the native JWT nor either proof is shared with
+the MCP client. The external MCP token is opaque, and the synthetic native
+subject and role continue to restrict Auth, Storage and Realtime. Integration
+records and session material stay in service-only tables.
 
 ## Scopes and consent
 
@@ -44,42 +48,56 @@ used for that login. DCR and configured clients use exact registered redirects.
 The personal connection list assigns activity to individual grants when a tool
 call succeeds. Earlier audit rows have no per-grant activity timestamp.
 
-Coverage 3.0 has an independent release switch and four opt-in scope groups.
-`studioflow:crm` covers sales and lead proposals, `studioflow:confidential`
-covers supported contractor, equipment, submissions and feedback capabilities,
-and `studioflow:finance:read` and `studioflow:finance:write` separate ledger
-reads from requests to post. Finance writes require the general write scope
-and finance read consent so a user can review the actual financial context.
-The OAuth code records only requested and selectively approved groups. An
-existing grant keeps its original scopes. The native Data API verifies each
-allowlisted path against the live scope and current StudioFlow role before
-applying RLS.
+Coverage 3.0 adds opt-in CRM, confidential, finance read, and finance write
+scopes. Finance posting requires the general write scope, finance read, an
+independent finance write opt-in, and a current studio administrator role.
+The authorization code records only requested and explicitly accepted scopes.
+The write checkbox also records the current execution consent on the code.
+Only exchange of that code can carry the marker to its grant. Refresh
+preserves the grant and its original scopes. Previously issued write grants
+keep their existing read scopes and action-status access. They must reconnect
+and explicitly opt in before using mutation tools.
 
-Action tools require `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, a studio administrator
-enabling actions, and a connection with explicit user consent for
-`studioflow:write` alongside `studioflow:read`. The flag defaults to false.
-The native Supabase session and Data API hook still enforce read-only access.
-An action tool prepares a 15-minute intent and returns a StudioFlow approval
-link. The signed-in owner claims its exact payload fingerprint.
+## Execution and receipts
 
-After that claim, the server issues a one-use ticket with a 90-second window
-and calls the existing domain mutation through the owner's verified browser
-session. The ticket travels only to the operation's canonical Data API method
-and path. Database guards match the ticket hash to the claimed intent and owner,
-recheck the live native grant, studio setting, membership and role, and verify
-the persisted changes. Deferred checks bind task milestones and checklist
-items and the calendar invitation set to the approved payload. The database
-commits `guarded_write_at` with the domain changes, so it can report completion
-after a failed response and prevent replay. Status changes also compare the
-approved prior status and `updated_at`.
+The write switch in StudioFlow, `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, and new
+delegated write consent are required together. Each operation has an explicit
+execution policy in `execution-policy.ts`. Ordinary operations validate and
+execute in one MCP call. Consequential operations return a 15-minute
+immutable intent with the saved fields, consequences, and a fingerprint
+that binds the complete payload. Use `execute_action` or `cancel_action`
+with just that ID and fingerprint. Recurring calendar creation uses
+`prepare_calendar_series` and the same canonical calendar operation.
 
-For 3.0, the database binds each execution ticket to one cataloged mutation.
-The browser worker rebuilds the preview from current data before executing.
-Guards for financial postings, project and task workflows, and commercial
-proposals enforce approved values or source versions inside the transaction
-before calling the canonical operation. `get_action_status` can only return
-the status and bounded receipt for the requesting grant, while the grant,
-tenant, and actor can still use that operation.
+Native host prompts, MCP Apps buttons, and text agreement are interaction
+patterns. StudioFlow supplies the structured preview and a text fallback.
+The server attributes decisions to the delegated connection because OAuth consent
+authorizes that client to act. A capability declaration, annotation,
+elicitation response or click is never an independently verified user
+signature. The shared MCP App renders the same prepared fields and the
+result. Clients without the extension use the text and structured tool result.
+The browser approval route is read-only. Cutover declines unfinished old
+intents with no committed guarded write and preserves existing receipts.
+
+Direct tools use the same intent and ticket runtime as prepared tools. A
+grant-scoped idempotency key binds the operation and normalized request.
+Decision uses compare-and-set and issues an internal ticket with at most a
+90-second execution window. The ticket also binds the current access
+credential. The write transaction rechecks revocation, tenant settings and
+membership, operation scopes and role, live native session, endpoint, intent
+expiry, and use of the ticket. Deferred guards match task and calendar child
+rows to the stored action. Domain preparation rechecks the current state and
+compares the saved preview. The canonical finance writer runs only after the
+prepared balance is verified under its ledger lock, alongside existing FX,
+settlement, allocation and reversal checks. The one-shot marker commits with
+the domain mutation and prevents duplicate writes even after a lost response.
+
+Audit records tie execution or cancellation to the grant, client, intent,
+operation and request hash. `get_action_status` provides bounded receipts to
+the originating grant while the caller may still access the operation.
+Proposal receipts include a `studioflow://` PDF resource. Its reader verifies
+the corresponding live CRM or finance read scope, admin role, and tenant RLS.
+Clients can also use the existing signed-in StudioFlow record link.
 
 The action catalog caps incoming intent requests at 300 per minute across
 studios. The `20261129162300_ai_integration_prune_cadence.sql` migration
@@ -89,6 +107,15 @@ payloads using `SKIP LOCKED`. It retains intent status, timestamps, request
 hash, and idempotency key for outcome lookup and duplicate prevention.
 Deleting an expired grant disables and detaches any digest still bound to it.
 
+## Protocol and host interoperability
+
+Coverage 3.0 is the StudioFlow catalog release. The transport accepts current
+MCP 2026-07-28 stateless requests and legacy Streamable HTTP initialization.
+Server capability negotiation and the MCP Apps bridge affect presentation.
+OAuth access and intent execution use the same rules across hosts.
+[MCP protocol release](https://blog.modelcontextprotocol.io/posts/2026-07-28/).
+[MCP Apps extension](https://apps.extensions.modelcontextprotocol.io/api/documents/overview.html).
+
 ## Current MCP surface
 
 The [MCP Coverage Matrix](../integrations/studioflow-mcp-read-coverage.md) maps
@@ -97,9 +124,11 @@ original read tool names and default inputs remain supported. MCP resources prov
 `studioflow-analysis-guidance` and `studioflow-metric-interpretation`.
 Prompts provide `daily-briefing`, `weekly-productivity-review`,
 `project-health-assessment`, and `studioflow-diagnostics`; the
-`team-workload-analysis` prompt is administrator-only. The three MCP Apps are
+`team-workload-analysis` prompt is administrator-only. The read MCP Apps are
 Daily briefing, Project health, and Productivity overview, each with a text
-result fallback. Tool inputs and results have bounded schemas and payloads.
+result fallback. Task, calendar and Finance tools use the shared Action review
+card. Tool inputs and
+results have bounded schemas and payloads.
 With action consent, administrators can request tasks with milestone
 deadlines and checklists, plus general calendar events, meetings and
 presentations. Members can request status changes for assigned tasks and
@@ -131,13 +160,13 @@ Settings → AI integrations. The worker only creates an in-app notification.
 
 | Variable | Purpose |
 | --- | --- |
-| `STUDIOFLOW_AI_ORIGIN` | Canonical application origin; HTTPS except loopback development. MCP, OAuth and action approval require the configured host. An unset origin disables those routes. |
+| `STUDIOFLOW_AI_ORIGIN` | Canonical application origin; HTTPS except loopback development. MCP, OAuth, and receipt access require the configured host. An unset origin disables those routes. |
 | `STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID`, `STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_SECRET` | Confidential native OAuth client used by the server broker. |
 | `STUDIOFLOW_AI_DELEGATION_KEY` | Server-only AES-256-GCM session key used to protect delegated credentials and derive per-session read proof keys. |
 | `STUDIOFLOW_AI_OAUTH_CLIENTS` | Optional JSON array of statically configured OAuth clients and exact redirects. |
 | `STUDIOFLOW_AI_DCR_REDIRECT_URIS` | Space-delimited exact redirect allowlist for dynamic client registration. |
 | `STUDIOFLOW_AI_ACTIONS_ENABLED` | Enables the action-consent surface. Defaults to false and requires a separate studio opt-in and connection consent. |
-| `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` | Advertises the 3.0 catalog and opt-in domain scopes on the existing pilot. Defaults to false. Individual writes still require action activation and approval. |
+| `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` | Advertises the 3.0 catalog and opt-in domain scopes on the existing pilot. Defaults to false. Writes require action activation and current delegated consent. |
 
 The [production runbook](../../integrations/studioflow-ai/production-runbook.md)
 defines the migration, signing-key, read-only pilot and rollback sequence.
@@ -153,7 +182,7 @@ for revocation. Digest delivery can be paused independently at the cron job.
 - OAuth and actor binding: `src/lib/studioflow-ai/oauth/`,
   `read-actor.ts`, `src/app/oauth/authorize/`,
   `src/app/api/integrations/ai/oauth/`, and `src/app/.well-known/`.
-- User controls and approval: `src/app/(app)/settings/ai-integrations/`.
+- User controls and receipts: `src/app/(app)/settings/ai-integrations/`.
 - Schema, guarded RPCs, and scheduled digest: AI integration migrations and
   `2026113011*` read coverage migrations.
 - Install templates and portable workflows: `integrations/studioflow-ai/`.

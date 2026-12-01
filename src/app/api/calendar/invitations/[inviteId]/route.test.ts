@@ -4,6 +4,7 @@ import en from "../../../../../../messages/en.json";
 import uk from "../../../../../../messages/uk.json";
 
 const mocks = vi.hoisted(() => ({ client: vi.fn(), getUser: vi.fn(), membership: vi.fn(), from: vi.fn(), normalize: vi.fn(), reconcile: vi.fn() }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 vi.mock("@/data/queries/active-studio-membership", () => ({ getActiveStudioMembership: mocks.membership }));
 vi.mock("@/data/queries/calendar-item", () => ({ getNormalizedCalendarEvent: mocks.normalize }));

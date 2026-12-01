@@ -14,9 +14,10 @@ const providers = [
   { name: "chatgpt", hint: "chatgptPlatform", steps: ["chatgptAdd", "chatgptSignIn", "chatgptCheck"], note: "chatgptWorkspaceNote" },
 ] as const;
 
-export async function ClientSetup({ resource, connected }: {
+export async function ClientSetup({ resource, connected, canRequestActions }: {
   resource: string;
   connected: ReadonlySet<(typeof providers)[number]["name"]>;
+  canRequestActions: boolean;
 }) {
   const t = await getTranslations("AiIntegrations");
   const prompt = t("examplePrompt");
@@ -59,7 +60,10 @@ export async function ClientSetup({ resource, connected }: {
                     </ol>
                     <p className="text-xs leading-5 text-[var(--ui-text-secondary)]">{t(provider.note)}</p>
                   </>
-                ) : <CodingClientSetup client={provider.name} resource={resource} />}
+                ) : <CodingClientSetup client={provider.name} resource={resource} canRequestActions={canRequestActions} />}
+                {name === "chatgpt" && canRequestActions ? (
+                  <p className="text-xs leading-5 text-[var(--ui-text-secondary)]">{t("chatgptWriteSetup")}</p>
+                ) : null}
               </div>
             </details>
           );
@@ -73,7 +77,9 @@ export async function ClientSetup({ resource, connected }: {
           <CopySetupValue value={prompt} label="copyPrompt" />
         </div>
       </Panel>
-      <p className="text-xs leading-5 text-[var(--ui-text-secondary)]">{t("connectionNote")}</p>
+      <p className="text-xs leading-5 text-[var(--ui-text-secondary)]">
+        {t("connectionNote")} {t(canRequestActions ? "writeAccess" : "actionsUnavailable")}
+      </p>
     </section>
   );
 }

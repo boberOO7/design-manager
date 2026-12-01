@@ -5,7 +5,9 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { registerStudioFlowActions } from "./action-tools";
-import { registerStudioFlowDomainTools } from "./domain-catalog";
+import { registerStudioFlowDomainTools } from "./register-domain-tools";
+import { domainActions } from "./domain-catalog";
+import { MCP_EXECUTION_POLICY } from "./execution-policy";
 import { domainPreviewSchema, previewTextFields } from "./domain-tools";
 import type { McpActor } from "./oauth/store";
 import { registerStudioFlowReads } from "./read-tools";
@@ -17,10 +19,12 @@ const resource = `${origin}/api/mcp`;
 const token = `sf_at_${"a".repeat(43)}`;
 const id = "512be776-fe36-41cd-81ef-000000000001";
 
-async function catalog(scopes: readonly AiScope[], role: "admin" | "employee" = "admin") {
+async function catalog(
+  scopes: readonly AiScope[], role: "admin" | "employee" = "admin", writeAllowed = scopes.includes(MCP_WRITE_SCOPE),
+) {
   const config = { origin, resource, loopback: true };
   const actor: McpActor = {
-    grantId: id, studioId: id, userId: id, scopes, writeAllowed: scopes.includes(MCP_WRITE_SCOPE),
+    grantId: id, accessTokenHash: "f".repeat(64), studioId: id, userId: id, scopes, writeAllowed,
     delegation: {
       id, grantId: id, userId: id, encryptedTokens: "", accessExpiresAt: "",
       native: { key: Buffer.alloc(32), apiKey: "test", clientId: id, clientSecret: "test",
@@ -56,8 +60,19 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
   const all = await catalog(MCP_SCOPES);
   const names = all.map((tool) => tool.name);
-  expect(new Set(names).size).toBe(130);
+  expect(new Set(names).size).toBe(133);
   expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(57);
+  for (const name of ["record_finance_movement", "prepare_calendar_series", "cancel_calendar_event"]) {
+    expect(all.find((tool) => tool.name === name)?._meta).toMatchObject({
+      ui: { resourceUri: "ui://studioflow/action-approval" },
+    });
+  }
+  expect(all.find((tool) => tool.name === "get_action_status")?.annotations?.readOnlyHint).toBe(true);
+  expect(names).not.toContain("approve_action");
+  expect(names).toEqual(expect.arrayContaining(["execute_action", "cancel_action"]));
+  for (const name of ["create_task", "update_task_status", "create_calendar_event", "edit_task"]) {
+    expect(all.find((tool) => tool.name === name)?._meta?.ui).toBeUndefined();
+  }
   expect(names).toEqual(expect.arrayContaining([
     "search_crm_leads", "finance_actuals", "record_finance_movement", "create_submission",
     "assign_project_member", "update_project_stage_configuration", "assign_workstation_employee",
@@ -88,7 +103,13 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   expect(employee).not.toContain("save_internal_work_log_entry");
   expect(employee).not.toContain("list_template_folders");
   vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "false");
-  expect(await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).toHaveLength(32);
+  const legacyWrite = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE], "admin", false)).map(({ name }) => name);
+  expect(legacyWrite).toEqual(expect.arrayContaining(["list_projects", "get_action_status"]));
+  expect(legacyWrite).not.toContain("create_task");
+  expect(legacyWrite).not.toContain("execute_action");
+  const baseline = await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE]);
+  expect(baseline).toHaveLength(35);
+  expect(baseline.map(({ name }) => name)).toContain("get_action_status");
 });
 
 it("keeps approval text complete across field boundaries", () => {
@@ -97,4 +118,14 @@ it("keeps approval text complete across field boundaries", () => {
   expect(fields.map((field) => field.value).join("")).toBe(value);
   expect(fields[1]?.value.startsWith("🧩")).toBe(true);
   expect(domainPreviewSchema.safeParse({ summary: "Confirm survey", fields }).success).toBe(true);
+});
+
+it("explicitly classifies each existing mutation and keeps Finance writes in prepare", () => {
+  const names = ["create_task", "update_task_status", "add_task_comment", "create_calendar_event",
+    ...domainActions.map(({ name }) => name)];
+  expect(new Set(names).size).toBe(73);
+  expect(Object.keys(MCP_EXECUTION_POLICY).sort()).toEqual([...names].sort());
+  for (const { name, scope } of domainActions) {
+    if (scope === "studioflow:finance:write") expect(Reflect.get(MCP_EXECUTION_POLICY, name)).toBe("prepare");
+  }
 });

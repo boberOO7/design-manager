@@ -13,7 +13,8 @@ import {
 import * as Popover from "@radix-ui/react-popover";
 import styles from "./project-task-board.module.css";
 import { directionWorkspaceHeaderClass, directionWorkspaceHeadingClass } from "@/components/projects/direction-workspace-layout";
-import { ArrowLeft, CalendarClock, Clock3, Columns3, Equal, Layers, ListTodo, MessageCircle, MoreHorizontal, Pause, Play, Ruler, Scale, Check, ChevronDown, Ellipsis, FolderInput, GripVertical, Info, LoaderCircle, Plus, ShieldCheck, Signal, UserPlus, X } from "lucide-react";
+import { ProjectWorkTimeSummary } from "@/components/projects/project-work-time";
+import { ArrowLeft, CalendarClock, Clock3, Columns3, Equal, Gauge, Layers, ListTodo, MessageCircle, MoreHorizontal, Pause, Play, Ruler, Scale, Check, ChevronDown, Ellipsis, FolderInput, GripVertical, Info, LoaderCircle, Plus, ShieldCheck, Signal, UserPlus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AddTaskDialog, type AddTaskDialogHandle } from "@/components/tasks/add-task-dialog";
@@ -30,6 +31,7 @@ import { ActionErrorToast } from "@/components/ui/action-error-toast";
 import { createTaskActionError, getTaskActionErrorCode } from "@/lib/task-action-errors";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import type { AssignableProjectMember } from "@/data/queries/project-members";
+import type { ProjectWorkTime } from "@/data/queries/project-work-time";
 import type { ConfiguredProjectStage, StageSchedulePause } from "@/data/queries/project-stage-columns";
 import {
   BOARD_COLUMNS,
@@ -766,6 +768,7 @@ export function ProjectTaskBoard({
   taskStageOptions,
   tasks,
   templates,
+  workTime,
   onSummaryChange,
   onTasksChange,
   onProjectStatusChange,
@@ -789,6 +792,7 @@ export function ProjectTaskBoard({
   taskStageOptions?: ConfiguredProjectStage[];
   tasks: ProjectTask[];
   templates: StudioChecklistTemplate[];
+  workTime?: ProjectWorkTime | null;
   onSummaryChange: (summary: ProjectProgressSummary) => void;
   onTasksChange?: (tasks: ProjectTask[]) => void;
   onProjectStatusChange?: (status: ProjectLifecycleStatus) => void;
@@ -1014,6 +1018,19 @@ export function ProjectTaskBoard({
     ...groups,
     [stage]: groupTasksByBoardColumn(localTasks.filter((task) => task.stage === stage)),
   }), {}), [localTasks, stages]);
+  const workTimeByStage = useMemo(() => {
+    const totals = new Map<TaskStage, ProjectWorkTime["total"]>();
+    if (!workTime) return totals;
+    for (const task of localTasks) {
+      const minutes = workTime.byTask[task.id];
+      if (!minutes) continue;
+      const stageTotal = totals.get(task.stage) ?? { taskMinutes: 0, reviewMinutes: 0 };
+      stageTotal.taskMinutes += minutes.taskMinutes;
+      stageTotal.reviewMinutes += minutes.reviewMinutes;
+      totals.set(task.stage, stageTotal);
+    }
+    return totals;
+  }, [localTasks, workTime]);
   const today = getTodayDateOnly();
   const summary = useMemo(() => calculateProjectSummary(localTasks, today, stageProgressMethods, stages), [localTasks, today, stageProgressMethods, stages]);
   const { stageProgress } = summary;
@@ -1591,15 +1608,15 @@ export function ProjectTaskBoard({
               + groupsByStage[stage]["internal-review"].length
               + groupsByStage[stage]["client-review"].length
               + groupsByStage[stage].done.length;
-            const progress = isWorkingStage(stage) ? stageProgress[stage] : null;
+            const progress = showProgress && isWorkingStage(stage) ? stageProgress[stage] : null;
             return (
               <section key={stage} className={cn(styles.stagePanel, "rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)]")}>
                 <div className={cn("flex min-h-12 cursor-pointer items-center gap-2 px-4", stageHeaderVariant === "wash" && "rounded-xl", styles.stageHeader)} data-stage-expanded={isExpanded} onClick={() => toggleStage(stage)}>
-                  {showProgress && progress ? stageHeaderVariant === "hairline" ? <div className={styles.stageHairline} role="progressbar" aria-label={`${stageName(stage)} ${progress.progressPercent}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.progressPercent}>
+                  {progress ? stageHeaderVariant === "hairline" ? <div className={styles.stageHairline} role="progressbar" aria-label={`${stageName(stage)} ${progress.progressPercent}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.progressPercent}>
                     <span aria-hidden="true" className={styles.stageProgressFill} style={{ width: `${progress.progressPercent}%` }} />
                     {progress.progressPercent > 0 && progress.progressPercent < 100 ? <span aria-hidden="true" className={styles.stageRailMarker} style={{ left: `${progress.progressPercent}%` }} /> : null}
                   </div> : <div className={styles.stageWash} role="progressbar" aria-label={`${stageName(stage)} ${progress.progressPercent}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.progressPercent} style={{ width: `${progress.progressPercent}%` }} /> : null}
-                  <div className={cn("flex min-w-0 flex-1 items-center gap-3", styles.stageHeading)}>
+                  <div className={cn("flex min-w-0 items-center gap-3", styles.stageHeading)}>
                     <button
                       type="button"
                       aria-controls={`project-stage-${stage}`}
@@ -1610,10 +1627,16 @@ export function ProjectTaskBoard({
                       {stageName(stage)}
                       <ChevronDown className={cn(styles.stageToggleIcon, isExpanded && "rotate-180")} aria-hidden="true" />
                     </button>
-                    {showProgress && progress ? <span className="ui-numeric shrink-0 text-xs font-semibold text-[var(--ui-text-secondary)]">{progress.progressPercent}%</span> : null}
                     {pause ? <Tooltip content={`${t("schedulePausedStage")}${pauseReason ? ` · ${pauseReason}` : ""} · ${formatDateOnly(pause.startedOn, locale)}`}><span className={cn("min-w-0 max-w-64 truncate rounded-full bg-[var(--ui-info-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-info-text)]", styles.stagePauseBadge)} tabIndex={0}>{t("schedulePausedStage")}{pauseReason ? ` · ${pauseReason}` : ""}</span></Tooltip> : null}
                   </div>
-                  <span onClick={(event) => event.stopPropagation()} className="ui-numeric rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">{taskCount}</span>
+                  {progress || workTime ? <div className={styles.stageMetrics} data-show-progress={showProgress}>
+                    {progress ? <span className="inline-flex shrink-0 flex-col whitespace-nowrap">
+                      <span className="flex items-center gap-1.5 text-xs leading-4 text-[var(--ui-text-secondary)]"><Gauge className="size-3 shrink-0" aria-hidden="true" />{t("progress")}</span>
+                      <span className="text-xl leading-5 font-semibold tabular-nums text-[var(--ui-text)]">{progress.progressPercent}<span className="ms-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">%</span></span>
+                    </span> : null}
+                    {workTime ? <ProjectWorkTimeSummary className={styles.stageWorkTime} minutes={workTimeByStage.get(stage) ?? { taskMinutes: 0, reviewMinutes: 0 }} ownTimeOnly={workTime.ownTimeOnly} /> : null}
+                  </div> : null}
+                  <span onClick={(event) => event.stopPropagation()} className="ui-numeric ms-auto shrink-0 rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">{taskCount}</span>
                   <div className={cn("flex shrink-0 items-center gap-2", styles.stageHeaderActions)} onClick={(event) => event.stopPropagation()}>
                   {canManageTasks && !isStageReadOnly ? <StageAssigneePopover currentUserId={currentUserId} members={members} onAssign={assignStageTasks} stage={stage} tasks={localTasks.filter((task) => task.stage === stage)} /> : null}
                   {canCreateInStage ? <Tooltip content={t("addTask")}><button type="button" onClick={() => addTaskDialogRef.current?.open(stage)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" aria-label={t("addTask")}>

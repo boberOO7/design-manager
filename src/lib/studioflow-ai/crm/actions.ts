@@ -8,6 +8,7 @@ import { calculateLeadProposal } from "./reads";
 import { defineDomainAction } from "../domain-tools";
 import { MCP_CRM_SCOPE } from "../scopes";
 import { crmLeadActions } from "./lead-actions";
+import { proposalPdfResourceUri } from "../finance/proposal-resources";
 
 const proposalPresentationInput = proposalPresentationSchema.omit({ stageNotes: true, studioContactPerson: true });
 const createLeadProposalInput = z.strictObject({
@@ -73,6 +74,7 @@ const leadProposalAction = defineDomainAction({
           status: "issued",
           summary: `${snapshot.projectNumber} · ${snapshot.gross} ${snapshot.currency}`,
           pdfHref: `/api/crm/leads/${request.leadId}/proposals?id=${proposalId}`,
+          pdfResourceUri: proposalPdfResourceUri("crm", proposalId),
         },
       };
     },

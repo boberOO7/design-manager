@@ -92,6 +92,7 @@ const movementSnapshotSchema = z.strictObject({
   accountId: id,
   accountName: z.string(),
   accountCurrency: z.string(),
+  currentAccountBalance: z.string(),
   baseCurrency: z.string(),
   categoryId: id,
   categoryName: z.string(),
@@ -114,24 +115,36 @@ function moneyPreview(value: string, currency: string) {
 
 async function readMovementContext(actor: DomainActor, accountId: string, categoryId: string, direction: "incoming" | "outgoing", date: string) {
   const client = await createClient();
-  const [settings, account, category] = await Promise.all([
+  const [settings, account, category, balances] = await Promise.all([
     client.from("finance_settings").select("base_currency,cutover_date,finalized_at").eq("studio_id", actor.studioId).maybeSingle(),
     client.from("finance_accounts").select("id,name,currency,archived_at").eq("studio_id", actor.studioId).eq("id", accountId).maybeSingle(),
     client.from("finance_categories").select("id,name,direction,nature,default_key,archived_at").eq("studio_id", actor.studioId).eq("id", categoryId).maybeSingle(),
+    client.from("finance_account_balances").select("recorded_balance,currency").eq("studio_id", actor.studioId).eq("id", accountId).maybeSingle(),
   ]);
-  if (settings.error || account.error || category.error) throw new Error("Finance transaction details are unavailable.", { cause: settings.error ?? account.error ?? category.error });
+  if (settings.error || account.error || category.error || balances.error) {
+    throw new Error("Finance transaction details are unavailable.", { cause: settings.error ?? account.error ?? category.error ?? balances.error });
+  }
   if (!settings.data?.finalized_at || !settings.data.base_currency || !account.data || account.data.archived_at || !category.data || category.data.archived_at
     || category.data.direction !== direction || sensitiveCategoryKeys.includes(category.data.default_key as typeof sensitiveCategoryKeys[number])) {
     throw new Error("The selected finance account or category is unavailable.");
   }
-  assertValidDay(date, settings.data.cutover_date);
-  const fx = await resolveFinanceFx(account.data.currency, settings.data.base_currency, date, defaultFinanceReportingSource, "");
-  return { client, settings: settings.data, account: account.data, category: category.data, fx };
+  const financeSettings = settings.data;
+  assertValidDay(date, financeSettings.cutover_date);
+  const fx = await resolveFinanceFx(account.data.currency, financeSettings.base_currency, date, defaultFinanceReportingSource, "");
+  const balance = balances.data;
+  if (!balance || !balance.currency || balance.currency !== account.data.currency) throw new Error("Finance account balance is unavailable.");
+  const currencies = await client.from("finance_currencies").select("code,minor_units")
+    .in("code", [account.data.currency, financeSettings.base_currency]);
+  if (currencies.error) throw new Error("Finance currency precision is unavailable.", { cause: currencies.error });
+  const accountDigits = currencies.data?.find((currency) => currency.code === account.data?.currency)?.minor_units;
+  const baseCurrencyDigits = currencies.data?.find((currency) => currency.code === financeSettings.base_currency)?.minor_units;
+  if (accountDigits === undefined) throw new Error("Finance currency precision is unavailable.");
+  return { client, settings: financeSettings, account: account.data, category: category.data, fx, balance, accountDigits, baseCurrencyDigits };
 }
 
 async function prepareMovement(request: z.infer<typeof movementRequest>, actor: DomainActor): Promise<DomainPreview> {
   assertFinanceAdmin(actor);
-  const { account, category, settings, fx } = await readMovementContext(actor, request.accountId, request.categoryId, request.kind, request.date);
+  const { account, category, settings, fx, balance, accountDigits, baseCurrencyDigits } = await readMovementContext(actor, request.accountId, request.categoryId, request.kind, request.date);
   let projectAttributions: Array<{ projectId: string; name: string; amount: string }> = [];
   if (request.projectReceiptSplits?.length) {
     if (category.nature !== "operating") throw new Error("Project attribution requires an operating receipt.");
@@ -155,6 +168,7 @@ async function prepareMovement(request: z.infer<typeof movementRequest>, actor: 
     accountId: account.id,
     accountName: account.name,
     accountCurrency: account.currency,
+    currentAccountBalance: String(balance.recorded_balance),
     baseCurrency: settings.base_currency,
     categoryId: category.id,
     categoryName: category.name,
@@ -162,6 +176,12 @@ async function prepareMovement(request: z.infer<typeof movementRequest>, actor: 
     fx,
     projectAttributions,
   };
+  const currentBalance = moneyUnits(String(balance.recorded_balance));
+  const movementAmount = moneyUnits(request.amount);
+  const projectedBalance = currentBalance + (request.kind === "incoming" ? movementAmount : -movementAmount);
+  const reportingAmount = baseCurrencyDigits === undefined
+    ? null
+    : indicativeFinanceConversion(request.amount, fx.rate, accountDigits, baseCurrencyDigits);
   return {
     summary: `Record ${request.kind === "incoming" ? "an incoming payment" : "an expense"}`,
     fields: [
@@ -173,7 +193,10 @@ async function prepareMovement(request: z.infer<typeof movementRequest>, actor: 
       ...(request.description ? [{ label: "Description", value: request.description }] : []),
       { label: "Reporting currency", value: settings.base_currency },
       { label: "Exchange rate", value: `${fx.rate} (${fx.source}, ${fx.effectiveDate})` },
-      ...(projectAttributions.length ? [{ label: "Project attribution", value: projectAttributions.map((item) => `${item.name}: ${item.amount} ${account.currency}`).join("; ") }] : []),
+      ...(reportingAmount ? [{ label: "Reporting amount (indicative)", value: moneyPreview(reportingAmount, settings.base_currency) }] : []),
+      ...(projectAttributions.length ? [{ label: "Project attribution", value: projectAttributions.map((item) => `${item.name} (${item.projectId}): ${item.amount} ${account.currency}`).join("; ") }] : []),
+      { label: "Current account balance", value: moneyPreview(String(balance.recorded_balance), account.currency) },
+      { label: "Balance after this entry", value: moneyPreview(moneyText(projectedBalance), account.currency) },
     ],
     snapshot,
   };
@@ -280,15 +303,18 @@ async function executeExpectedItem(request: z.infer<typeof expectedItemRequest>,
 async function prepareSettlement(request: z.infer<typeof settlementRequest>, actor: DomainActor): Promise<DomainPreview> {
   assertFinanceAdmin(actor);
   const client = await createClient();
-  const [settings, account, category, expected] = await Promise.all([
+  const [settings, account, category, expected, balance] = await Promise.all([
     client.from("finance_settings").select("base_currency,cutover_date,finalized_at").eq("studio_id", actor.studioId).maybeSingle(),
     client.from("finance_accounts").select("id,name,currency,archived_at").eq("studio_id", actor.studioId).eq("id", request.accountId).maybeSingle(),
     client.from("finance_categories").select("id,name,direction,nature,default_key,archived_at").eq("studio_id", actor.studioId).eq("id", request.categoryId).maybeSingle(),
-    client.from("finance_mcp_expected_balances").select("id,amount,remaining_amount,settled_amount,currency,direction,category_id,description,due_date,expected_payment_date,version,commitment,certainty,is_established")
+    client.from("finance_mcp_expected_balances").select("id,amount,remaining_amount,settled_amount,currency,direction,category_id,description,due_date,expected_payment_date,version,commitment,certainty,is_established,project_id")
       .eq("studio_id", actor.studioId).eq("id", request.expectedItemId).maybeSingle(),
+    client.from("finance_account_balances").select("recorded_balance,currency").eq("studio_id", actor.studioId).eq("id", request.accountId).maybeSingle(),
   ]);
-  if (settings.error || account.error || category.error || expected.error) throw new Error("Finance settlement details are unavailable.", { cause: settings.error ?? account.error ?? category.error ?? expected.error });
-  if (!settings.data?.finalized_at || !account.data || account.data.archived_at || !account.data.currency || !category.data || category.data.archived_at || !expected.data || !expected.data.currency
+  if (settings.error || account.error || category.error || expected.error || balance.error) {
+    throw new Error("Finance settlement details are unavailable.", { cause: settings.error ?? account.error ?? category.error ?? expected.error ?? balance.error });
+  }
+  if (!settings.data?.finalized_at || !account.data || account.data.archived_at || !account.data.currency || !balance.data || balance.data.currency !== account.data.currency || !category.data || category.data.archived_at || !expected.data || !expected.data.currency
     || category.data.default_key && sensitiveCategoryKeys.includes(category.data.default_key as typeof sensitiveCategoryKeys[number])
     || category.data.direction !== expected.data.direction
     || category.data.nature === "owner_distribution" || expected.data.commitment === "cancelled"
@@ -340,6 +366,10 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
   if (request.allocationAmount && financeAmountUnits(request.allocationAmount, 4) !== financeAmountUnits(appliedAmount, 4)) {
     throw new Error("The requested allocation does not match the canonical settlement amount.");
   }
+  const project = expected.data.project_id
+    ? await client.from("projects").select("id,name").eq("studio_id", actor.studioId).eq("id", expected.data.project_id).maybeSingle()
+    : null;
+  if (project && (project.error || !project.data)) throw new Error("The settlement project is unavailable.");
   const accountCurrency = account.data.currency;
   const explicitSameCurrencyAmount = !settlementFx ? request.allocationAmount : undefined;
   const remainingAfterPayment = explicitSameCurrencyAmount
@@ -351,6 +381,7 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
   const fx = await resolveFinanceFx(account.data.currency, settings.data.base_currency, request.date, defaultFinanceReportingSource, "").catch(() => null);
   const snapshot = {
     expectedItemId: expected.data.id,
+    expectedProjectId: expected.data.project_id ?? null,
     expectedVersion: expected.data.version,
     expectedAmount: String(expected.data.amount),
     expectedRemaining: String(expected.data.remaining_amount),
@@ -363,6 +394,7 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
     expectedPaymentDate: expected.data.expected_payment_date,
     accountId: account.data.id,
     accountCurrency: account.data.currency,
+    currentAccountBalance: String(balance.data.recorded_balance),
     // Keep previously approved explicit same-currency preview fingerprints.
     ...(explicitSameCurrencyAmount ? {} : { appliedAmount }),
     ...(settlementFx ? { settlementFx } : {}),
@@ -379,6 +411,7 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
       { label: "Applied to expected payment", value: moneyPreview(explicitSameCurrencyAmount ?? appliedAmount, expected.data.currency) },
       ...(settlementFx ? [{ label: "Settlement exchange rate", value: `${settlementFx.rate} (${settlementFx.source}, ${settlementFx.effectiveDate}) · ${accountCurrency} to ${expected.data.currency}` }] : []),
       { label: "Expected payment", value: expected.data.description ?? "Expected payment" },
+      ...(project?.data ? [{ label: "Project", value: `${project.data.name} (${project.data.id})` }] : []),
       { label: "Remaining after payment", value: moneyPreview(remainingAfterPayment, expected.data.currency) },
       { label: "Direction", value: expected.data.direction },
       { label: "Account", value: account.data.name },
@@ -387,6 +420,11 @@ async function prepareSettlement(request: z.infer<typeof settlementRequest>, act
       { label: "Description", value: request.description || "None" },
       { label: "Reporting currency", value: settings.data.base_currency },
       { label: "Exchange rate", value: fx ? `${fx.rate} (${fx.source}, ${fx.effectiveDate})` : "Unavailable. The posted ledger amount remains in the account currency." },
+      { label: "Current account balance", value: moneyPreview(String(balance.data.recorded_balance), account.data.currency) },
+      { label: "Account balance after payment", value: moneyPreview(
+        moneyText(moneyUnits(String(balance.data.recorded_balance)) + (expected.data.direction === "incoming" ? moneyUnits(request.amount) : -moneyUnits(request.amount))),
+        account.data.currency,
+      ) },
     ],
     snapshot,
   };
@@ -457,6 +495,7 @@ async function prepareTransfer(request: z.infer<typeof transferRequest>, actor: 
       { label: "Transfer date", value: request.date },
       { label: "From", value: `${source.data.name} · ${request.amount} ${source.data.currency}` },
       { label: "Transfer fee", value: `${request.fee} ${source.data.currency}` },
+      { label: "Total source debit", value: moneyPreview(moneyText(moneyUnits(request.amount) + moneyUnits(request.fee)), source.data.currency) },
       { label: "To", value: `${destination.data.name} · ${request.receivedAmount} ${destination.data.currency}` },
       { label: "Source balance after transfer", value: `${moneyText(sourceAfter)} ${source.data.currency}` },
       { label: "Destination balance after transfer", value: `${moneyText(destinationAfter)} ${destination.data.currency}` },
