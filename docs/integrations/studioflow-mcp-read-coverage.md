@@ -51,6 +51,7 @@ the capability has no corresponding write or read operation.
 | Time-off request, status and approval | Covered | Covered · requests use delegated execution. Cancellation and manager decisions use prepare → execute. | Native acceptance verifies two distinct vacation approvals, cancellation, and rejection with a visible review note. Editing follows the existing cancel-and-refile workflow. Vacation approval count remains database-owned. Request notes stay private. |
 | Saved Work Log, daily submission and aggregates | Covered for saved records | Partial · caller's manual Work Log uses delegated execution. Internal work uses prepare → execute. | Canonical day saver preserves other rows and rechecks the version. Internal work requires administrator permission. Timer-backed dates retain the StudioFlow timer workflow. |
 | Notifications, dashboard, Statistics and Leaderboard | Covered for work inbox and existing reports | Partial · marking one visible work notification read uses delegated execution | Recipient inbox, named periods and administrator report restrictions are unchanged. Dashboard and report writes are not applicable. |
+| Birthday experience | Birthdays remain available through existing Calendar and Team visibility | Browser only · the annual greeting claim has no delegated execution | The dashboard celebration and private claim state are outside the MCP surface. |
 
 ### Studio operations and feedback
 

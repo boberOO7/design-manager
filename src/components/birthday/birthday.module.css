@@ -1,0 +1,313 @@
+.banner,
+.greeting,
+.coworkers {
+  --birthday-ink: #302244;
+  --birthday-copy: #584866;
+  --birthday-accent: #654397;
+  --birthday-sheet: #fffbf7;
+  --birthday-banner: #f2e8ed;
+  --birthday-banner-end: #e5d6e8;
+  --birthday-edge: #d7c8ec;
+  --birthday-hover: #eee4fa;
+}
+
+:global([data-theme="dark"]) .banner,
+:global([data-theme="dark"]) .greeting,
+:global([data-theme="dark"]) .coworkers {
+  --birthday-ink: #faf4ff;
+  --birthday-copy: #f3e5fb;
+  --birthday-accent: #f3c6de;
+  --birthday-sheet: #342736;
+  --birthday-banner: #322635;
+  --birthday-banner-end: #544052;
+  --birthday-edge: #84699a;
+  --birthday-hover: #5b4471;
+}
+
+:global([data-theme="dark"]) .greeting {
+  border: 1px solid var(--birthday-edge);
+}
+
+.greetingLayer {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.greeting {
+  position: relative;
+  width: min(100%, 32.5rem);
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+  border-radius: 1rem;
+  background: var(--birthday-sheet);
+  color: var(--birthday-ink);
+  box-shadow: 0 18px 56px rgb(22 10 36 / 27%), 0 3px 10px rgb(22 10 36 / 15%);
+  text-align: center;
+  pointer-events: auto;
+  transform: translateY(0);
+  opacity: 1;
+  transition: opacity 220ms ease, transform 250ms cubic-bezier(0.23, 1, 0.32, 1), visibility 220ms;
+
+}
+
+.greeting[data-dismissed] {
+  visibility: hidden;
+  transform: translateY(0.375rem);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.greetingArt {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1939 / 811;
+  background: #ba9abc url("/birthday/studio-cake.webp") center / cover no-repeat;
+  pointer-events: none;
+}
+
+/* Place the studio's edible print on the front of the photographed cake. */
+.cakePlaque {
+  position: absolute;
+  top: 58%;
+  left: 37.7%;
+  width: 10.8%;
+  height: 12%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #53312f;
+  color: #fff1c9;
+  box-shadow: inset 0 1px 1px #bc8a76, 0 2px 2px #765649;
+  transform: rotate(2deg);
+}
+
+.cakeLogo {
+  width: 88%;
+  height: 90%;
+}
+
+.greetingCopy {
+  padding: clamp(1.125rem, 3.8vw, 1.625rem) clamp(1rem, 4.5vw, 2.625rem) 1.5rem;
+}
+
+.greeting h2 {
+  margin-block: 0 0.75rem;
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: clamp(1.5625rem, 4.7vw, 2.125rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.greeting p {
+  margin-inline: auto;
+  max-width: 40ch;
+  color: var(--birthday-copy);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.greeting .signature {
+  margin-block-start: 1rem;
+  color: var(--birthday-accent);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.signature::before {
+  display: block;
+  width: 2rem;
+  height: 1px;
+  margin: 0 auto 0.625rem;
+  background: var(--birthday-edge);
+  content: "";
+}
+
+.dismiss {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #fffbf3;
+  color: #39283b;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dismiss:hover {
+    background: #efe4ed;
+    color: #39283b;
+  }
+}
+
+.dismiss:focus-visible {
+  outline: 2px solid var(--birthday-accent);
+  outline-offset: -2px;
+}
+
+.confetti {
+  position: fixed;
+  z-index: 46;
+  inset: 0;
+  contain: paint;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.confetti canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.banner {
+  --art-width: clamp(10rem, 26%, 18rem);
+  position: relative;
+  display: flex;
+  min-height: 6.25rem;
+  align-items: center;
+  overflow: clip;
+  padding: 0.875rem calc(var(--art-width) + 1rem) 0.875rem clamp(1rem, 2vw, 2rem);
+  border: 1px solid var(--birthday-edge);
+  border-radius: var(--ui-radius-panel);
+  background: linear-gradient(105deg, var(--birthday-banner) 25%, var(--birthday-banner-end));
+  color: var(--birthday-ink);
+}
+
+.bannerCopy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.banner h2 {
+  font-family: "Unbounded", system-ui, sans-serif;
+  font-size: clamp(1.125rem, 1.75vw, 1.5rem);
+  line-height: 1.24;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+
+.banner p {
+  margin-top: 0.3rem;
+  font-size: 0.875rem;
+  color: var(--birthday-copy);
+}
+
+.bannerArt {
+  position: absolute;
+  width: var(--art-width);
+  aspect-ratio: 2172 / 724;
+  inset-inline-end: clamp(0.4rem, 2.25vw, 2.75rem);
+  top: 50%;
+  transform: translateY(-50%);
+  background: url("/birthday/birthday-invitation.webp") center / contain no-repeat;
+  pointer-events: none;
+}
+
+.invitationLogo {
+  position: absolute;
+  left: 72.5%;
+  top: 35%;
+  width: 11%;
+  height: 17%;
+  color: #694659;
+  transform: rotate(14deg);
+}
+
+@media (max-width: 38rem) {
+  .banner {
+    --art-width: 9.5rem;
+    padding-inline-end: 5.5rem;
+  }
+  .bannerArt {
+    inset-inline-end: -0.5rem;
+    top: auto;
+    bottom: 0.15rem;
+    transform: none;
+    mask-image: linear-gradient(to right, transparent 30%, #000 58%);
+  }
+}
+
+.coworkers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 0.875rem;
+}
+
+.coworkers h2 {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.coworkers h2 svg {
+  flex: none;
+  color: var(--birthday-accent);
+}
+
+.coworkers ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.coworkers li { min-width: 0; max-width: 100%; }
+
+.coworkers a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--ui-radius-control);
+  transition: background-color 180ms ease;
+}
+
+.coworkers a > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.coworkers a:hover { background: var(--ui-surface-muted); }
+.coworkers a:focus-visible { outline: 2px solid var(--ui-focus); }
+
+@media (max-width: 36rem) {
+  .coworkers ul { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .greeting, .greeting[data-dismissed], .dismiss, .coworkers a { transform: none; transition: none; }
+  .confetti { display: none; }
+}
+@font-face {
+  font-family: "Unbounded";
+  src: url("/fonts/unbounded/Unbounded-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+

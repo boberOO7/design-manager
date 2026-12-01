@@ -19,6 +19,9 @@ import { getLocalizedCityName } from "@/lib/city-provider";
 import { getCountryName, isCountryCode } from "@/lib/countries";
 import { APPLICATION_TIME_ZONE } from "@/lib/calendar";
 import { defaultLocale, isAppLocale } from "@/i18n/config";
+import { isBirthdayToday } from "@/lib/birthday-experience";
+import { getBirthdayPreviewUserId } from "@/lib/birthday-preview";
+import { getKyivDateOnly } from "@/lib/validation/project";
 
 export async function generateMetadata() {
   const t = await getTranslations("EmployeeProfile");
@@ -40,7 +43,10 @@ export default async function EmployeeProfilePage({ params, searchParams }: {
   const isColleague = !isOwn && !isAdmin;
   const showNotes = isAdmin && query.view === "notes";
   const profile = person.profile;
-  const ownProfile = isOwn ? await getCurrentUserProfile() : null;
+  const [ownProfile, birthdayPreviewUserId] = isOwn
+    ? await Promise.all([getCurrentUserProfile(), getBirthdayPreviewUserId()])
+    : [null, null];
+  const birthday = person.is_active && profile.is_active && (birthdayPreviewUserId === userId || isBirthdayToday(profile.birth_date, getKyivDateOnly()));
   const profileSettings = ownProfile ? <ProfileAvatarEditor avatarUrl={ownProfile.avatar_url} birthDate={ownProfile.birth_date} city={ownProfile.city} cityGeoNamesId={ownProfile.city_geonames_id} countryCode={ownProfile.country_code} fullName={ownProfile.full_name} joinedAt={person.joined_at} notificationPopupsEnabled={ownProfile.notification_popups_enabled} notificationSoundEnabled={ownProfile.notification_sound_enabled} systemRole={person.system_role === "admin" ? "admin" : "employee"} userId={userId} />
     : isAdmin && !isOwn && person.is_active ? <StudioMemberProfileSettings birthDate={profile.birth_date} city={profile.city} cityGeoNamesId={profile.city_geonames_id} countryCode={profile.country_code} fullName={profile.full_name} jobTitle={profile.job_title} joinedAt={person.joined_at} systemRole={person.system_role === "admin" ? "admin" : "employee"} userId={userId} /> : null;
   const appLocale = isAppLocale(locale) ? locale : defaultLocale;
@@ -99,7 +105,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: {
     </div>
 
     <section className="grid items-center gap-5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-7" aria-labelledby="employee-name">
-      {ownProfile ? <ProfilePhotoEditor avatarUrl={ownProfile.avatar_url} fullName={ownProfile.full_name} userId={userId} /> : <UserAvatar imageUrl={profile.avatar_url} name={profile.full_name} size="directoryPortrait" decorative className="size-28 rounded-[1.25rem] text-4xl sm:size-40 sm:rounded-[1.5rem] sm:text-5xl" />}
+      {ownProfile ? <ProfilePhotoEditor avatarUrl={ownProfile.avatar_url} birthday={birthday} fullName={ownProfile.full_name} userId={userId} /> : <UserAvatar birthday={birthday} imageUrl={profile.avatar_url} name={profile.full_name} size="profile" decorative className="size-28 rounded-[1.25rem] text-4xl sm:size-40 sm:rounded-[1.5rem] sm:text-5xl" />}
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 id="employee-name" className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere] text-[1.875rem] leading-tight font-semibold tracking-tight text-[var(--ui-text)] sm:text-[2.125rem]">{profile.full_name}</h1>{profileSettings}{isOwn ? <Link href="/settings/ai-integrations" className={`inline-flex min-h-9 items-center gap-2 rounded-[var(--ui-radius-control)] px-2 text-sm font-medium text-[var(--ui-text-muted)] transition-colors duration-200 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] ${focusClass}`}><PlugZap className="size-4" aria-hidden="true" />{account("integrations")}</Link> : null}</div>
         {profile.job_title ? <p className="mt-2 text-lg text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{jobTitleKey ? roles(jobTitleKey) : profile.job_title}</p> : null}

@@ -11,6 +11,9 @@ import { getCountryName, isCountryCode } from "@/lib/countries";
 import { defaultLocale, isAppLocale } from "@/i18n/config";
 import { TeamDirectory } from "@/components/team/team-directory";
 import { formatDateOnlyDayMonth } from "@/lib/utils";
+import { isBirthdayToday } from "@/lib/birthday-experience";
+import { getBirthdayPreviewUserId } from "@/lib/birthday-preview";
+import { getKyivDateOnly } from "@/lib/validation/project";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Team");
@@ -18,18 +21,24 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function TeamPage() {
-  const [t, roles, locale, adminMembership] = await Promise.all([
+  const [t, roles, locale, adminMembership, birthdayPreviewUserId] = await Promise.all([
     getTranslations("Team"),
     getTranslations("Roles"),
     getLocale(),
     getActiveStudioAdmin(),
+    getBirthdayPreviewUserId(),
   ]);
   const teamMembers = await getCurrentStudioTeam(Boolean(adminMembership));
+  const today = getKyivDateOnly();
   const appLocale = isAppLocale(locale) ? locale : defaultLocale;
-  const directoryMembers = await Promise.all(teamMembers.map(async (member) => {
+  const directoryMembers = await Promise.all(teamMembers.map(async ({ profileIsActive, birth_date, ...member }) => {
     const city = await getLocalizedCityName({ city: member.city, geonamesId: member.city_geonames_id, locale: appLocale });
+    const canEditBirthDate = adminMembership && member.is_active && member.id !== adminMembership.authenticatedUserId;
     return {
       ...member,
+      birth_date: canEditBirthDate ? birth_date : null,
+      birthday: member.is_active && profileIsActive && (member.id === birthdayPreviewUserId || isBirthdayToday(birth_date, today)),
+      birthdayLabel: birth_date ? formatDateOnlyDayMonth(birth_date, appLocale) : null,
       location: city && isCountryCode(member.country_code)
         ? `${city}, ${getCountryName(member.country_code, appLocale)}`
         : null,
@@ -46,7 +55,7 @@ export default async function TeamPage() {
 
       {adminMembership ? <InviteEmployeeForm /> : null}
 
-      <TeamDirectory currentUserId={adminMembership?.authenticatedUserId ?? null} isAdmin={isAdmin} members={directoryMembers.map((member) => ({ ...member, birthdayLabel: formatDateOnlyDayMonth(member.birth_date, appLocale), editableJobTitle: member.job_title, jobTitle: member.job_title ? (() => { const key = getCanonicalRoleTranslationKey(member.job_title); return key ? roles(key) : member.job_title; })() : null, roleLabel: member.system_role === "admin" ? roles("administrator") : t("employee"), systemRole: member.system_role }))} />
+      <TeamDirectory currentUserId={adminMembership?.authenticatedUserId ?? null} isAdmin={isAdmin} members={directoryMembers.map((member) => ({ ...member, editableJobTitle: member.job_title, jobTitle: member.job_title ? (() => { const key = getCanonicalRoleTranslationKey(member.job_title); return key ? roles(key) : member.job_title; })() : null, roleLabel: member.system_role === "admin" ? roles("administrator") : t("employee"), systemRole: member.system_role }))} />
     </div>
   );
 }

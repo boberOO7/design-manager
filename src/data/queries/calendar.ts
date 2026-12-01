@@ -1,4 +1,5 @@
 import "server-only";
+import { queryActiveCalendarMembers } from "@/data/queries/calendar-members";
 import { STUDIO_DAY_OFF_COLUMNS, studioDayOffItem } from "@/lib/studio-days-off";
 
 import { taskBlockMinutes, taskBlocksMinutes, taskTimeBlocksSchema } from "@/lib/task-work-timeline";
@@ -98,12 +99,7 @@ export async function getCalendarStreams({ start, end }: CalendarQueryInput): Pr
     .eq("studio_id", membership.studio_id)
     .eq("is_active", true);
 
-  const systemMembersPromise = supabase
-    .from("studio_members")
-    .select("id, user_id, joined_at, profile:profiles!studio_members_user_id_fkey!inner(id, full_name, avatar_url, birth_date, is_active)")
-    .eq("studio_id", membership.studio_id)
-    .eq("is_active", true)
-    .eq("profile.is_active", true);
+  const systemMembersPromise = queryActiveCalendarMembers(supabase, membership.studio_id);
 
   const payrollPromise = isAdmin
     ? supabase.from("finance_payroll_calendar").select("*").eq("studio_id", membership.studio_id).gte("payment_date", start).lte("payment_date", end)

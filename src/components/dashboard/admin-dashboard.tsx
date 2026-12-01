@@ -16,7 +16,7 @@ import { getAdminDashboardMetrics } from "@/lib/dashboard-presentation";
 import { formatFinanceDecimal } from "@/lib/finance";
 import { getCanonicalRoleTranslationKey } from "@/lib/professional-roles";
 
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { BlueprintRows, MetricBlueprint } from "./dashboard-blueprint";
 import { DashboardReady } from "./dashboard-motion";
 import { AttentionFeed, UpcomingFeed, type AttentionItem } from "./dashboard-feeds";
@@ -29,7 +29,7 @@ export type AdminDashboardSources = {
   finance: Promise<DashboardFinance>;
 };
 
-export async function AdminDashboardView(sources: AdminDashboardSources) {
+export async function AdminDashboardView({ birthday, ...sources }: AdminDashboardSources & { birthday?: ReactNode }) {
   const t = await getTranslations("Dashboard");
   return <div className="space-y-5" data-dashboard-shell="streaming">
     <section className="space-y-3"><h1 className="text-2xl font-semibold tracking-tight text-[var(--ui-text)]">{t("title")}</h1>
@@ -39,6 +39,7 @@ export async function AdminDashboardView(sources: AdminDashboardSources) {
         <Suspense fallback={<><MetricBlueprint labelKey="metricExpectedInflow" /><MetricBlueprint labelKey="metricProfitLoss" /></>}><FinanceMetrics pending={sources.finance} /></Suspense>
       </MetricPanel>
     </section>
+    {birthday}
     <Suspense fallback={null}><FinanceStatus pending={sources.finance} /></Suspense>
     <div className="grid items-start gap-4 xl:grid-cols-12">
       <div className="grid min-w-0 content-start gap-4 xl:col-span-7">

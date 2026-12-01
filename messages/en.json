@@ -1,4 +1,15 @@
 {
+  "Birthday": {
+    "todayTitle": "Happy birthday, {name}!",
+    "belatedTitle": "Happy belated birthday, {name}!",
+    "todayMessage": "Here’s to a day spent doing what you love, and a year with more moments worth keeping.",
+    "belatedMessage": "We hope you got to celebrate your way. Here’s to good surprises and more time for what you love in the year ahead.",
+    "signature": "Warmly, your team at {studio}",
+    "dismiss": "Dismiss birthday greeting",
+    "bannerMessage": "Your team at {studio} is celebrating with you today.",
+    "coworkersTitle": "Birthdays today",
+    "previewToggle": "Birthday preview (Dev)"
+  },
   "Common": {
     "close": "Close",
     "skipToContent": "Skip to main content",

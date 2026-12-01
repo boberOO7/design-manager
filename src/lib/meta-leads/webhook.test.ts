@@ -54,6 +54,21 @@ describe("Meta webhook trust boundary", () => {
     expect((await POST(delivery(event("123", { studio_id: "attacker", created_time: 1760000000 })))).status).toBe(200);
     expect(mocks.enqueue).toHaveBeenCalledWith([{ leadgen_id: "456", form_id: "789", ad_id: undefined, submitted_at: new Date(1760000000000).toISOString() }]);
   });
+  it("preserves numeric Meta IDs exactly, including IDs larger than JavaScript's safe integer range", async () => {
+    vi.stubEnv("META_PAGE_ID", "9007199254740993");
+    const body = `{"object":"page","entry":[{"id":9007199254740993,"changes":[{"field":"leadgen","value":{
+      "page_id":9007199254740993,"leadgen_id":9007199254740995,"form_id":789,"ad_id":9007199254740997,"created_time":1760000000
+    }}]}]}`;
+
+    expect((await POST(delivery(body))).status).toBe(200);
+    expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith([{
+      leadgen_id: "9007199254740995", form_id: "789", ad_id: "9007199254740997",
+      submitted_at: "2025-10-09T08:53:20.000Z",
+    }]);
+    expect((await POST(delivery(body.replace('"page_id":9007199254740993', '"page_id":9007199254740992')))).status).toBe(403);
+    expect((await POST(delivery(body.replace('"leadgen_id":9007199254740995', '"leadgen_id":456.1')))).status).toBe(400);
+    expect(mocks.enqueue).toHaveBeenCalledOnce();
+  });
   it("acknowledges only after durable enqueue resolves, and returns a retryable status on DB failure", async () => {
     let release: (value: number) => void = () => {};
     mocks.enqueue.mockImplementationOnce(() => new Promise<number>(resolve => { release = resolve; }));

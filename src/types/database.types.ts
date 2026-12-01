@@ -12800,6 +12800,12 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      claim_birthday_greeting: {
+        Args: { p_studio_id: string }
+        Returns: {
+          occasion: string
+        }[]
+      }
       claim_google_calendar_reconciliation_jobs: {
         Args: { p_limit?: number }
         Returns: {

@@ -341,6 +341,16 @@ future payroll generation from the next service month; existing and earned
 obligations remain. Restoring access does not restart compensation. See
 [Finance](finance.md) for explicit schedule renewal and settlement.
 
+## Birthday experience
+
+The private, per-person birthday greeting is claimed once per occurrence year
+through an atomic database insert. The protected browser shell claims it when
+visible, from the birthday through the next seven days in `Europe/Kyiv`, using
+Calendar's February 28 observance in non-leap years. The dashboard and festive
+avatars use the same day-of rule and active studio membership visibility.
+The greeting has no inbox entry and the claim state is private to the browser
+workflow.
+
 ## Notifications
 
 Notifications are persistent, recipient-private, database-generated operational

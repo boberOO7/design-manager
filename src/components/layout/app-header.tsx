@@ -13,7 +13,7 @@ import { getNotificationData } from "@/data/queries/notifications";
 import { getCanonicalRoleTranslationKey } from "@/lib/professional-roles";
 import type { Profile, SystemRole } from "@/types";
 
-export async function AppHeader({ crmAttentionCount, joinedAt, leaderboardVisibleToEmployees, profile, systemRole }: { crmAttentionCount: number; joinedAt: string | null; leaderboardVisibleToEmployees: boolean; profile: Profile | null; systemRole: SystemRole }) {
+export async function AppHeader({ birthday, crmAttentionCount, joinedAt, leaderboardVisibleToEmployees, profile, systemRole }: { birthday?: boolean; crmAttentionCount: number; joinedAt: string | null; leaderboardVisibleToEmployees: boolean; profile: Profile | null; systemRole: SystemRole }) {
   const [t, roles] = await Promise.all([
     getTranslations("Account"),
     getTranslations("Roles"),
@@ -48,7 +48,7 @@ export async function AppHeader({ crmAttentionCount, joinedAt, leaderboardVisibl
       <div data-header-identity className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial lg:gap-3">
         <MobileNavigation account={{ fullName: profile.full_name, roleLabel, href: `/team/${profile.id}` }} crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={leaderboardVisibleToEmployees} systemRole={systemRole} />
         <Link data-header-profile href={`/team/${profile.id}`} aria-label={t("viewProfile")} title={`${profile.full_name} · ${roleLabel}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--ui-radius-control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2 lg:flex-initial lg:gap-3">
-          <UserAvatar imageUrl={profile.avatar_url} name={profile.full_name} size="header" decorative />
+          <UserAvatar birthday={birthday} imageUrl={profile.avatar_url} name={profile.full_name} size="header" decorative />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-[var(--ui-text)]">{profile.full_name}</p>
             <p className="truncate text-xs text-[var(--ui-text-muted)]">{roleLabel}</p>

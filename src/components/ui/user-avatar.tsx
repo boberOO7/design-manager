@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { getAvatarImageUrl, getUserInitials } from "@/lib/user-avatar";
 import { cn } from "@/lib/utils";
+import styles from "./user-avatar.module.css";
 
 const sizeClassName = {
   sm: "size-8 text-xs",
@@ -20,6 +21,7 @@ const sizeClassName = {
 export type UserAvatarSize = keyof typeof sizeClassName;
 
 type UserAvatarProps = {
+  birthday?: boolean;
   className?: string;
   decorative?: boolean;
   imageUrl?: string | null;
@@ -28,6 +30,7 @@ type UserAvatarProps = {
 };
 
 export function UserAvatar({
+  birthday = false,
   className,
   decorative = false,
   imageUrl,
@@ -39,6 +42,20 @@ export function UserAvatar({
   const initials = getUserInitials(name);
   const hasImage = Boolean(resolvedImageUrl) && failedImageUrl !== resolvedImageUrl;
   const accessibleName = name?.trim();
+  const showHat = birthday && (size === "md" || size === "lg" || size === "profile" || size === "header" || size === "directoryPortrait");
+  const face = hasImage ? (
+    // Profile image hosts are user-managed and are not restricted to a configured Next Image remote pattern.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      alt=""
+      className="size-full object-cover"
+      key={resolvedImageUrl}
+      onError={() => {
+        if (resolvedImageUrl) setFailedImageUrl(resolvedImageUrl);
+      }}
+      src={resolvedImageUrl}
+    />
+  ) : initials;
 
   return (
     <span
@@ -46,24 +63,17 @@ export function UserAvatar({
       aria-label={decorative || !accessibleName ? undefined : accessibleName}
       role={decorative || !accessibleName ? undefined : "img"}
       className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full border border-[var(--ui-border-strong)] bg-[var(--ui-surface-muted)] font-semibold text-[var(--ui-text-secondary)]",
+        "inline-flex shrink-0 select-none items-center justify-center rounded-full border border-[var(--ui-border-strong)] bg-[var(--ui-surface-muted)] font-semibold text-[var(--ui-text-secondary)]",
+        showHat ? "relative overflow-visible" : "overflow-hidden",
+        showHat && size === "header" && styles.birthdayHeader,
         sizeClassName[size],
         className,
       )}
     >
-      {hasImage ? (
-        // Profile image hosts are user-managed and are not restricted to a configured Next Image remote pattern.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          alt=""
-          className="size-full object-cover"
-          key={resolvedImageUrl}
-          onError={() => {
-            if (resolvedImageUrl) setFailedImageUrl(resolvedImageUrl);
-          }}
-          src={resolvedImageUrl}
-        />
-      ) : initials}
+      {showHat ? <>
+        <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-[inherit]">{face}</span>
+        <span aria-hidden="true" className={styles.birthdayHat} data-birthday-hat={size} />
+      </> : face}
     </span>
   );
 }

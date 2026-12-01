@@ -8,7 +8,7 @@ const taskMessages = ["Tasks", "ReviewTimer", "Checklists", "Templates", "Status
 
 export const messageScopes = {
   root: ["Common", "Account"],
-  shell: ["Navigation", "Notifications", "CitySearch", "WorkLog", "TaskStages", "ReviewTimer"],
+  shell: ["Navigation", "Notifications", "CitySearch", "WorkLog", "TaskStages", "ReviewTimer", "Birthday"],
   dashboard: ["Dashboard", "OfficeAssignments", ...taskMessages],
   projects: ["Projects", "ProjectForm", "ProjectTypes", "ProjectWorkspace", "Workspace", "StageConfiguration", "StageTaskEditor", "BoardTaskCard", "ProjectTemplates", "Team", "Calendar", ...taskMessages],
   tasks: ["OfficeAssignments", ...taskMessages],

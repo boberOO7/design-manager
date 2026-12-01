@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { DashboardBlueprint } from "@/components/dashboard/dashboard-blueprint";
+import { BirthdayDashboard } from "@/components/birthday/birthday-dashboard";
 import { DashboardReady } from "@/components/dashboard/dashboard-motion";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CalendarDays, CircleAlert } from "lucide-react";
@@ -26,20 +27,21 @@ export default async function DashboardPage() {
   if (!context) return <div className="space-y-8"><PageHeader title={t("title")} description={t("loginDescription")} /><EmptyState compact title={t("loginRequired")} /></div>;
   // A single task promise owns schedule refresh and the dependent reads for this request.
   const dashboard = getDashboard();
-  if (context.membership.system_role !== "admin") return <Suspense fallback={<DashboardBlueprint employee />}><EmployeeStream pending={dashboard} /></Suspense>;
+  const birthday = <Suspense fallback={null}><BirthdayDashboard {...context} /></Suspense>;
+  if (context.membership.system_role !== "admin") return <Suspense fallback={<DashboardBlueprint employee />}><EmployeeStream birthday={birthday} pending={dashboard} /></Suspense>;
   const administration = getDashboardAdministration(context.today);
   const operations = getDashboardOperationalSignals(context.today);
   const finance = getDashboardFinanceSummary();
-  return <AdminDashboardView dashboard={dashboard.then(value => value?.kind === "admin" ? value : null)} administration={administration} operations={operations} finance={finance} />;
+  return <AdminDashboardView birthday={birthday} dashboard={dashboard.then(value => value?.kind === "admin" ? value : null)} administration={administration} operations={operations} finance={finance} />;
 }
 
-async function EmployeeStream({ pending }: { pending: ReturnType<typeof getDashboard> }) {
+async function EmployeeStream({ birthday, pending }: { birthday: ReactNode; pending: ReturnType<typeof getDashboard> }) {
   const dashboard = await pending;
   const t = await getTranslations("Dashboard");
-  return dashboard?.kind === "employee" ? <DashboardReady name="employee"><Employee dashboard={dashboard} /></DashboardReady> : <EmptyState compact title={t("loginRequired")} />;
+  return dashboard?.kind === "employee" ? <DashboardReady name="employee"><Employee birthday={birthday} dashboard={dashboard} /></DashboardReady> : <EmptyState compact title={t("loginRequired")} />;
 }
 
-async function Employee({ dashboard }: { dashboard: EmployeeDashboard }) {
+async function Employee({ birthday, dashboard }: { birthday: ReactNode; dashboard: EmployeeDashboard }) {
   const [t, status, locale] = await Promise.all([getTranslations("Dashboard"), getTranslations("Status"), getLocale()]);
   const myWork = selectAdminMyWork(dashboard.myTasks, dashboard.myAssignments, dashboard.today);
   const upcoming = selectAdminUpcoming([
@@ -48,6 +50,7 @@ async function Employee({ dashboard }: { dashboard: EmployeeDashboard }) {
   ], dashboard.today);
   return <div className="space-y-5">
     <DashboardOverview metrics={getEmployeeDashboardMetrics(dashboard.metrics, locale, dashboard.productivityVisible)} />
+    {birthday}
     <div className="grid items-start gap-4 xl:grid-cols-12">
       <div className="grid min-w-0 content-start gap-4 xl:col-span-7">
         {dashboard.attention.length ? <DashboardSection title={t("needsAttention")}><ul className="mx-3 flex flex-wrap gap-2">{dashboard.attention.map((item) => {

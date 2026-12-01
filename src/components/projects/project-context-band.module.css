@@ -101,6 +101,7 @@
 :global(html[data-motion="off"]) .projectAction { transition: none; }
 
 .mobileSummary { display: none; }
+.mobileLocation { display: none; }
 .desktopNotice:empty { display: none; }
 @media (width < 640px) {
   .toolbar { padding: 4px 12px 0; }
@@ -110,6 +111,7 @@
   .title { width: 100%; font-size: 20px; line-height: 1.25; }
   .statuses { gap: 8px; }
   .desktopMetadata, .desktopNotice { display: none; }
+  .mobileLocation { display: flex; margin-top: 6px; }
   .identityFooter { margin-top: 8px; }
   .projectLinks { width: 100%; }
   .projectActions, .projectActions:has(> :nth-child(3)) { display: flex; width: max-content; min-width: 100%; margin: 0; gap: 6px; }

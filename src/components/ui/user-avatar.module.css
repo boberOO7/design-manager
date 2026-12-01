@@ -1,0 +1,35 @@
+.birthdayHeader {
+  margin-block-start: 0.875rem;
+}
+
+@media (width >= 64rem) {
+  .birthdayHeader {
+    margin-block-start: 0.625rem;
+  }
+}
+
+.birthdayHat {
+  position: absolute;
+  inset-block-end: 73%;
+  inset-inline-start: 68%;
+  inline-size: 43%;
+  aspect-ratio: 156 / 235;
+  background: url("/birthday/party-hat.webp") center / contain no-repeat;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+.birthdayHat[data-birthday-hat="header"] {
+  inset-block-end: 76%;
+  inline-size: 45%;
+}
+
+.birthdayHat[data-birthday-hat="directoryPortrait"] {
+  inline-size: 33%;
+}
+
+.birthdayHat[data-birthday-hat="profile"] {
+  inset-block-end: 88%;
+  inset-inline-start: 72%;
+  inline-size: 35%;
+}

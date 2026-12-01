@@ -13,6 +13,11 @@ import { PushLifecycle } from "@/components/layout/push-lifecycle";
 import { headers } from "next/headers";
 import { PROJECTS_PREFETCH_HEADER } from "@/lib/projects-prefetch-request";
 import { PageNavigation } from "@/components/layout/page-navigation";
+import { BirthdayDayRefresh, BirthdayGreeting } from "@/components/birthday/birthday-visit";
+import { getBirthdayGreetingOccurrence } from "@/lib/birthday-experience";
+import { getBirthdayPreviewUserId } from "@/lib/birthday-preview";
+import { addCalendarDays, zonedWallTimeToIso } from "@/lib/calendar";
+import { getKyivDateOnly } from "@/lib/validation/project";
 
 export const dynamic = "force-dynamic";
 
@@ -45,23 +50,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   const studio = access.membership;
-  const [profile, crmAttentionCount, reviewTimer] = await Promise.all([
+  const [profile, crmAttentionCount, reviewTimer, birthdayPreviewUserId] = await Promise.all([
     getCurrentUserProfile(),
     studio.system_role === "admin" ? getCrmOverdueLeadFollowUpCount() : Promise.resolve(0),
     // Timer synchronization can enqueue labor writes; speculative Projects reads must not run it.
     projectsPrefetch ? Promise.resolve(null) : getReviewTimerSnapshot().catch(() => null),
+    getBirthdayPreviewUserId(),
   ]);
   if (!profile) throw new Error("Authenticated user with active studio membership is missing a Profile.");
+  const today = getKyivDateOnly();
+  const birthdayOccurrence = getBirthdayGreetingOccurrence(profile.birth_date, today);
+  const birthdayPreview = birthdayPreviewUserId === profile.id;
+  const nextMidnight = Date.parse(zonedWallTimeToIso(`${addCalendarDays(today, 1)}T00:00`));
 
   return (
     <DomainMessages scope="shell">
     <PushLifecycle key={studio.authenticatedUserId} userId={studio.authenticatedUserId} />
+    <BirthdayDayRefresh nextMidnight={nextMidnight} />
     <ReviewTimerProvider key={`${studio.studio_id}:${studio.authenticatedUserId}`} initialSnapshot={reviewTimer}>
     <div className="flex min-h-screen bg-[var(--ui-page)] text-[var(--ui-text)] lg:h-dvh lg:overflow-hidden">
       <a href="#main-content" className="sr-only z-[60] rounded-[var(--ui-radius-control)] bg-[var(--ui-action-primary)] px-4 py-3 text-sm font-semibold text-[var(--ui-action-primary-text)] focus:not-sr-only focus:fixed focus:left-4 focus:top-4">{t("skipToContent")}</a>
+      {birthdayOccurrence || birthdayPreview ? <BirthdayGreeting key={`${studio.studio_id}:${profile.id}:${birthdayPreview ? "preview" : birthdayOccurrence}`} name={profile.full_name} preview={birthdayPreview} studioName={studio.studioName} studioId={studio.studio_id} userId={profile.id} /> : null}
       <AppSidebar crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} systemRole={studio.system_role} />
       <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-        <AppHeader crmAttentionCount={crmAttentionCount} joinedAt={studio.joined_at} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} profile={profile} systemRole={studio.system_role} />
+        <AppHeader birthday={birthdayPreview || birthdayOccurrence === today} crmAttentionCount={crmAttentionCount} joinedAt={studio.joined_at} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} profile={profile} systemRole={studio.system_role} />
         <PageNavigation>{children}</PageNavigation>
       </div>
     </div>

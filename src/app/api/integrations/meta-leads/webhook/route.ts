@@ -25,13 +25,21 @@ const leadgen = z.object({
   leadgen_id: metaId, page_id: metaId.optional(), form_id: metaId.optional(), ad_id: metaId.optional(),
   created_time: z.number().int().nonnegative().max(253402300799).optional(),
 });
+const webhookIdFields = new Set(["id", "leadgen_id", "page_id", "form_id", "ad_id"]);
 
 export async function POST(request: Request) {
   try {
     const raw = new Uint8Array(await request.arrayBuffer());
     if (!validMetaSignature(raw, request.headers.get("x-hub-signature-256"))) return new Response("Forbidden", { status: 403 });
     let body: unknown;
-    try { body = JSON.parse(new TextDecoder().decode(raw)); }
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw), (key, value: unknown, context?: { source: string }) => {
+        if (typeof value !== "number" || !webhookIdFields.has(key)) return value;
+        // Meta can send IDs as JSON numbers. Read the original digits before
+        // the rounded JavaScript number can become a different ID.
+        return context?.source ?? (Number.isSafeInteger(value) ? String(value) : value);
+      });
+    }
     catch { return new Response("Invalid payload", { status: 400 }); }
     const parsed = envelope.safeParse(body);
     if (!parsed.success) return new Response("Invalid payload", { status: 400 });

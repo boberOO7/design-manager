@@ -25,4 +25,15 @@ describe("UserAvatar sizing", () => {
     expect(chip).toContain("size-5");
     expect(stack).toContain("size-7");
   });
+
+  it("keeps the original avatar image and leaves dense sizes undecorated", () => {
+    const imageUrl = "https://example.test/ada.jpg";
+    const header = renderToStaticMarkup(<UserAvatar birthday imageUrl={imageUrl} name="Ada Lovelace" size="header" />);
+    expect(header).toContain(`src="${imageUrl}"`);
+    expect(header).toContain("data-birthday-hat");
+    expect(header).toContain('aria-label="Ada Lovelace"');
+    for (const size of ["sm", "board", "boardCard", "projectList"] as const) {
+      expect(renderToStaticMarkup(<UserAvatar birthday name="Ada Lovelace" size={size} />)).not.toContain("data-birthday-hat");
+    }
+  });
 });

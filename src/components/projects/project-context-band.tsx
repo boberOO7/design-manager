@@ -70,7 +70,9 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
   const { progress } = summary;
   const health = getProjectHealth({ projectStatus: status, projectDueDate: project.due_date, progress });
   const healthStyle = getProjectHealthBadgeStyle(health.health);
-  const location = [project.city, getCountryName(project.country_code, locale)].filter(Boolean).join(", ");
+  const siteAddress = project.site_address?.trim();
+  const cityAndCountry = [project.city, getCountryName(project.country_code, locale)].filter(Boolean).join(", ");
+  const location = [project.city, siteAddress, getCountryName(project.country_code, locale)].filter(Boolean).join(", ");
   const ProjectTypeIcon = isProjectTypeKey(project.project_type) ? PROJECT_TYPE_ICONS[project.project_type] : null;
   const healthReason = health.health === "needs_attention" ? progress.overdueTaskCount > 0
       ? projectWorkspace("overdueTasks", { count: progress.overdueTaskCount })
@@ -78,15 +80,15 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
       : projectWorkspace("highPriorityTasks", { count: progress.highPriorityOpenTaskCount })
     : health.health === "deadline_soon" && project.due_date ? projectMessages("projectDeadline", { date: formatDateOnly(project.due_date, locale) }) : null;
 
-  const metadata = <dl className={styles.metadata}>
+  const metadata = (mobile = false) => <dl className={styles.metadata}>
     {project.project_type ? <div><dt className="sr-only">{t("projectType")}</dt><dd className="font-medium">{ProjectTypeIcon ? <ProjectTypeIcon aria-hidden="true" /> : null}{getProjectTypeDisplayName(project.project_type, project.project_type_custom, projectTypes) ?? common("notAvailable")}</dd></div> : null}
     {project.client_name ? <div><dt className="sr-only">{form("clientName")}</dt><dd><Building2 aria-hidden="true" />{project.client_name}</dd></div> : null}
-    {location ? <div><dt className="sr-only">{form("city")}</dt><dd><MapPin aria-hidden="true" />{location}</dd></div> : null}
+    {(mobile ? cityAndCountry : location) ? <div><dt className="sr-only">{form(!mobile && siteAddress ? "siteAddress" : "city")}</dt><dd><MapPin aria-hidden="true" />{mobile ? cityAndCountry : location}</dd></div> : null}
     {calendarTimeSummary ? <div><dt className="sr-only">{projectWorkspace("siteVisits")}</dt><dd><MapPin aria-hidden="true" /><span>{projectWorkspace("siteVisits")}: {calendarTimeSummary}</span></dd></div> : null}
   </dl>;
   const pausedNotice = !isArchived && isPaused ? <div className={styles.paused}><Pause aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><div><p className="font-semibold">{projectMessages("pausedBannerTitle")}</p><p className="mt-0.5 leading-5 text-[var(--ui-text-secondary)]">{projectMessages("pausedBannerDescription")}</p></div></div> : null;
   const mobileSummary = <div className={styles.mobileSummary}>
-    {navigation?.view !== "overview" ? <>{metadata}<dl className={styles.summaryFacts}>
+    {navigation?.view !== "overview" ? <>{metadata(true)}<dl className={styles.summaryFacts}>
       <div><dt>{projectWorkspace("directions.objectArea")}</dt><dd>{formatNumber(project.total_area_m2, locale)} м²</dd></div>
       <div><dt>{projectWorkspace("planDates")}</dt><dd>{project.start_date ? formatDateOnly(project.start_date, locale) : common("notAvailable")} — {project.due_date ? formatDateOnly(project.due_date, locale) : common("notAvailable")}</dd></div>
     </dl></> : null}
@@ -107,7 +109,8 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
           {!isArchived ? <Badge className={healthStyle.className} label={projectMessages(PROJECT_LIST_HEALTH_LABEL_KEYS[health.health])} title={healthReason ?? undefined} /> : null}
         </div>
       </div>
-      <div className={styles.identityFooter}><div className={styles.desktopMetadata}>{metadata}</div>{projectNavigation ? <ScrollableTabs activeKey={navigation?.view ?? "board"} className={styles.projectLinks}>{projectNavigation}</ScrollableTabs> : null}</div>
+      {siteAddress ? <dl className={`${styles.metadata} ${styles.mobileLocation}`}><div><dt className="sr-only">{form("siteAddress")}</dt><dd><MapPin aria-hidden="true" />{siteAddress}</dd></div></dl> : null}
+      <div className={styles.identityFooter}><div className={styles.desktopMetadata}>{metadata()}</div>{projectNavigation ? <ScrollableTabs activeKey={navigation?.view ?? "board"} className={styles.projectLinks}>{projectNavigation}</ScrollableTabs> : null}</div>
     </div>
     {typeof directionsContent === "function" ? directionsContent(mobileSummary) : directionsContent}
   </section>;
