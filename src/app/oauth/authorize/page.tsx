@@ -14,7 +14,7 @@ import {
   authorizationRedirect, authorizeSchema, matchesOAuthRedirect, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
 } from "@/lib/studioflow-ai/oauth/parameters";
 import { consumeOAuthRate, issueAuthorizationCode, loadOAuthClient } from "@/lib/studioflow-ai/oauth/store";
-import { pilotAllows } from "@/lib/studioflow-ai/oauth/native-session";
+import { canAdminConnect } from "@/lib/studioflow-ai/oauth/native-session";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,8 @@ const consentErrors = {
   scope: ["invalid_scope", "consentInvalidScope"],
   membership: ["access_denied", "consentMembershipRequired"],
   disabled: ["access_denied", "unavailable"],
-  pilot: ["access_denied", "pilotUnavailable"],
+  admin: ["access_denied", "administratorRequired"],
+  native: ["access_denied", "endpointUnavailable"],
   expired: ["access_denied", "consentExpired"],
   retry: ["temporarily_unavailable", "consentRetry"],
 } as const;
@@ -100,15 +101,16 @@ export default async function AiConsentPage({
   if (access.status === "UNAUTHENTICATED") redirect(`/login?next=${encodeURIComponent(consentUrl)}`);
   if (access.status === "AUTH_ERROR") return failure("retry", returnToClient);
   if (access.status !== "ACTIVE_STUDIO") return failure("membership", returnToClient);
+  if (access.membership.system_role !== "admin") return failure("admin", returnToClient);
   const approvedRequest = request.data;
   const actor = {
     userId: access.membership.authenticatedUserId,
     studioId: access.membership.studio_id,
   };
-  const [settings, permitted] = await Promise.all([getTenantSettings(), pilotAllows(config, actor).catch(() => null)]);
+  const [settings, permitted] = await Promise.all([getTenantSettings(), canAdminConnect(config, actor).catch(() => null)]);
   if (!settings || permitted === null) return failure("retry", returnToClient);
   if (!settings.enabled) return failure("disabled", returnToClient);
-  if (!permitted) return failure("pilot", returnToClient);
+  if (!permitted) return failure("native", returnToClient);
   const canConsentToActions = settings.write_enabled && requestedScopes.includes(MCP_WRITE_SCOPE);
   const scopeOptions = sensitiveScopeOptions.filter(({ scope, adminOnly }) =>
     requestedScopes.includes(scope) && (!adminOnly || access.membership.system_role === "admin")
@@ -137,11 +139,12 @@ export default async function AiConsentPage({
       liveConfig.resource !== approvedRequest.resource) {
       redirect(`${consentUrl}&outcome=expired`);
     }
+    if (fresh.membership.system_role !== "admin") redirect(destination({ error: "access_denied" }));
     const scopes = parseRequestedScopes(approvedRequest.scope);
     if (!scopes) {
       redirect(destination({ error: "invalid_scope" }));
     }
-    const [status, allowed] = await Promise.all([getTenantSettings(), pilotAllows(liveConfig, actor).catch(() => null)]);
+    const [status, allowed] = await Promise.all([getTenantSettings(), canAdminConnect(liveConfig, actor).catch(() => null)]);
     if (!status || allowed === null) redirect(`${consentUrl}&outcome=retry`);
     if (!status.enabled || !allowed) redirect(consentUrl);
     const wantsActions = form.get("allowActions") === "on";

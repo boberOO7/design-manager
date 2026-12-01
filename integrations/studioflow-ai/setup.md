@@ -1,10 +1,9 @@
 # Connect StudioFlow to Codex, Claude, or ChatGPT
 
-Use `https://studio-flow.space/api/mcp` or the HTTPS endpoint provided by the operator for an isolated environment. Sign in with your own StudioFlow account and check the studio name on the consent page. Each connection inherits your current StudioFlow permissions.
+Use `https://studio-flow.space/api/mcp` or the HTTPS endpoint provided by the operator for an isolated environment. Sign in with your own StudioFlow account and check the studio name on the consent page. You need an active administrator membership in an enabled studio. Each connection inherits your current StudioFlow permissions.
 
-For write access, the operator enables MCP actions and the studio
-administrator selects **Allow actions** in **Settings → AI integrations**.
-Connect with `studioflow:read` and `studioflow:write`, then select
+Write access is available when the operator enables MCP actions for the
+studio. Connect with `studioflow:read` and `studioflow:write`, then select
 **Allow this client to perform actions on my behalf**. Reconnect if you
 authorized write access under the earlier StudioFlow approval flow. Existing
 read permissions continue to work.
@@ -73,13 +72,13 @@ StudioFlow in `/mcp`. [Claude Code MCP setup](https://code.claude.com/docs/en/mc
 
 In **Plugins → + → Add custom MCP server**, enter the public HTTPS MCP endpoint and select **OAuth → Client ID Metadata Document (CIMD)** when choosing registration. Create the plugin and review the discovered tools. This uses the public client `https://chatgpt.com/oauth/client.json` with token endpoint auth method `none` and the stable redirect `https://chatgpt.com/connector_platform_oauth_redirect`. StudioFlow advertises RFC 9207 issuer identification and pins this redirect. If the management screen shows a connection-specific callback or a different client ID, stop and recheck the mode and the two discovery documents before authorizing.
 
-An admin or owner controls workspace exposure. In Business, custom MCP setup is restricted to admins and owners. In Enterprise/Edu, authorized members can connect or create according to workspace permissions, and admins or owners publish. For the retained Apps interface, use **Settings → Apps → Create** if authorized, or the workspace's **Apps → Create**. Keep any pilot connection private or restricted to its participants. Connect your own account and review the discovered tools before testing. [ChatGPT custom MCP setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [OpenAI OAuth requirements](https://developers.openai.com/plugins/build/auth), [published client metadata](https://chatgpt.com/oauth/client.json).
+An admin or owner controls workspace exposure. In Business, custom MCP setup is restricted to admins and owners. In Enterprise/Edu, authorized members can connect or create according to workspace permissions, and admins or owners publish. For the retained Apps interface, use **Settings → Apps → Create** if authorized, or the workspace's **Apps → Create**. Connect your own account and review the discovered tools before testing. [ChatGPT custom MCP setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [OpenAI OAuth requirements](https://developers.openai.com/plugins/build/auth), [published client metadata](https://chatgpt.com/oauth/client.json).
 
-The bundled `plugin.json` and `mcp.json` are read-only packaging templates. For a write-enabled pilot plugin, set `extensions.com.openai.auth.baseScopes` in its `mcpServers.studioflow` entry to `["studioflow:read", "studioflow:write"]` before connecting. In that copy of `plugin.json`, include `Write` in `extensions.com.openai.interface.capabilities` and describe how actions are approved. After OAuth consent, check for `update_task_status` in the managed tool list and refresh the published catalog if the workspace uses a saved tool list.
+The bundled `plugin.json` and `mcp.json` are read-only packaging templates. For a write-enabled plugin, set `extensions.com.openai.auth.baseScopes` in its `mcpServers.studioflow` entry to `["studioflow:read", "studioflow:write"]` before connecting. In that copy of `plugin.json`, include `Write` in `extensions.com.openai.interface.capabilities` and describe how actions are approved. After OAuth consent, check for `update_task_status` in the managed tool list and refresh the published catalog if the workspace uses a saved tool list.
 
 ## Verify and disconnect
 
-Run `list_projects` and `list_my_tasks`; compare results with your StudioFlow account and open one deep link. A read-only grant exposes no application mutation tools. Revoke in **StudioFlow → Settings → AI integrations** and verify the client loses access. Then remove the connection from the client. For Codex, `codex mcp logout studioflow` clears cached local OAuth credentials.
+Run `list_projects` and `list_my_tasks`; compare results with your StudioFlow account and open one deep link. A read-only grant exposes no application mutation tools. To revoke access, find the client in **StudioFlow → Settings → AI integrations** and expand it if it has multiple connections. Revoke the individual connection and verify the client loses access. Then remove the connection from the client. For Codex, `codex mcp logout studioflow` clears cached local OAuth credentials.
 
 To verify ordinary write access, change a test task with
 `update_task_status`, then check the result with `task_detail`. To verify a
@@ -100,7 +99,7 @@ presentation require a test in the target client and workspace.
 [ChatGPT Voice](https://help.openai.com/en/articles/20001274-chatgpt-voice).
 [Claude interactive connectors](https://support.claude.com/en/articles/13454812-use-interactive-connectors-in-claude).
 
-The pilot requires an approved StudioFlow account and grants access for
+OAuth grants provide access for
 up to 30 days. Supported clients can refresh automatically within that period.
 The last-used time in StudioFlow reflects a successful tool call recorded for
 that connection. Sign in again from the client after the grant expires.

@@ -90,6 +90,10 @@ const vacationReviewer: AccountFixture = {
   role: "admin", studio: ownStudio, name: "MCP Test Vacation Reviewer", id: "",
   email: `ai-integration-${randomUUID()}@example.test`, password: `Mcp-${randomUUID()}-test`,
 };
+const secondStudioAdmin: AccountFixture = {
+  role: "admin", studio: ownStudio, name: "MCP Test Second Administrator", id: "",
+  email: `ai-integration-${randomUUID()}@example.test`, password: `Mcp-${randomUUID()}-test`,
+};
 
 async function readCoverageTool(client: Client, name: string, args: Record<string, unknown>) {
   const result = await client.callTool({ name, arguments: args });
@@ -104,6 +108,7 @@ let callbackServer: Server | undefined;
 let callbackUrl: string;
 let callbackResult: CallbackResult | undefined;
 let finishCallback: ((result: CallbackResult) => void) | undefined;
+let ownsNativeClientFixture = false;
 
 function startCallbackServer() {
   return new Promise<void>((resolve, reject) => {
@@ -317,14 +322,18 @@ test.beforeAll(async () => {
   await createAccount(accounts[0]);
   await createAccount(accounts[1]);
   await createAccount(accounts[2]);
+  await createAccount(vacationReviewer);
+  await createAccount(secondStudioAdmin);
   const bucket = await service.storage.createBucket(storageBucket, { public: false });
   if (bucket.error) throw bucket.error;
   const upload = await service.storage.from(storageBucket).upload("test.txt", Buffer.from("StudioFlow delegation fixture"));
   if (upload.error) throw upload.error;
+  ownsNativeClientFixture = automaticLaborSql(`select not exists (
+    select 1 from private.ai_integration_native_clients where native_client_id=${sqlUuid(local.STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID)}
+  );`) === "t";
   automaticLaborSql(`begin;
-    insert into private.ai_integration_pilot (studio_id,native_client_id,user_ids)
-    values (${sqlUuid(ownStudio)},${sqlUuid(local.STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID)},
-      array[${sqlUuid(accounts[0].id)},${sqlUuid(accounts[1].id)}]);
+    insert into private.ai_integration_native_clients (native_client_id)
+    values (${sqlUuid(local.STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID)}) on conflict (native_client_id) do nothing;
     create policy "${storagePolicy}" on storage.objects for select to authenticated using (
       bucket_id=${sqlText(storageBucket)} and (select auth.uid()) in (${sqlUuid(accounts[0].id)},${sqlUuid(accounts[1].id)})
     );
@@ -438,11 +447,14 @@ test.afterAll(async () => {
     delete from public.ai_integration_clients where client_id = any(array[${dynamicClients.map((client) => `'${client.replaceAll("'", "''")}'`).join(",")}]::text[]);
     commit;
   `);
-  for (const account of [...accounts, vacationReviewer]) {
+  for (const account of [...accounts, vacationReviewer, secondStudioAdmin]) {
     if (account.id) {
       const { error } = await service.auth.admin.deleteUser(account.id);
       if (error) throw error;
     }
+  }
+  if (ownsNativeClientFixture) {
+    automaticLaborSql(`delete from private.ai_integration_native_clients where native_client_id=${sqlUuid(local.STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID)};`);
   }
 });
 
@@ -450,7 +462,7 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
   await signInLocalTestUser(page, accounts[0]);
   await page.goto("/settings/ai-integrations");
   await expect(page.getByRole("heading", { name: "AI integrations", exact: true })).toBeVisible();
-  await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(page.getByText("AI integrations are unavailable for this studio.")).toBeVisible();
 
   const protectedMetadataResponse = await request.get(`${appOrigin}/.well-known/oauth-protected-resource/api/mcp`);
   expect(protectedMetadataResponse.ok()).toBe(true);
@@ -472,9 +484,7 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
   expect(withoutBearer.status()).toBe(401);
   expect(withoutBearer.headers()["www-authenticate"]).toContain("resource_metadata=");
 
-  await page.getByRole("button", { name: "Enable" }).click();
-  await expect(page.getByText("AI integration settings saved.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
+  await enableStudioAi(page);
 
   const registration = await request.post(authorizationMetadata.registration_endpoint, {
     data: {
@@ -593,13 +603,27 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
     const foreignPage = await foreignContext.newPage();
     try {
       await signInLocalTestUser(foreignPage, accounts[2]);
-      await foreignPage.goto("/settings/ai-integrations");
-      await foreignPage.getByRole("button", { name: "Enable", exact: true }).click();
-      await expect(foreignPage.getByText("Enabled", { exact: true })).toBeVisible();
+      configureStudioAi(accounts[2], true);
       const foreignApproval = await authorizeInBrowser(foreignPage, client.client_id, randomUUID());
-      await expect(foreignPage.getByText("AI integrations are available to your studio’s pilot participants.", { exact: false })).toBeVisible();
-      await foreignPage.getByRole("link", { name: "Return to AI client" }).click();
-      expect(await foreignApproval.callback).toMatchObject({ error: "access_denied" });
+      await expect(foreignPage.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
+      await foreignPage.getByRole("button", { name: "Allow access" }).click();
+      const foreignAuthorization = await foreignApproval.callback;
+      const foreignTokens = await exchangeAuthorizationCode(
+        foreignPage.request, authorizationMetadata.token_endpoint, client.client_id,
+        foreignAuthorization, foreignApproval.verifier, callbackUrl,
+      );
+      const foreignMcp = new Client({ name: "studioflow-foreign-admin-e2e", version: "1.0.0" });
+      await foreignMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
+        requestInit: { headers: { Authorization: `Bearer ${foreignTokens.access_token}` } },
+      }));
+      try {
+        const foreignProjects = await foreignMcp.callTool({ name: "list_projects", arguments: { limit: 20 } });
+        const serializedForeignProjects = JSON.stringify(foreignProjects.structuredContent ?? foreignProjects.content);
+        expect(serializedForeignProjects).toContain("MCP foreign project secret");
+        expect(serializedForeignProjects).not.toContain("MCP visible project");
+      } finally {
+        await foreignMcp.close();
+      }
     } finally {
       await foreignContext.close();
     }
@@ -770,136 +794,90 @@ test("admin connects, MCP SDK reads in-tenant data, and revocation closes access
   expect(revokedMcp.status()).toBe(401);
 });
 
-test("employee cannot change tenant AI integration settings", async ({ page }) => {
+test("employees are denied and lose access after admin downgrade", async ({ page }) => {
+  configureStudioAi(accounts[0], true);
   await signInLocalTestUser(page, accounts[1]);
-  await page.goto("/settings/ai-integrations");
-  await expect(page.getByRole("heading", { name: "AI integrations", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Enable|Disable/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Connect an AI client" }).getByRole("button", { name: "Copy server URL" })).toBeVisible();
-
-  const authorizationMetadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
-  const authorizationMetadata = z.object({
-    token_endpoint: z.string().url(),
-    registration_endpoint: z.string().url(),
-    revocation_endpoint: z.string().url(),
-  }).parse(await authorizationMetadataResponse.json());
-  const registration = await page.request.post(authorizationMetadata.registration_endpoint, {
-    data: {
-      client_name: "StudioFlow employee read test",
-      redirect_uris: [callbackUrl],
-      token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-    },
-  });
-  expect(registration.status()).toBe(201);
-  const clientId = z.object({ client_id: z.string().min(1) }).parse(await registration.json()).client_id;
-  dynamicClients.push(clientId);
-
-  const state = randomUUID();
-  const approval = await authorizeInBrowser(page, clientId, state);
-  await expect(page.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Allow access" }).click();
-  const authorization = await approval.callback;
-  expect(authorization.state).toBe(state);
-  const tokens = await exchangeAuthorizationCode(
-    page.request,
-    authorizationMetadata.token_endpoint,
-    clientId,
-    authorization,
-    approval.verifier,
-    callbackUrl,
+  const metadata = z.object({ token_endpoint: z.url(), registration_endpoint: z.url() }).parse(
+    await (await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`)).json(),
   );
-  await expectDirectDelegationDenied(tokens.access_token, accounts[1]);
-
-  const employeeMcp = new Client({ name: "studioflow-employee-read-e2e", version: "1.0.0" });
-  await employeeMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
-    requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
-  }));
-  try {
-    const tools = await employeeMcp.listTools();
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("team_productivity");
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("create_task");
-    const briefing = await employeeMcp.callTool({ name: "daily_briefing", arguments: {} });
-    expect(briefing.isError).toBeFalsy();
-    expect(briefing.structuredContent).toHaveProperty("data");
-    const ownProductivity = await employeeMcp.callTool({
-      name: "personal_productivity",
-      arguments: { period: "month" },
-    });
-    expect(ownProductivity.isError).toBeFalsy();
-    expect(ownProductivity.structuredContent).toHaveProperty("data.period", "month");
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("productivity_analysis");
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("team_activity");
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("production_statistics");
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("calendar_statistics");
-    expect(tools.tools.map((tool) => tool.name)).not.toContain("work_statistics");
-    const detail = await readCoverageTool(employeeMcp, "task_detail", { taskId: coverageTaskId, includeTimeSummary: true });
-    expect(detail).toMatchObject({ timeSummary: { taskMinutes: 28, ownTimeOnly: true } });
-    const personal = await readCoverageTool(employeeMcp, "search_tasks", { query: "MCP entrance", mineOnly: true });
-    expect(personal).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: coverageTaskId })]) });
-    const privateTask = await employeeMcp.callTool({ name: "task_collection", arguments: { taskId: foreignTaskId, collection: "comments" } });
-    expect(privateTask.isError).toBe(true);
-    expect((await employeeMcp.callTool({ name: "task_detail", arguments: { taskId: restrictedTaskId } })).isError).toBe(true);
-    const series = await readCoverageTool(employeeMcp, "list_calendar", {
-      start: "2026-11-03", end: "2026-11-06", eventType: "general", search: "MCP repeating design session",
-    });
-    expect(series).toMatchObject({ total: 2, items: [
-      expect.objectContaining({ id: `${coverageSeriesId}@${Date.parse("2026-11-03T08:00Z")}`, recordId: coverageSeriesId }),
-      expect.objectContaining({ id: movedCoverageOccurrenceId, recordId: movedCoverageOccurrenceId }),
-    ] });
-    expect(JSON.stringify(series)).not.toContain(hiddenCoverageOccurrenceId);
-    expect((await employeeMcp.callTool({ name: "calendar_event_details", arguments: { eventId: hiddenCoverageOccurrenceId } })).isError).toBe(true);
-    const ownHours = await readCoverageTool(employeeMcp, "work_log_analysis", { start: workDay, end: workDay });
-    expect(ownHours).toMatchObject({ items: [expect.objectContaining({ userId: accounts[1].id, minutes: 28 })] });
-    const anotherEmployee = await employeeMcp.callTool({ name: "work_log_analysis", arguments: { start: workDay, end: workDay, userId: accounts[0].id } });
-    expect(anotherEmployee.isError).toBe(true);
-    const ownAbsence = await readCoverageTool(employeeMcp, "list_time_off", { start: workDay, end: workDay });
-    expect(JSON.stringify(ownAbsence)).toContain(coverageAbsenceId);
-    expect(JSON.stringify(ownAbsence)).not.toContain(coveragePrivateNote);
-    const coworkerAvailability = await readCoverageTool(employeeMcp, "list_time_off", { start: "2026-02-06", end: "2026-02-06" });
-    expect(coworkerAvailability).toMatchObject({
-      requests: { total: 0 }, teamAvailability: { items: [{ id: coverageCoworkerAbsenceId, label: "Out of office" }] },
-    });
-    expect(JSON.stringify(coworkerAvailability)).not.toContain("PRIVATE-MCP-COWORKER-NOTE");
-  } finally {
-    await employeeMcp.close();
-  }
+  const register = async (name: string) => {
+    const response = await page.request.post(metadata.registration_endpoint, { data: {
+      client_name: name, redirect_uris: [callbackUrl], token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
+    } });
+    expect(response.status()).toBe(201);
+    const id = z.object({ client_id: z.string() }).parse(await response.json()).client_id;
+    dynamicClients.push(id);
+    return id;
+  };
+  const clientId = await register("StudioFlow employee eligibility test");
+  const denied = await authorizeInBrowser(page, clientId, randomUUID());
+  await expect(page.getByText("AI integrations are available to studio administrators.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Return to AI client" }).click();
+  expect(await denied.callback).toMatchObject({ error: "access_denied" });
 
   await service.from("studio_members").update({ system_role: "admin" })
     .eq("studio_id", ownStudio).eq("user_id", accounts[1].id).throwOnError();
   await service.from("profiles").update({ system_role: "admin" }).eq("id", accounts[1].id).throwOnError();
-  const elevatedCheck = new Client({ name: "studioflow-role-step-up-e2e", version: "1.0.0" });
-  await elevatedCheck.connect(new StreamableHTTPClientTransport(new URL(resource), {
+  const approval = await authorizeInBrowser(page, clientId, randomUUID());
+  await expect(page.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Allow access" }).click();
+  const authorization = await approval.callback;
+  const tokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, authorization, approval.verifier, callbackUrl);
+  const mcp = new Client({ name: "studioflow-admin-step-up-e2e", version: "1.0.0" });
+  await mcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
     requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
   }));
   try {
-    expect((await elevatedCheck.listTools()).tools.map((tool) => tool.name)).toContain("team_productivity");
+    expect((await mcp.listTools()).tools.map((tool) => tool.name)).toContain("team_productivity");
   } finally {
-    await elevatedCheck.close();
+    await mcp.close();
   }
-
   await service.from("studio_members").update({ system_role: "employee" })
     .eq("studio_id", ownStudio).eq("user_id", accounts[1].id).throwOnError();
   await service.from("profiles").update({ system_role: "employee" }).eq("id", accounts[1].id).throwOnError();
-  const demotionCheck = new Client({ name: "studioflow-role-demotion-e2e", version: "1.0.0" });
-  await demotionCheck.connect(new StreamableHTTPClientTransport(new URL(resource), {
-    requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
-  }));
-  try {
-    expect((await demotionCheck.listTools()).tools.map((tool) => tool.name)).not.toContain("team_productivity");
-  } finally {
-    await demotionCheck.close();
-  }
-
-  const revoked = await page.request.post(authorizationMetadata.revocation_endpoint, {
-    form: { client_id: clientId, token: tokens.access_token },
+  const afterDowngrade = await page.request.post(resource, {
+    data: { jsonrpc: "2.0", id: "downgraded-admin", method: "tools/list", params: {} },
+    headers: { Authorization: `Bearer ${tokens.access_token}`, "Content-Type": "application/json" },
   });
-  expect(revoked.ok()).toBe(true);
+  expect(afterDowngrade.status()).toBe(401);
+});
+
+test("the other active studio administrators can connect without a user allowlist", async ({ page }) => {
+  configureStudioAi(accounts[0], true);
+  const metadata = z.object({ token_endpoint: z.url(), registration_endpoint: z.url() }).parse(
+    await (await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`)).json(),
+  );
+  for (const [index, account] of [vacationReviewer, secondStudioAdmin].entries()) {
+    await signInLocalTestUser(page, account);
+    const registration = await page.request.post(metadata.registration_endpoint, { data: {
+      client_name: `StudioFlow additional administrator ${index + 1} test`, redirect_uris: [callbackUrl],
+      token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
+    } });
+    expect(registration.status()).toBe(201);
+    const clientId = z.object({ client_id: z.string() }).parse(await registration.json()).client_id;
+    dynamicClients.push(clientId);
+    const approval = await authorizeInBrowser(page, clientId, randomUUID());
+    await expect(page.getByRole("heading", { name: "Connect to StudioFlow", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Allow access" }).click();
+    const authorization = await approval.callback;
+    const tokens = await exchangeAuthorizationCode(page.request, metadata.token_endpoint, clientId, authorization, approval.verifier, callbackUrl);
+    const mcp = new Client({ name: `studioflow-additional-admin-${index + 1}-e2e`, version: "1.0.0" });
+    await mcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
+    }));
+    try {
+      const projects = await mcp.callTool({ name: "list_projects", arguments: { limit: 20 } });
+      expect(JSON.stringify(projects.structuredContent ?? projects.content)).toContain("MCP visible project");
+      expect(JSON.stringify(projects.structuredContent ?? projects.content)).not.toContain("MCP foreign project secret");
+    } finally {
+      await mcp.close();
+    }
+  }
 });
 
 test("expired credentials and removed studio membership both reject the MCP bearer", async ({ page }) => {
-  await signInLocalTestUser(page, accounts[1]);
+  await signInLocalTestUser(page, secondStudioAdmin);
   const metadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
   const metadata = z.object({ token_endpoint: z.string().url(), registration_endpoint: z.string().url() })
     .parse(await metadataResponse.json());
@@ -948,7 +926,7 @@ test("expired credentials and removed studio membership both reject the MCP bear
   const adminLogin = await admin.auth.signInWithPassword(accounts[0]);
   if (adminLogin.error) throw adminLogin.error;
   await admin.rpc("remove_studio_member", {
-    p_user_id: accounts[1].id, p_reassignments: [], p_allow_unassigned: true,
+    p_user_id: secondStudioAdmin.id, p_reassignments: [], p_allow_unassigned: true,
   }).throwOnError();
   const removedMembership = await page.request.post(resource, {
     data: { jsonrpc: "2.0", id: "removed-membership", method: "tools/list", params: {} },
@@ -959,7 +937,7 @@ test("expired credentials and removed studio membership both reject the MCP bear
     form: { grant_type: "refresh_token", client_id: clientId, refresh_token: refreshed.refresh_token, resource },
   });
   expect(refreshedAfterRemoval.status()).toBe(400);
-  await admin.rpc("restore_studio_member", { p_user_id: accounts[1].id }).throwOnError();
+  await admin.rpc("restore_studio_member", { p_user_id: secondStudioAdmin.id }).throwOnError();
   const afterRestore = await page.request.get(resource, { headers: { Authorization: `Bearer ${refreshed.access_token}` } });
   expect(afterRestore.status()).toBe(401);
 });
@@ -992,7 +970,7 @@ test("ChatGPT pinned OAuth client returns to its fixed callback and persists the
   await page.unroute(`${chatgptRedirectUri}**`);
 });
 
-test("the delegated pilot does not issue a write grant", async ({ page }) => {
+test("the default integration settings do not issue a write grant", async ({ page }) => {
   test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS === "1", "Exercises the default action flag setting.");
   await signInLocalTestUser(page, accounts[0]);
   await enableStudioAi(page);
@@ -1018,11 +996,7 @@ test("the delegated pilot does not issue a write grant", async ({ page }) => {
 test("admin opts into delegated AI writes and executes exact task, status, comment, and calendar requests", async ({ page, request }) => {
   test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS !== "1", "Requires the local AI action flag.");
   await signInLocalTestUser(page, accounts[0]);
-  await enableStudioAi(page);
-  await page.goto("/settings/ai-integrations");
-  const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
-  if (await enableActions.isVisible()) await enableActions.click();
-  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+  await enableStudioAi(page, true);
   await page.locator("summary").filter({ hasText: "Codex" }).click();
   await expect(page.getByRole("button", { name: "Copy write sign-in command" })).toBeVisible();
 
@@ -1070,6 +1044,18 @@ test("admin opts into delegated AI writes and executes exact task, status, comme
   }
 
   const tokens = await consent(true);
+  await page.goto("/settings/ai-integrations");
+  const connections = page.getByRole("region", { name: "Your connections" });
+  const groupedClient = connections.locator("summary").filter({ hasText: "2 connections" });
+  await expect(groupedClient).toContainText("Local MCP client");
+  const group = groupedClient.locator("..");
+  await expect(group.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+  await groupedClient.focus();
+  await groupedClient.press("Enter");
+  await expect(group.getByRole("button", { name: "Revoke" })).toHaveCount(2);
+  await expect(group.getByText("Read and perform actions", { exact: true })).toBeVisible();
+  await expect(group.getByText("Read data", { exact: true })).toBeVisible();
+
   await expectDirectDelegationDenied(tokens.access_token, accounts[0]);
   const readback = createClient<Database>(local.EQUIPMENT_TEST_SUPABASE_URL, local.EQUIPMENT_TEST_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -1264,27 +1250,6 @@ test("admin opts into delegated AI writes and executes exact task, status, comme
   } finally {
     await mcp.close();
   }
-
-  await signInLocalTestUser(page, accounts[1]);
-  const employeeTokens = await consent(true);
-  const employeeMcp = new Client({ name: "studioflow-employee-write-e2e", version: "1.0.0" });
-  await employeeMcp.connect(new StreamableHTTPClientTransport(new URL(resource), {
-    requestInit: { headers: { Authorization: `Bearer ${employeeTokens.access_token}` } },
-  }));
-  try {
-    const names = (await employeeMcp.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(["update_task_status", "add_task_comment"]));
-    expect(names).not.toContain("create_task");
-    expect(names).not.toContain("create_calendar_event");
-    const assignedStatus = await prepared("update_task_status", {
-      idempotencyKey: randomUUID(), taskId: coverageTaskId, status: "todo",
-    }, employeeMcp);
-    await approve(assignedStatus, ["MCP entrance layout", "todo"]);
-    const { data: assignedTask } = await readback.from("tasks").select("status").eq("id", coverageTaskId).single().throwOnError();
-    expect(assignedTask.status).toBe("todo");
-  } finally {
-    await employeeMcp.close();
-  }
 });
 
 test("v3 keeps scopes separate and executes delegated or prepared workflows on mobile", async ({ page, request }) => {
@@ -1293,11 +1258,7 @@ test("v3 keeps scopes separate and executes delegated or prepared workflows on m
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await signInLocalTestUser(page, accounts[0]);
-  await enableStudioAi(page);
-  await page.goto("/settings/ai-integrations");
-  const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
-  if (await enableActions.isVisible()) await enableActions.click();
-  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+  await enableStudioAi(page, true);
 
   const metadata = z.object({ token_endpoint: z.url(), registration_endpoint: z.url() }).parse(
     await (await request.get(`${appOrigin}/.well-known/oauth-authorization-server`)).json(),
@@ -1537,9 +1498,6 @@ test("v3 keeps scopes separate and executes delegated or prepared workflows on m
       status: "won", linkedProjectId: convertedProjectId, linkedProject: { name: convertedName },
     });
 
-    await createAccount(vacationReviewer);
-    automaticLaborSql(`update private.ai_integration_pilot set user_ids=array_append(user_ids,${sqlUuid(vacationReviewer.id)})
-      where studio_id=${sqlUuid(ownStudio)};`);
     await signInLocalTestUser(page, vacationReviewer);
     const studioAdmin = await connect(
       ["studioflow:read", "studioflow:write", "studioflow:confidential"],
@@ -1799,95 +1757,87 @@ test("v3 keeps scopes separate and executes delegated or prepared workflows on m
     const schedule = await other.callTool({ name: "create_calendar_event", arguments: {
       idempotencyKey: randomUUID(), title: meetingTitle,
       startsAt: `${workDay}T14:00:00+02:00`, endsAt: `${workDay}T14:30:00+02:00`,
-      eventType: "meeting", meetingMode: "offline", location: "Project review room", attendeeIds: [accounts[1].id],
+      eventType: "meeting", meetingMode: "offline", location: "Project review room", attendeeIds: [secondStudioAdmin.id],
     } });
     expect(schedule.isError, JSON.stringify(schedule.content)).toBeFalsy();
     await approve(receipt(other, schedule.structuredContent), meetingTitle);
     const meeting = await service.from("calendar_events").select("id")
       .eq("studio_id", ownStudio).eq("title", meetingTitle).single().throwOnError();
     expect(await readCoverageTool(other, "calendar_event_details", { eventId: meeting.data.id })).toMatchObject({
-      id: meeting.data.id, invitees: [{ id: accounts[1].id, status: "pending" }],
+      id: meeting.data.id, invitees: [{ id: secondStudioAdmin.id, status: "pending" }],
     });
     const invitation = await service.from("calendar_event_invites").select("id")
-      .eq("event_id", meeting.data.id).eq("user_id", accounts[1].id).single().throwOnError();
+      .eq("event_id", meeting.data.id).eq("user_id", secondStudioAdmin.id).single().throwOnError();
 
     automaticLaborSql(`begin;
       update public.studio_members set joined_at=(current_date-interval '1 year')::date
-      where studio_id=${sqlUuid(ownStudio)} and user_id=${sqlUuid(accounts[1].id)};
+      where studio_id=${sqlUuid(ownStudio)} and user_id in (${sqlUuid(secondStudioAdmin.id)},${sqlUuid(accounts[1].id)});
       commit;`);
     const standardScopes = ["studioflow:read", "studioflow:write"];
     const writeConsent = [/perform actions on my behalf/i];
-    await signInLocalTestUser(page, accounts[1]);
-    const employee = await connect(standardScopes, writeConsent);
+    await signInLocalTestUser(page, secondStudioAdmin);
+    const requester = await connect(standardScopes, writeConsent);
     const vacationDay = getKyivDateOnly(new Date(Date.now() + 30 * 86_400_000));
-    let requestId: string;
-    let requestToReject: string;
     let correctionRoundId: string;
     try {
-      const visitTitle = "Employee site visit fixture";
-      const visit = await prepare(employee, "create_operational_calendar_event", {
+      const visitTitle = "Administrator site visit fixture";
+      const visit = await prepare(requester, "create_operational_calendar_event", {
         eventType: "site_visit", title: visitTitle, projectId: ownProjectId, allDay: false,
         startsAt: `${workDay}T15:00:00+02:00`, endsAt: `${workDay}T16:00:00+02:00`, location: "Fixture project site",
+        participantIds: [accounts[1].id],
       });
       await approve(visit, visitTitle);
       const { result: { eventId: visitId } } = z.object({ result: z.object({ eventId: z.uuid() }) })
-        .parse(await readCoverageTool(employee, "get_action_status", { id: visit.id }));
-      expect(await readCoverageTool(employee, "calendar_event_details", { eventId: visitId })).toMatchObject({
+        .parse(await readCoverageTool(requester, "get_action_status", { id: visit.id }));
+      expect(await readCoverageTool(requester, "calendar_event_details", { eventId: visitId })).toMatchObject({
         participants: [expect.objectContaining({ id: accounts[1].id })],
       });
       const { items: [correction] } = z.object({ items: z.tuple([z.object({ id: z.uuid() })]) })
-        .parse(await readCoverageTool(employee, "task_collection", { taskId: coverageTaskTwoId, collection: "corrections" }));
+        .parse(await readCoverageTool(requester, "task_collection", { taskId: coverageTaskTwoId, collection: "corrections" }));
       const revisedCorrection = "Verify the revised entrance schedule";
-      const editCorrection = await prepare(employee, "manage_task_correction", {
+      const editCorrection = await prepare(requester, "manage_task_correction", {
         taskId: coverageTaskTwoId, correctionId: correction.id, action: "update", description: revisedCorrection,
         assigneeId: accounts[1].id, reviewerIds: [accounts[0].id], dueDate: null,
       });
       await approve(editCorrection, revisedCorrection);
-      const submitCorrection = await prepare(employee, "manage_task_correction", {
+      const submitCorrection = await prepare(requester, "manage_task_correction", {
         taskId: coverageTaskTwoId, correctionId: correction.id, action: "submit",
       });
       await approve(submitCorrection, "internal_review");
-      expect(await readCoverageTool(employee, "task_detail", { taskId: coverageTaskTwoId })).toMatchObject({ status: "completed" });
-      expect(await readCoverageTool(employee, "task_collection", { taskId: coverageTaskTwoId, collection: "corrections" })).toMatchObject({
+      expect(await readCoverageTool(requester, "task_detail", { taskId: coverageTaskTwoId })).toMatchObject({ status: "completed" });
+      expect(await readCoverageTool(requester, "task_collection", { taskId: coverageTaskTwoId, collection: "corrections" })).toMatchObject({
         items: [expect.objectContaining({ id: correction.id, description: revisedCorrection, status: "internal_review" })],
       });
       const { items: [correctionRound] } = z.object({ items: z.tuple([z.object({ id: z.uuid() })]) }).parse(
-        await readCoverageTool(employee, "task_collection", { taskId: coverageTaskTwoId, collection: "review_rounds" }),
+        await readCoverageTool(requester, "task_collection", { taskId: coverageTaskTwoId, collection: "review_rounds" }),
       );
       correctionRoundId = correctionRound.id;
-      const response = await prepare(employee, "respond_calendar_invitation", { inviteId: invitation.data.id, response: "accepted" });
+      const response = await prepare(requester, "respond_calendar_invitation", { inviteId: invitation.data.id, response: "accepted" });
       await approve(response, meetingTitle);
-      expect(await readCoverageTool(employee, "get_action_status", { id: response.id })).toMatchObject({
+      expect(await readCoverageTool(requester, "get_action_status", { id: response.id })).toMatchObject({
         result: { inviteId: invitation.data.id, response: "accepted" },
       });
-      const vacation = await prepare(employee, "request_time_off", {
+      const vacation = await prepare(requester, "request_time_off", {
         requestType: "vacation", startDate: vacationDay, endDate: vacationDay, allDay: true,
       });
       await approve(vacation, `${vacationDay} – ${vacationDay}`);
-      const result = z.object({ result: z.object({ requestId: z.uuid(), status: z.literal("pending") }) })
-        .parse(await readCoverageTool(employee, "get_action_status", { id: vacation.id }));
-      requestId = result.result.requestId;
-      expect((await employee.listTools()).tools.map(({ name }) => name)).not.toContain("approve_time_off_request");
-
-      const requestDayOff = async (daysInFuture: number) => {
-        const workDate = getKyivDateOnly(new Date(Date.now() + daysInFuture * 86_400_000));
-        const dayOff = await prepare(employee, "request_time_off", {
-          requestType: "day_off", startDate: workDate, endDate: workDate, allDay: true,
-          privateNote: "Personal appointment for coverage fixture",
-        });
-        await approve(dayOff, `${workDate} – ${workDate}`);
-        return { workDate, requestId: z.object({ result: z.object({ requestId: z.uuid() }) })
-          .parse(await readCoverageTool(employee, "get_action_status", { id: dayOff.id })).result.requestId };
-      };
-      const requestToCancel = await requestDayOff(40);
-      const cancel = await prepare(employee, "cancel_time_off_request", { requestId: requestToCancel.requestId });
-      await approve(cancel, `${requestToCancel.workDate} – ${requestToCancel.workDate}`);
-      expect(await readCoverageTool(employee, "get_action_status", { id: cancel.id })).toMatchObject({ result: { status: "cancelled" } });
-      requestToReject = (await requestDayOff(45)).requestId;
+      const { result } = z.object({ result: z.object({ requestId: z.uuid(), status: z.literal("approved") }) })
+        .parse(await readCoverageTool(requester, "get_action_status", { id: vacation.id }));
+      const cancel = await prepare(requester, "cancel_time_off_request", { requestId: result.requestId });
+      await approve(cancel, `${vacationDay} – ${vacationDay}`);
+      expect(await readCoverageTool(requester, "get_action_status", { id: cancel.id })).toMatchObject({ result: { status: "cancelled" } });
     } finally {
-      await employee.close();
+      await requester.close();
     }
 
+    const requestId = randomUUID();
+    const requestToReject = randomUUID();
+    automaticLaborSql(`begin;
+      set local request.jwt.claim.sub = ${sqlText(accounts[1].id)};
+      insert into public.time_off_requests(id,studio_id,user_id,request_type,start_date,end_date,all_day,private_note)
+      values (${sqlUuid(requestId)},${sqlUuid(ownStudio)},${sqlUuid(accounts[1].id)},'vacation',current_date+30,current_date+30,true,null),
+        (${sqlUuid(requestToReject)},${sqlUuid(ownStudio)},${sqlUuid(accounts[1].id)},'day_off',current_date+45,current_date+45,true,'Personal appointment');
+      commit;`);
     await signInLocalTestUser(page, accounts[0]);
     const correctionReview = await prepare(other, "resolve_task_review", { taskId: coverageTaskTwoId, roundId: correctionRoundId, action: "approved" });
     await approve(correctionReview, "Review round approved");
@@ -1984,11 +1934,17 @@ function codexAppServer(profile: string, name: string) {
   };
 }
 
-async function enableStudioAi(page: Page) {
+function configureStudioAi(admin: AccountFixture, enabled: boolean, writeEnabled = false) {
+  automaticLaborSql(`begin;
+    set local request.jwt.claim.sub = ${sqlText(admin.id)};
+    select public.ai_integration_set_settings(${enabled},${writeEnabled});
+    commit;`);
+}
+
+async function enableStudioAi(page: Page, writeEnabled = false) {
+  configureStudioAi(accounts[0], true, writeEnabled);
   await page.goto("/settings/ai-integrations");
-  const enable = page.getByRole("button", { name: "Enable", exact: true });
-  if (await enable.isVisible()) await enable.click();
-  await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connect an AI client" })).toBeVisible();
 }
 
 test("Codex App Server uses standard OAuth and keeps its connection across restarts", async ({ page }) => {
@@ -2078,10 +2034,7 @@ test("Codex App Server executes a StudioFlow action after renewed OAuth consent"
   test.skip(process.env.STUDIOFLOW_AI_TEST_CODEX !== "1" || process.env.STUDIOFLOW_AI_TEST_ACTIONS !== "1",
     "Requires local Codex CLI and delegated actions.");
   await signInLocalTestUser(page, accounts[0]);
-  await enableStudioAi(page);
-  const enableActions = page.getByRole("button", { name: "Allow actions", exact: true });
-  if (await enableActions.isVisible()) await enableActions.click();
-  await expect(page.getByRole("button", { name: "Turn off actions", exact: true })).toBeVisible();
+  await enableStudioAi(page, true);
 
   const name = "studioflow";
   const directory = artifactPath("mcp-onboarding");
@@ -2183,19 +2136,19 @@ test("AI client instructions and copy are usable on mobile", async ({ browser })
   });
   try {
     const page = await context.newPage();
+    configureStudioAi(accounts[0], false);
     await signInLocalTestUser(page, accounts[0]);
     await page.goto("/settings/ai-integrations");
-    const disable = page.getByRole("button", { name: "Disable", exact: true });
-    if (await disable.isVisible()) await disable.click();
-    await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
+    await expect(page.getByText("AI integrations are unavailable for this studio.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Connect an AI client" })).toHaveCount(0);
+
+    configureStudioAi(accounts[0], true);
     await signInLocalTestUser(page, accounts[1]);
     await page.goto("/settings/ai-integrations");
-    await expect(page.getByText("Your studio administrator has not enabled AI integrations.", { exact: false })).toBeVisible();
+    await expect(page.getByText("AI integrations are available to studio administrators.")).toBeVisible();
     await expect(page.getByRole("region", { name: "Connect an AI client" })).toHaveCount(0);
 
     await signInLocalTestUser(page, accounts[0]);
-    await enableStudioAi(page);
-    await signInLocalTestUser(page, accounts[1]);
     await page.goto("/settings/ai-integrations");
     const setup = page.getByRole("region", { name: "Connect an AI client" });
     const copyUrl = setup.getByRole("button", { name: "Copy server URL" });
@@ -2238,7 +2191,6 @@ test("AI client instructions and copy are usable on mobile", async ({ browser })
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await expect(page.getByRole("heading", { name: "Allow AI integrations for this studio" })).toHaveCount(0);
-    await expect(page.getByText("No AI clients are connected.")).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 900 });
     await mkdir(artifactPath("studioflow-ai", "previews"), { recursive: true });
     const devBadge = await page.addStyleTag({ content: "nextjs-portal { display: none }" });

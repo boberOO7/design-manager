@@ -9,8 +9,9 @@ prepared entry point for recurring calendar creation. The product surface
 includes operational writes, CRM and commercial
 proposals, ledger and planning workflows, contractor and office tools, and
 privacy-bounded submissions and feedback. The catalog below lists tool
-families and their access requirements. Scope and role determine the visible
-catalog per connection.
+families and their access requirements. The live MCP entry point requires an
+active administrator in an enabled studio. Scope and domain permissions
+determine the visible catalog and allowed operations per connection.
 
 The mutation policy is an explicit operation allowlist in
 [`execution-policy.ts`](../../src/lib/studioflow-ai/execution-policy.ts).

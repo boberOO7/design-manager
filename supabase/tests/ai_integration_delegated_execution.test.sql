@@ -20,9 +20,8 @@ insert into public.ai_integration_clients(client_id,client_name,redirect_uris) v
 insert into auth.oauth_clients(id,registration_type,redirect_uris,grant_types,token_endpoint_auth_method) values
   ('cd200000-0000-0000-0000-000000000024','manual','https://studio.example/oauth/supabase-return',
     'authorization_code,refresh_token','client_secret_basic');
-insert into private.ai_integration_pilot(studio_id,native_client_id,user_ids) values
-  ('cd200000-0000-0000-0000-000000000001','cd200000-0000-0000-0000-000000000024',
-    array['cd200000-0000-0000-0000-000000000010']::uuid[]);
+insert into private.ai_integration_native_clients(native_client_id)
+values ('cd200000-0000-0000-0000-000000000024');
 insert into auth.sessions(id,user_id,oauth_client_id,scopes) values
   ('cd200000-0000-0000-0000-000000000025','cd200000-0000-0000-0000-000000000010','cd200000-0000-0000-0000-000000000024','email'),
   ('cd200000-0000-0000-0000-000000000026','cd200000-0000-0000-0000-000000000010','cd200000-0000-0000-0000-000000000024','email'),

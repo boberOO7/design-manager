@@ -4,9 +4,9 @@ import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { revokeAiIntegrationGrant, setAiIntegrationsEnabled, setAiIntegrationWriteEnabled } from "./actions";
+import { revokeAiIntegrationGrant } from "./actions";
 
-type ActionState = { status: "idle" | "saved" | "revoked" | "error" | "forbidden" | "invalid" };
+type ActionState = { status: "idle" | "revoked" | "error" | "forbidden" | "invalid" };
 const initialState: ActionState = { status: "idle" };
 
 export function CopySetupValue({ value, label, revealOnError = false }: {
@@ -43,31 +43,6 @@ export function CopySetupValue({ value, label, revealOnError = false }: {
   </>;
 }
 
-function Status({ status, className = "mt-2 text-sm text-[var(--ui-text-secondary)]" }: ActionState & { className?: string }) {
-  const t = useTranslations("AiIntegrations");
-  if (status === "idle") return null;
-  const message = status === "saved" ? t("saved")
-    : status === "revoked" ? t("grantRevoked")
-      : status === "forbidden" ? t("forbidden")
-        : status === "invalid" ? t("error")
-          : t("error");
-  return <p role="status" className={className}>{message}</p>;
-}
-
-export function AiIntegrationEnableForm({ enabled }: { enabled: boolean }) {
-  const t = useTranslations("AiIntegrations");
-  const [state, action, pending] = useActionState(setAiIntegrationsEnabled, initialState);
-  return <>
-    <form action={action}>
-      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
-      <Button type="submit" variant={enabled ? "outline" : "default"} size="compact" disabled={pending}>
-        {pending ? t("saving") : enabled ? t("disable") : t("enable")}
-      </Button>
-    </form>
-    <Status status={state.status} className="col-span-full text-xs text-[var(--ui-text-secondary)]" />
-  </>;
-}
-
 export function AiIntegrationRevokeForm({ grantId }: { grantId: string }) {
   const t = useTranslations("AiIntegrations");
   const [state, action, pending] = useActionState(revokeAiIntegrationGrant, initialState);
@@ -78,20 +53,10 @@ export function AiIntegrationRevokeForm({ grantId }: { grantId: string }) {
         {pending ? t("saving") : t("revoke")}
       </Button>
     </form>
-    <Status status={state.status} />
-  </div>;
-}
-
-export function AiIntegrationWriteForm({ enabled }: { enabled: boolean }) {
-  const t = useTranslations("AiIntegrations");
-  const [state, action, pending] = useActionState(setAiIntegrationWriteEnabled, initialState);
-  return <div className="shrink-0">
-    <form action={action}>
-      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
-      <Button type="submit" variant="outline" size="sm" disabled={pending}>
-        {pending ? t("saving") : enabled ? t("disableActions") : t("enableActions")}
-      </Button>
-    </form>
-    <Status status={state.status} />
+    {state.status !== "idle" ? (
+      <p role="status" className="mt-2 text-xs text-[var(--ui-text-secondary)]">
+        {t(state.status === "revoked" ? "grantRevoked" : "grantRevokeFailed")}
+      </p>
+    ) : null}
   </div>;
 }

@@ -67,13 +67,13 @@ function nativeConfig(config: AiIntegrationConfig) {
 
 type NativeConfig = NonNullable<ReturnType<typeof nativeConfig>>;
 
-export async function pilotAllows(config: AiIntegrationConfig, actor: Actor) {
+export async function canAdminConnect(config: AiIntegrationConfig, actor: Actor) {
   const native = nativeConfig(config);
   if (!native) return false;
-  const { data, error } = await createAdminClient().rpc("ai_integration_pilot_allows", {
+  const { data, error } = await createAdminClient().rpc("ai_integration_admin_allows", {
     p_user_id: actor.userId, p_studio_id: actor.studioId, p_native_client_id: native.clientId,
   });
-  if (error) throw new Error("StudioFlow could not verify pilot access");
+  if (error) throw new Error("StudioFlow could not verify administrator access");
   return data === true;
 }
 

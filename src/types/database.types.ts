@@ -12299,6 +12299,14 @@ export type Database = {
         }
         Returns: string
       }
+      ai_integration_admin_allows: {
+        Args: {
+          p_native_client_id: string
+          p_studio_id: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       ai_integration_assign_project_member: {
         Args: {
           p_expected_project_updated_at: string

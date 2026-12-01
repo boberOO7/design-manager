@@ -30,15 +30,20 @@ before substituting the actor subject and borrowing the authenticated role
 for that transaction. Neither the native JWT nor either proof is shared with
 the MCP client. The external MCP token is opaque, and the synthetic native
 subject and role continue to restrict Auth, Storage and Realtime. Integration
-records and session material stay in service-only tables.
+records and session material stay in service-only tables. The private native
+client registry pins the confidential Supabase broker ID independently of
+studio membership. The broker remains bound to each signed native session.
 
 ## Scopes and consent
 
-`studioflow:read` is the baseline scope. Studio administrators enable or
-disable tenant access in Settings → AI integrations. Each employee connects
-their own account and can revoke their own grant; administrators can manage
-studio-wide access. Grants bind a specific client, user, studio, issuer, and
-resource. Authorization uses PKCE S256, exact registered redirect URIs,
+`studioflow:read` is the baseline scope. Active administrators of an enabled
+studio can authorize their own clients in Settings → AI integrations. The Auth
+hook, code issuance, and native grant lookup use live studio membership and
+profile state. Losing that eligibility closes MCP access. Studio-wide
+availability is managed through the guarded settings RPCs. Multiple
+grants issued to the same OAuth client share one expandable row, with
+permissions, activity and revocation available per grant. Grants bind a specific
+client, user, studio, issuer, and resource. Authorization uses PKCE S256, exact registered redirect URIs,
 single-use codes, state round-tripping, and authorization-response issuer
 identification. Refresh rotation and reuse revocation limit credential replay.
 CIMD is restricted to the published Codex, Claude Code, and ChatGPT identities.
@@ -60,7 +65,7 @@ and explicitly opt in before using mutation tools.
 
 ## Execution and receipts
 
-The write switch in StudioFlow, `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, and new
+The studio write setting, `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, and new
 delegated write consent are required together. Each operation has an explicit
 execution policy in `execution-policy.ts`. Ordinary operations validate and
 execute in one MCP call. Consequential operations return a 15-minute
@@ -166,10 +171,10 @@ Settings → AI integrations. The worker only creates an in-app notification.
 | `STUDIOFLOW_AI_OAUTH_CLIENTS` | Optional JSON array of statically configured OAuth clients and exact redirects. |
 | `STUDIOFLOW_AI_DCR_REDIRECT_URIS` | Space-delimited exact redirect allowlist for dynamic client registration. |
 | `STUDIOFLOW_AI_ACTIONS_ENABLED` | Enables the action-consent surface. Defaults to false and requires a separate studio opt-in and connection consent. |
-| `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` | Advertises the 3.0 catalog and opt-in domain scopes on the existing pilot. Defaults to false. Writes require action activation and current delegated consent. |
+| `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` | Advertises the 3.0 catalog and opt-in domain scopes for enabled studios. Defaults to false. Writes require action activation and current delegated consent. |
 
 The [production runbook](../../integrations/studioflow-ai/production-runbook.md)
-defines the migration, signing-key, read-only pilot and rollback sequence.
+defines broker configuration, studio activation and rollback.
 Disabling tenant access revokes existing grants and tokens. Disabling the
 configured origin closes the deployed routes and leaves settings available
 for revocation. Digest delivery can be paused independently at the cron job.
