@@ -57,7 +57,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 it("lists the full catalog for explicit administrative scopes while keeping legacy and employee grants restricted", async () => {
   vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
-  vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
   const all = await catalog(MCP_SCOPES);
   const names = all.map((tool) => tool.name);
   expect(new Set(names).size).toBe(133);
@@ -102,14 +101,15 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   expect(employee).not.toContain("create_project_work_direction");
   expect(employee).not.toContain("save_internal_work_log_entry");
   expect(employee).not.toContain("list_template_folders");
-  vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "false");
   const legacyWrite = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE], "admin", false)).map(({ name }) => name);
   expect(legacyWrite).toEqual(expect.arrayContaining(["list_projects", "get_action_status"]));
   expect(legacyWrite).not.toContain("create_task");
   expect(legacyWrite).not.toContain("execute_action");
-  const baseline = await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE]);
-  expect(baseline).toHaveLength(35);
-  expect(baseline.map(({ name }) => name)).toContain("get_action_status");
+  expect(legacyWrite).not.toContain("save_work_log_entry");
+  const readOnly = (await catalog([MCP_READ_SCOPE])).map(({ name }) => name);
+  expect(readOnly).toContain("list_office_assignments");
+  expect(readOnly).not.toContain("save_work_log_entry");
+  expect(readOnly).not.toContain("finance_actuals");
 });
 
 it("keeps approval text complete across field boundaries", () => {

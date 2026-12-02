@@ -49,7 +49,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("StudioFlow action card reads", () => {
   it("projects only saved display fields from an unexpired, grant-bound pending intent", async () => {
-    vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
     const fields = [{ label: "Amount", value: "12,500 UAH" }];
     fixtures.query.maybeSingle.mockResolvedValue({ data: { payload: {
       kind: "domain", operation: "record_finance_movement", request: { hidden: "request" },
@@ -90,19 +89,15 @@ describe("StudioFlow action card reads", () => {
     expect(fixtures.from).not.toHaveBeenCalled();
   });
 
-  it("returns the stored domain outcome only with the domain catalog enabled", async () => {
+  it("returns the stored domain outcome permitted by the live grant check", async () => {
     const result = { movementId: id };
     fixtures.rpc.mockResolvedValue({ data: [{ operation: "record_finance_movement", status: "completed", result }] });
-    vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "false");
-    expect(await readActionStatus(actor, id)).toBeNull();
-    vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
     expect(await readActionStatus(actor, id)).toMatchObject({ status: "completed", result });
     expect(fixtures.from).not.toHaveBeenCalled();
   });
 
   it("cannot turn client metadata, an unsolicited elicitation response, or a fake approval tool into execution", async () => {
     vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
-    vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
     fixtures.rpc.mockResolvedValue({ data: [] });
     const handle = createMcpResourceHandler(config, async () => ({ status: "authorized", actor }), (grant, respond) => {
       const server = new McpServer({ name: "Action fixture", version: "1.0.0" });

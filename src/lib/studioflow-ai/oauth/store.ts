@@ -8,8 +8,10 @@ import { MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE } from "../scopes";
 import type { McpAuthorization } from "../transport";
 import { createNativeSession, loadNativeSession, refreshNativeSession, type NativeSession } from "./native-session";
 import {
-  configuredOAuthClient, constantTimeMatch, digest, generateCredential, type AiScope, type AuthorizationRequest,
+  claudeRemoteClient, configuredOAuthClient, constantTimeMatch, digest, generateCredential, matchesOAuthRedirect,
+  type AiScope, type AuthorizationRequest, type OAuthClient,
 } from "./parameters";
+import { readOAuthJson } from "./http";
 
 const accessTtlSeconds = 600;
 const refreshTtlSeconds = 60 * 60 * 24 * 30;
@@ -24,7 +26,7 @@ const grantBinding = z.object({
   studio_id: z.uuid(),
 });
 
-export async function loadOAuthClient(id: string) {
+async function loadOAuthClient(id: string): Promise<OAuthClient | null> {
   const configured = configuredOAuthClient(id);
   if (configured) return configured;
   if (!z.uuid().safeParse(id).success) return null;
@@ -32,6 +34,29 @@ export async function loadOAuthClient(id: string) {
   if (error) throw new Error("Could not load OAuth client");
   const row = data?.[0];
   return row ? { id: row.client_id, label: row.client_name, redirects: row.redirect_uris, secretHash: undefined } : null;
+}
+
+const claudeMetadata = z.object({
+  client_id: z.literal(claudeRemoteClient.id),
+  client_name: z.string().trim().min(1),
+  redirect_uris: z.array(z.string()),
+  token_endpoint_auth_method: z.literal("none"),
+});
+
+export async function loadConsentClient(id: string, redirectUri: string) {
+  const client = await loadOAuthClient(id);
+  if (!client || !matchesOAuthRedirect(client, redirectUri)) return null;
+  if (id !== claudeRemoteClient.id) return client;
+  if (!matchesOAuthRedirect(claudeRemoteClient, redirectUri)) return null;
+
+  // The pinned URL is the only network destination. Never follow redirects or send user credentials.
+  const response = await fetch(claudeRemoteClient.id, {
+    headers: { Accept: "application/json" }, credentials: "omit", redirect: "error",
+    cache: "no-store", signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("Claude OAuth metadata unavailable");
+  const metadata = claudeMetadata.safeParse(await readOAuthJson(response));
+  return metadata.success && metadata.data.redirect_uris.includes(redirectUri) ? client : null;
 }
 
 export async function authenticateOAuthClient(credentials: { client_id: string; client_secret?: string }) {

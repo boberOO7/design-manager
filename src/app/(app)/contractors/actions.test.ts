@@ -4,6 +4,7 @@ import { createContractor, setContractorRecommendation, updateContractor } from 
 const mocks = vi.hoisted(() => ({
   membership: vi.fn(), admin: vi.fn(), client: vi.fn(), revalidate: vi.fn(),
 }));
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/data/queries/active-studio-membership", () => ({ getActiveStudioMembership: mocks.membership }));
@@ -13,22 +14,24 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 const id = "71000000-0000-4000-8000-000000000001";
 const query = {
   update: vi.fn(() => query), insert: vi.fn(() => query), eq: vi.fn(() => query), select: vi.fn(() => query),
-  maybeSingle: vi.fn(), single: vi.fn(),
+  maybeSingle: vi.fn(), single: vi.fn(), order: vi.fn(() => query), range: vi.fn(),
 };
 const client = { from: vi.fn(() => query), rpc: vi.fn() };
 function form(status?: string) {
   const data = new FormData();
-  data.set("name", "Contact"); data.set("category", "Category");
+  data.set("name", "Contact"); data.set("category", id);
+  data.set("emails", "company@example.test");
   if (status) data.set("cooperation_status", status);
   return data;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.membership.mockResolvedValue({ authenticatedUserId: id, system_role: "employee" });
+  mocks.membership.mockResolvedValue({ authenticatedUserId: id, studio_id: id, system_role: "employee" });
   mocks.admin.mockResolvedValue(null);
   mocks.client.mockResolvedValue(client);
   query.maybeSingle.mockResolvedValue({ data: { id }, error: null });
+  query.range.mockResolvedValue({ data: [{ id, name: "Original", phone: null, emails: [], contacts: [], website_url: null }], error: null });
   query.single.mockResolvedValue({ data: { id }, error: null });
   client.rpc.mockResolvedValue({ data: id, error: null });
 });
@@ -75,12 +78,58 @@ describe("contractor cooperation actions", () => {
   });
 
   it("preserves member editing without writing cooperation fields", async () => {
-    expect(await updateContractor(id, {}, form())).toEqual({ contractorId: id });
+    const input = form();
+    input.delete("emails");
+    expect(await updateContractor(id, {}, input)).toEqual({ contractorId: id });
     expect(query.update).toHaveBeenCalledWith({ name: "Contact", website_url: null, phone: null, description: null, category_id: id, subcategory_id: null });
   });
 
+  it("requires a company email on create while preserving existing legacy rows without one", async () => {
+    const input = form();
+    input.delete("emails");
+    expect(await createContractor({}, input)).toEqual({
+      formError: "validation.correctFields", fieldErrors: { emails: "profile.emailRequired" },
+    });
+    expect(query.insert).not.toHaveBeenCalled();
+    expect(await updateContractor(id, {}, input)).toEqual({ contractorId: id });
+    expect(query.update).toHaveBeenCalledWith(expect.not.objectContaining({ emails: expect.anything() }));
+  });
+
+  it("prevents removing a populated company email list but accepts a valid replacement", async () => {
+    query.range.mockResolvedValue({ data: [{ id, name: "Contact", phone: null, emails: ["old@example.test"], contacts: [], website_url: null }], error: null });
+    const input = form();
+    input.set("emails", "   ");
+    expect(await updateContractor(id, {}, input)).toEqual({
+      formError: "validation.correctFields", fieldErrors: { emails: "profile.emailRequired" },
+    });
+    expect(query.update).not.toHaveBeenCalled();
+    input.delete("emails");
+    expect(await updateContractor(id, {}, input)).toEqual({ contractorId: id });
+    expect(query.update).toHaveBeenCalledWith(expect.not.objectContaining({ emails: expect.anything() }));
+    input.set("emails", "replacement@example.test");
+    expect(await updateContractor(id, {}, input)).toEqual({ contractorId: id });
+  });
+
+  it("does not implicitly create an unknown category while saving a contractor", async () => {
+    const input = form();
+    input.set("category", "Accidental text");
+    expect((await createContractor({}, input)).formError).toBe("profile.classificationInvalid");
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(query.insert).not.toHaveBeenCalled();
+  });
+
+  it("requires explicit confirmation when visible contacts match", async () => {
+    query.range.mockResolvedValue({ data: [{ id, name: "Contact", phone: null, emails: [], contacts: [], website_url: null }], error: null });
+    const input = form();
+    const warning = await createContractor({}, input);
+    expect(warning.duplicates).toMatchObject([{ id, reasons: ["name"] }]);
+    expect(query.insert).not.toHaveBeenCalled();
+    input.set("duplicate_confirmation", warning.duplicateConfirmation ?? "");
+    expect(await createContractor({}, input)).toEqual({ contractorId: id });
+  });
+
   it("lets admins create prospective contacts and change their status", async () => {
-    mocks.membership.mockResolvedValue({ authenticatedUserId: id, system_role: "admin" });
+    mocks.membership.mockResolvedValue({ authenticatedUserId: id, studio_id: id, system_role: "admin" });
     expect(await createContractor({}, form("prospective"))).toEqual({ contractorId: id });
     expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ cooperation_status: "prospective" }));
     expect(await updateContractor(id, {}, form("verified"))).toEqual({ contractorId: id });

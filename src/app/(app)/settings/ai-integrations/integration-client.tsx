@@ -6,6 +6,7 @@ export type ClientProvider = "codex" | "claudeCode" | "claude" | "chatgpt";
 
 const publishedClients: Readonly<Record<string, ClientProvider>> = {
   "https://chatgpt.com/oauth/codex/client.json": "codex",
+  "https://claude.ai/oauth/mcp-oauth-client-metadata": "claude",
   "https://claude.ai/oauth/claude-code-client-metadata": "claudeCode",
   "https://chatgpt.com/oauth/client.json": "chatgpt",
 };

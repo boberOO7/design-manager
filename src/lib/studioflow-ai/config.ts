@@ -31,10 +31,6 @@ export function areAiActionsEnabled() {
   return process.env.STUDIOFLOW_AI_ACTIONS_ENABLED === "true";
 }
 
-export function isMcpCoverageV3Enabled() {
-  return process.env.STUDIOFLOW_AI_COVERAGE_V3_ENABLED === "true";
-}
-
 export function protectedResourceMetadata(config: AiIntegrationConfig) {
   return new URL(`/.well-known/oauth-protected-resource${MCP_PATH}`, config.origin).href;
 }

@@ -10,13 +10,14 @@ import { cn } from "@/lib/utils";
 
 type SearchState = "idle" | "loading" | "ready" | "error";
 
-export function CityCombobox({ className, countryCode, describedBy, invalid, name, onGeoNamesIdChange, onValueChange, value }: {
+export function CityCombobox({ className, countryCode, describedBy, invalid, maxLength, name, onGeoNamesIdChange, onValueChange, value }: {
   className?: string;
   countryCode: string;
   describedBy?: string;
   invalid?: boolean;
+  maxLength?: number;
   name: string;
-  onGeoNamesIdChange: (id: number | undefined) => void;
+  onGeoNamesIdChange?: (id: number | undefined) => void;
   onValueChange: (value: string) => void;
   value: string;
 }) {
@@ -71,7 +72,7 @@ export function CityCombobox({ className, countryCode, describedBy, invalid, nam
   function choose(result: CitySearchResult) {
     skipSearchValueRef.current = result.name;
     userEditedRef.current = false;
-    onGeoNamesIdChange(result.id);
+    onGeoNamesIdChange?.(result.id);
     onValueChange(result.name);
     setOpen(false);
     setResults([]);
@@ -118,11 +119,12 @@ export function CityCombobox({ className, countryCode, describedBy, invalid, nam
           aria-invalid={invalid || undefined}
           autoComplete="off"
           className="ui-form-control h-11 w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] pl-9 pr-10 text-sm text-[var(--ui-text)] transition-colors placeholder:text-[var(--ui-text-muted)] aria-invalid:border-[var(--ui-danger-border)]"
+          maxLength={maxLength}
           name={name}
           onChange={(event) => {
             const nextValue = event.target.value;
             userEditedRef.current = true;
-            onGeoNamesIdChange(undefined);
+            onGeoNamesIdChange?.(undefined);
             if (!nextValue.trim()) {
               setResults([]);
               setStatus("idle");

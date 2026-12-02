@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { readContractorContacts, readContractorLinks } from "@/lib/contractor-profile";
+import { getContractorRatingSummaries } from "@/data/queries/contractors";
 import { defineDomainRead } from "../domain-tools";
 import { MCP_CONFIDENTIAL_SCOPE } from "../scopes";
 import { studioActions } from "./actions";
@@ -16,7 +18,7 @@ export const studioReads = [
   defineDomainRead({
     name: "list_contractors",
     title: "Contractor directory",
-    description: "Search professional contractor profiles and categories. Requires confidential access.",
+    description: "Search professional contractor profiles by name, category, country and counterparty type. Requires confidential access.",
     scope: MCP_CONFIDENTIAL_SCOPE,
     inputSchema: listContractorsInput,
     execute: (input) => listContractors(input),
@@ -24,19 +26,32 @@ export const studioReads = [
   defineDomainRead({
     name: "contractor_detail",
     title: "Contractor profile",
-    description: "Read one permitted contractor's professional profile, category, phone and website. Use an ID from list_contractors.",
+    description: "Read a permitted contractor’s professional profile, contacts, resources, and rating. Use an ID from list_contractors.",
     scope: MCP_CONFIDENTIAL_SCOPE,
     inputSchema: z.strictObject({ contractorId: z.uuid() }),
     async execute({ contractorId }, actor) {
-      const { data, error } = await (await createClient()).from("contractors")
-        .select("id,name,description,phone,website_url,cooperation_status,is_recommended,category:contractor_categories!inner(id,name),subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id,name)")
+      const db = await createClient();
+      const { data, error } = await db.from("contractors")
+        .select("id,name,description,phone,website_url,cooperation_status,is_recommended,country_code,city,kind,emails,contacts,contact_source,price_segment,brands,tags,external_links,blacklist_reason,category:contractor_categories!inner(id,name),subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id,name)")
         .eq("id", contractorId).eq("category.studio_id", actor.studioId).maybeSingle();
       if (error) throw new Error("Contractor unavailable");
       if (!data) return null;
+      const [ratings, projects] = await Promise.all([
+        getContractorRatingSummaries(actor.studioId, contractorId),
+        db.from("contractor_projects").select("project:projects!inner(id,name)").eq("contractor_id", contractorId),
+      ]);
+      if (ratings.error || projects.error) throw new Error("Contractor profile unavailable");
+      const rating = ratings.summaries.get(contractorId);
       return {
         id: data.id, name: data.name, description: data.description, phone: data.phone, website: data.website_url,
         status: data.cooperation_status, recommended: data.is_recommended,
-        category: data.category, subcategory: data.subcategory, href: "/contractors",
+        countryCode: data.country_code, city: data.city, kind: data.kind, emails: data.emails,
+        contacts: readContractorContacts(data.contacts), links: readContractorLinks(data.external_links),
+        contactSource: data.contact_source, priceSegment: data.price_segment, brands: data.brands, tags: data.tags,
+        blacklisted: Boolean(data.blacklist_reason),
+        rating: rating ? { average: rating.average_score, count: rating.rating_count } : null,
+        projects: projects.data.map(({ project }) => ({ ...project, href: `/projects/${project.id}?view=overview` })),
+        category: data.category, subcategory: data.subcategory, href: `/contractors/${data.id}`,
       };
     },
   }),

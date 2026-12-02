@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerStudioFlowActions } from "@/lib/studioflow-ai/action-tools";
 import { registerStudioFlowApps, studioFlowAppMeta } from "@/lib/studioflow-ai/apps";
-import { getAiIntegrationConfig, isMcpCoverageV3Enabled } from "@/lib/studioflow-ai/config";
+import { getAiIntegrationConfig } from "@/lib/studioflow-ai/config";
 import { registerStudioFlowDomainTools } from "@/lib/studioflow-ai/register-domain-tools";
 import { registerProposalPdfResources } from "@/lib/studioflow-ai/finance/proposal-resources";
 import { registerStudioFlowIntelligence } from "@/lib/studioflow-ai/intelligence";
@@ -23,9 +23,7 @@ async function serve(request: Request) {
       const server = new McpServer({ name: "studioflow", title: "StudioFlow", version: "1.0.0" });
       const isAdmin = membership.system_role === "admin";
       registerStudioFlowApps(server, { studioflowOrigin: config.origin });
-      if (isMcpCoverageV3Enabled()) {
-        registerProposalPdfResources(server, { studioId: actor.studioId, isAdmin, scopes: actor.scopes });
-      }
+      registerProposalPdfResources(server, { studioId: actor.studioId, isAdmin, scopes: actor.scopes });
       registerStudioFlowIntelligence(server, { isAdmin });
       registerStudioFlowReads(server, {
         isAdmin,

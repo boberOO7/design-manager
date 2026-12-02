@@ -1,9 +1,9 @@
-# StudioFlow MCP Full Product Coverage 3.0
+# StudioFlow MCP Read and Write Coverage
 
 ## Executive overview
 
-The local baseline provided 28 read tools and four mutation tools. The 3.0
-catalog retains 57 read tools and 73 existing mutation capabilities. The full
+The standard catalog includes read and write tools across the product. It
+contains 57 read tools and 73 mutation capabilities. The full
 delegated catalog has 133 tool names, including execute, cancel, and the
 prepared entry point for recurring calendar creation. The product surface
 includes operational writes, CRM and commercial
@@ -57,7 +57,8 @@ the capability has no corresponding write or read operation.
 
 | Capability | Read | Write execution policy | Access, limits and evidence |
 | --- | --- | --- | --- |
-| Contractor professional profiles, category, phone and website | Covered for directory and profile | Covered · create and edit use delegated execution | Confidential scope and current directory permissions. Search omits contact data, which is available for one authorized profile. Native acceptance rejects a stale profile or renamed classification. Category administration remains in the browser. |
+| Contractor professional profiles and linked projects | Covered for directory and profile | Covered · create and admin-only edit use delegated execution | Confidential scope and current directory permissions. New contractors require a valid company email; updates may omit emails or preserve legacy empty lists, but cannot clear a populated list. List filters by country/type and omits contact channels. Detail returns structured contact data, visible projects, blacklist flag and rating summary. Delegated writes preview public profile changes and potential duplicates and recheck the approved profile and classification. |
+| Contractor private terms, reviews, individual ratings, and blacklist administration | Browser | Browser | Existing MCP contractor tools exclude terms, discounts, commissions, review content, individual ratings and blacklist reason. Category creation and project-link changes use the browser. |
 | Equipment inventory, workstations and service records | Partial | Partial · inventory, workstation, assignment and service operations use delegated execution | Confidential scope and administrator permission. Workstation metadata edits preserve the approved staff assignment. The product has service history and current location. |
 | Office assignments | Partial | Partial · create and transition use delegated execution | Standard grant and current actor or administrator permissions. Lifecycle transitions use the office assignment RPC. |
 | Project, checklist and direction templates | Partial | Partial · save and template creation use prepare → execute | Administrator permission. Canonical template writes and project creation own copy behavior. Preview lists template contents. |
@@ -93,7 +94,7 @@ does not attest that a human accepted the preview.
 | --- | --- | --- |
 | Tasks · standard | `list_my_tasks`, `search_tasks`, `task_detail`, `task_collection` | `create_task`, `edit_task`, `update_task_status`, `add_task_comment`, `create_task_correction`, `manage_task_correction`, `resolve_task_review`, `update_task_checklist_item`, `assign_task_checklist_template` |
 | Projects · standard | `list_projects`, `search_projects`, `project_detail`, `project_health`, `list_project_changes` | `create_project_from_template`, `edit_project`, `change_project_lifecycle`, `archive_project`, `restore_project`, `assign_project_member`, `remove_project_member`, `update_project_stage_configuration`, `create_project_work_direction`, `update_project_work_direction`, `reorder_project_work_direction`, `set_project_work_direction_status` |
-| Calendar and time off · standard | `list_calendar`, `calendar_event_details`, `list_time_off` | `create_calendar_event`, `create_operational_calendar_event`, `replace_calendar_event_participants`, `reschedule_calendar_event`, `cancel_calendar_event`, `edit_calendar_occurrence`, `cancel_calendar_occurrence`, `respond_calendar_invitation`, `request_time_off`, `cancel_time_off_request`, `approve_time_off_request`, `reject_time_off_request` |
+| Calendar and time off · standard | `list_calendar`, `calendar_event_details`, `list_time_off` | `create_calendar_event`, `prepare_calendar_series`, `create_operational_calendar_event`, `replace_calendar_event_participants`, `reschedule_calendar_event`, `cancel_calendar_event`, `edit_calendar_occurrence`, `cancel_calendar_occurrence`, `respond_calendar_invitation`, `request_time_off`, `cancel_time_off_request`, `approve_time_off_request`, `reject_time_off_request` |
 | Team and Work Log · standard | `team_directory`, `team_member_detail`, `team_activity`, `list_work_log`, `list_work_log_entries`, `work_log_analysis` | `save_work_log_entry`, `save_internal_work_log_entry` |
 | Statistics and productivity · standard | `personal_productivity`, `team_productivity`, `calendar_statistics`, `work_statistics`, `production_statistics`, `productivity_analysis`, `productivity_comparison` | Not applicable |
 | Dashboard and work inbox · standard | `daily_briefing`, `list_notifications`, `list_work_notifications` | `mark_work_notification_read` |

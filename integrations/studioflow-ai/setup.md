@@ -8,7 +8,7 @@ studio. Connect with `studioflow:read` and `studioflow:write`, then select
 authorized write access under the earlier StudioFlow approval flow. Existing
 read permissions continue to work.
 
-Coverage 3.0 also supports `studioflow:crm`, `studioflow:confidential` and
+The standard catalog also supports `studioflow:crm`, `studioflow:confidential` and
 `studioflow:finance:read`. To let an eligible client post financial records
 or reversals, select both finance read and the separate **Allow financial
 actions on my behalf** option for `studioflow:finance:write`.
@@ -47,9 +47,13 @@ codex mcp login studioflow --scopes studioflow:read,studioflow:write
 
 For future sign-ins from Codex settings, set `scopes = ["studioflow:read", "studioflow:write"]` in the same user-level TOML entry. Reopen the conversation or restart Codex if it still shows the previous tools.
 
-## Claude
+## Claude Desktop and claude.ai
 
-On Claude web, open **Customize → Connectors → Add custom connector**. For Team or Enterprise, an authorized workspace owner first adds it in **Organization settings → Connectors → Add → Custom → Web**. Enter the StudioFlow MCP URL, pick **Sign in now**, and select **Register automatically** under OAuth client. StudioFlow accepts the exact Claude web callback `https://claude.ai/api/mcp/auth_callback`. Leave request headers empty. Each member selects **Connect** and authorizes their own account, then enables the connector from the chat's **Connectors** menu. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+In Claude Desktop or claude.ai, open **Customize → Connectors → Add custom connector**. For Team or Enterprise, an authorized workspace owner first adds it in **Organization settings → Connectors → Add → Custom → Web**. Enter the StudioFlow MCP URL, pick **Sign in now**, and choose **Use Claude’s published identity** under OAuth client. StudioFlow accepts the exact remote connector callback `https://claude.ai/api/mcp/auth_callback`. Leave request headers empty. Each member selects **Connect** and authorizes their own account, then enables the connector from the chat's **Connectors** menu. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+Claude Desktop opens StudioFlow sign-in and consent in your browser. Complete the browser flow, then return to the connector in Claude Desktop. The remote connector uses the same Claude account in both clients. Claude can also present its published identity with **Register automatically**. StudioFlow pins the client ID `https://claude.ai/oauth/mcp-oauth-client-metadata` to the callback above.
+
+To create tasks or record your own task time, enable actions in **StudioFlow → Settings → AI integrations**, then connect as a studio administrator and select the write permission on the consent screen. Both tools are part of the standard catalog.
 
 ## Claude Code
 

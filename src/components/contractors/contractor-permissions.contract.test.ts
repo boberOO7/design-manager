@@ -11,12 +11,12 @@ describe("contractor permissions", () => {
 
     expect(source).toContain("canEdit, isAdmin");
     expect(source).toContain("{canEdit ? <td");
-    expect(source).toContain("{isAdmin ? <Button type=\"button\" variant=\"ghost\" size=\"sm\" aria-label={t(\"deleteAria\"");
+    expect(source).toContain('{isAdmin ? <Tooltip content={t("delete")}><Button type="button" variant="ghost" size="sm" aria-label={t("deleteAria"');
   });
 
   it("authorizes updates with active membership and deletion with active admin access", async () => {
     const source = await readFile(actionsPath, "utf8");
-    const updateAction = source.slice(source.indexOf("export async function updateContractor"), source.indexOf("export async function setContractorRecommendation"));
+    const updateAction = source.slice(source.indexOf("async function saveContractor"), source.indexOf("export async function createContractor("));
     const deleteAction = source.slice(source.indexOf("export async function deleteContractor"), source.indexOf("export async function updateContractorCategoryColor"));
 
     expect(updateAction).toContain("getActiveStudioMembership()");

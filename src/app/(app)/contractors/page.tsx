@@ -14,5 +14,5 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ContractorsPage() {
   const [{ categories, contractors, error }, membership, adminMembership, t] = await Promise.all([getContractors(), getActiveStudioMembership(), getActiveStudioAdmin(), getTranslations("Contractors")]);
-  return <div className="space-y-6"><PageHeader title={t("title")} description={t("description")} />{error ? <EmptyState title={t("errors.loadTitle")} description={t("errors.loadDescription")} /> : <ContractorDirectory categories={categories} contractors={contractors} canEdit={Boolean(membership)} isAdmin={Boolean(adminMembership)} />}</div>;
+  return <div className="mx-auto w-full max-w-[96rem] space-y-5"><PageHeader title={t("title")} />{error ? <EmptyState title={t("errors.loadTitle")} description={t("errors.loadDescription")} /> : <ContractorDirectory categories={categories} contractors={contractors} canEdit={Boolean(membership)} isAdmin={Boolean(adminMembership)} />}</div>;
 }

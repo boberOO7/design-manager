@@ -28,7 +28,7 @@ export function oauthJson(value: unknown, status = 200) {
   return Response.json(value, { status, headers: oauthHeaders });
 }
 
-async function readLimitedText(request: Request, maxBytes = 8192): Promise<string | null> {
+async function readLimitedText(request: Request | Response, maxBytes = 8192): Promise<string | null> {
   if (Number(request.headers.get("Content-Length")) > maxBytes || !request.body) return null;
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -60,7 +60,7 @@ export async function readOAuthForm(request: Request) {
   return contents === null ? null : singleOAuthParameters(new URLSearchParams(contents));
 }
 
-export async function readOAuthRegistration(request: Request): Promise<unknown> {
+export async function readOAuthJson(request: Request | Response): Promise<unknown> {
   if (request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") return null;
   const contents = await readLimitedText(request);
   if (contents === null) return null;

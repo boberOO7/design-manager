@@ -7,7 +7,6 @@ import { POST as createCalendarEvent } from "@/app/api/calendar/events/route";
 import { POST as addTaskComment } from "@/app/api/tasks/[taskId]/comments/route";
 import { updateTaskStatusMutation } from "@/data/mutations/task-status";
 import { calendarEventPayload, type StudioFlowAction } from "./action-inputs";
-import { isMcpCoverageV3Enabled } from "./config";
 import type { DomainExecutionOutcome } from "./domain-tools";
 
 export async function executeBaselineAction(action: StudioFlowAction, origin: string): Promise<DomainExecutionOutcome> {
@@ -51,7 +50,6 @@ export async function executeBaselineAction(action: StudioFlowAction, origin: st
       return { status: "completed", result: { taskId: input.taskId, commentId: created.comment.id } };
     }
     case "create_calendar_event": {
-      if (action.request.recurrenceRule && !isMcpCoverageV3Enabled()) return { status: "failed" };
       const response = await createCalendarEvent(jsonRequest(origin, "/api/calendar/events", calendarEventPayload(action.request)));
       if (!response.ok) return { status: response.status >= 500 ? "uncertain" : "failed" };
       const created = z.object({ item: z.object({ id: z.uuid() }) }).parse(await response.json());

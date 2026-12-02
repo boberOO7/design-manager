@@ -4,20 +4,16 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { storedActionSchema } from "./action-inputs";
 import { describeStoredAction } from "./action-preview";
-import { isMcpCoverageV3Enabled } from "./config";
 import { storedDomainActionSchema } from "./domain-tools";
 import type { McpActor } from "./oauth/store";
 
-const baselineOperations = new Set<string>(storedActionSchema.options.map((schema) => schema.shape.operation.value));
 const maxPreviewBytes = 48 * 1024;
 
 async function loadActionResult(actor: McpActor, id: string) {
   const { data, error } = await createAdminClient().rpc("ai_integration_get_action_result", {
     p_id: id, p_grant_id: actor.grantId,
   });
-  const action = data?.[0];
-  if (error || !action || (!baselineOperations.has(action.operation) && !isMcpCoverageV3Enabled())) return null;
-  return action;
+  return error ? null : data?.[0] ?? null;
 }
 
 export async function readActionPreview(actor: McpActor, operation: string, intent: { id: string; status: string }) {

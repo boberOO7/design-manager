@@ -9,7 +9,7 @@ const categories: ContractorCategory[] = [
 ];
 
 function contractor(overrides: Partial<Contractor>): Contractor {
-  return { id: "one", category: categories[0], subcategory: null, name: "Acme", cooperation_status: "verified", is_recommended: false, website_url: null, phone: null, description: null, created_by: "user", created_at: "2026-08-18", updated_at: "2026-08-18", ...overrides };
+  return { id: "one", category: categories[0], subcategory: null, name: "Acme", cooperation_status: "verified", is_recommended: false, website_url: null, phone: null, description: null, created_by: "user", created_at: "2026-08-18", updated_at: "2026-08-18", kind: null, brands: [], city: null, contacts: [], country_code: null, contact_source: null, emails: [], external_links: [], price_segment: null, tags: [], blacklist_reason: null, rating: null, ...overrides };
 }
 
 describe("contractor subcategory presentation", () => {
@@ -65,14 +65,26 @@ describe("contractor subcategory presentation", () => {
     expect(sortContractors(filtered, { column: "subcategory", direction: "desc" }, "uk").map((item) => item.id)).toEqual(["voltage", "lighting", "missing"]);
   });
 
-  it("renders subcategory as its own neutral table column", async () => {
+  it("combines country, type, city, segment and tag with structured search", () => {
+    const items = [
+      contractor({ id: "ua", country_code: "UA" }),
+      contractor({ id: "pl", country_code: "PL", city: "Warszawa", kind: "supplier", price_segment: "Premium", brands: ["Klara"], tags: ["lighting"], contacts: [{ name: "Anna", phone: "+48600123456", email: "a@example.test" }] }),
+      contractor({ id: "legacy" }),
+    ];
+    const filters = { categoryId: "", subcategoryId: "", query: "", locale: "en" };
+    expect(filterContractors(items, { ...filters, country: "PL", city: "Warszawa", kind: "supplier", segment: "Premium", tag: "lighting", query: "Poland Klara Anna" }).map(({ id }) => id)).toEqual(["pl"]);
+    expect(filterContractors(items, { ...filters, query: "+48 (600) 123" }).map(({ id }) => id)).toEqual(["pl"]);
+    expect(filterContractors(items, { ...filters, country: "missing" }).map(({ id }) => id)).toEqual(["legacy"]);
+    expect(sortContractors(items, { column: "country", direction: "asc" }, "en").map(({ id }) => id)).toEqual(["pl", "ua", "legacy"]);
+  });
+
+  it("shows the subcategory as a neutral badge alongside the category", async () => {
     const directoryPath = new URL("../components/contractors/contractor-directory.tsx", import.meta.url);
     const source = await readFile(directoryPath, "utf8");
     expect(source).toContain('t("columns.subcategory")');
     expect(source).toContain('rounded-md bg-[var(--ui-surface-muted)]');
-    expect(source).toContain('<span className="text-[var(--ui-text-muted)]">—</span>');
     expect(source).not.toContain('aria-hidden="true" className="text-xs leading-none text-[var(--ui-text-muted)]">›</span>');
-    expect(source).toContain('text-xs font-normal leading-5 text-[var(--ui-text-secondary)]"');
+    expect(source).toContain("{contractor.subcategory.name}");
   });
 
   it("keeps dynamic category badges contained and discoverable in the category filter", async () => {

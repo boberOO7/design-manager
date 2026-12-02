@@ -217,7 +217,7 @@ async function metadata(path) {
   const response = await fetch(origin + '/.well-known/' + path, { redirect: 'error' });
   assert.equal(response.status, 200, path);
   const data = await response.json();
-  assert.deepEqual(data.scopes_supported, ['studioflow:read']);
+  assert.deepEqual(data.scopes_supported, ['studioflow:read', 'studioflow:crm', 'studioflow:confidential', 'studioflow:finance:read']);
   return data;
 }
 const authorization = await metadata('oauth-authorization-server');
@@ -323,14 +323,11 @@ from cron.job where jobname = 'studioflow-ai-daily-digest';
 
 ## Coverage 3.0. Поетапне ввімкнення
 
-Історична процедура першого релізу Coverage 3.0.
+Повний каталог входить до базового MCP. Під час релізу застосувати погоджені залежні міграції перед застосунком і перевірити OAuth discovery. Звичайне підключення з дозволом на читання має бачити стандартні робочі дані. Для CRM, Finance і конфіденційних записів перевірити доступ з окремо погодженими областями OAuth. Перевірити відмову після відкликання гранту чи втрати ролі адміністратора.
 
-1. Погодити SHA, список міграцій, резервну копію й обмежений hosted smoke. До цього кроку залишити `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` і `STUDIOFLOW_AI_ACTIONS_ENABLED` вимкненими, а digest і автоматизацію project changes призупиненими.
-2. За погодженим релізом застосувати залежні міграції в хронологічному порядку перед застосунком. Залишити 3.0 вимкненим. Перевірити OAuth discovery, наявний каталог 2.0, звичайний вхід, Work Log і календар на поточному пілоті.
-3. Увімкнути `STUDIOFLOW_AI_COVERAGE_V3_ENABLED=true` для перевірки читання на погодженому пілоті. Старий грант має читати звичайні робочі дані без доступу до CRM, Finance чи конфіденційних записів. Для кожної чутливої області видати новий грант із відповідною явно погодженою областю OAuth. Перевірити працівника, адміністратора, відкликаний грант і відсутність даних іншої студії.
-4. Окремо погодити дії, увімкнути `STUDIOFLOW_AI_ACTIONS_ENABLED=true` та дозволити запис для пілотної студії. Кожне підключення підтверджує `studioflow:write`, а фінансовий запис також потребує `studioflow:finance:read` та `studioflow:finance:write`. Перед розширенням пілоту виконати погоджені сценарії з [матриці покриття](../../docs/integrations/studioflow-mcp-read-coverage.md), звірити результати зі StudioFlow й перевірити повтор і відкликання.
+Для запису потрібні `STUDIOFLOW_AI_ACTIONS_ENABLED=true`, дозвіл на дії у студії й погоджена область `studioflow:write`. Перевірити створення задачі й запис власного часу за [матрицею читання й запису](../../docs/integrations/studioflow-mcp-read-coverage.md). Фінансовий запис додатково потребує `studioflow:finance:read` та `studioflow:finance:write`.
 
-Для відкату лише 3.0 спочатку вимкнути дії в студії, щоб припинити делегований запис, потім вимкнути `STUDIOFLOW_AI_COVERAGE_V3_ENABLED`. Перевірити каталог 2.0 і звичайний StudioFlow. Для відкликання виданих дозволів відкликати відповідні підключення в AI Integrations. Застосовані міграції залишити в історії. Якщо регресує загальний доступ, використати кроки повного відкату вище. Digest і автоматизації мають окремі рішення про активацію.
+Щоб призупинити запис, вимкнути дії в налаштуваннях студії. Для відкату застосунку скористатися процедурою повернення до попереднього deployment вище. Digest і клієнтські автоматизації мають окремі налаштування.
 
 ## Локальна валідація фінальних змін
 
@@ -341,14 +338,12 @@ STUDIOFLOW_AI_TEST_ORIGIN=http://127.0.0.1:3837 \
 STUDIOFLOW_AI_TEST_NATIVE_CLIENT_ID="$STUDIOFLOW_AI_SUPABASE_OAUTH_CLIENT_ID" \
 STUDIOFLOW_AI_TEST_DELEGATION_KEY="$STUDIOFLOW_AI_DELEGATION_KEY" \
 STUDIOFLOW_AI_TEST_ACTIONS=1 \
-STUDIOFLOW_AI_TEST_COVERAGE_V3=1 \
 STUDIOFLOW_AI_TEST_CODEX=1 \
 STUDIOFLOW_AI_TEST_CLAUDE=1 \
 pnpm exec playwright test -c tests/ai-integration.config.ts
 ```
 
-Запустити локальний застосунок із `STUDIOFLOW_AI_ACTIONS_ENABLED=true` та
-`STUDIOFLOW_AI_COVERAGE_V3_ENABLED=true` для цих сценаріїв. Для MCP Onboarding
+Запустити локальний застосунок із `STUDIOFLOW_AI_ACTIONS_ENABLED=true` для цих сценаріїв. Для MCP Onboarding
 застосувати міграцію `20261130100000`. Перевірка Codex використовує свіжий
 профіль і App Server. Перевірка Claude Code використовує встановлений CLI та команду `script`. ChatGPT OAuth тестує callback і видачу гранту локально. Для перевірки графічного Codex Desktop, Claude Connectors та ChatGPT Plugins потрібні відповідні клієнти й дозволене HTTPS-середовище.
 

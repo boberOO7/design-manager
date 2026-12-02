@@ -51,7 +51,7 @@ test.beforeAll(async()=>{
     insert into public.projects(id,studio_id,name,total_area_m2,start_date,created_by,status,country_code) values('${projectId}',${studioLiteral},'Finance project',100,'2026-09-01','${actors[0].id}','active','UA');
     insert into public.project_members(project_id,user_id,project_role,assigned_area_m2,assigned_at) values('${projectId}','${actors[1].id}','designer',0,'2026-09-01');
     insert into public.contractor_categories(id,studio_id,name,color_key) values('${categoryId}',${studioLiteral},'Builders','blue');
-    insert into public.contractors(id,category_id,name,created_by) values('${contractorId}','${categoryId}','Studio builder','${actors[0].id}');
+    insert into public.contractors(id,category_id,name,emails,created_by) values('${contractorId}','${categoryId}','Studio builder',array['builder@example.test'],'${actors[0].id}');
     select public.create_calendar_event_with_invites(${studioLiteral},'Inspection visit','site_visit','2026-10-10T10:00Z','2026-10-10T11:00Z',false,'${projectId}',p_assignee_id=>'${actors[1].id}');`);
 });
 test.afterAll(async () => {

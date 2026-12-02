@@ -1,5 +1,5 @@
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
-import { MCP_READ_SCOPE, protectedResourceMetadata, type AiIntegrationConfig } from "./config";
+import { areAiActionsEnabled, MCP_READ_SCOPE, MCP_WRITE_SCOPE, protectedResourceMetadata, type AiIntegrationConfig } from "./config";
 
 const privateHeaders = {
   "Cache-Control": "private, no-store",
@@ -56,9 +56,11 @@ export function mcpAuthorizationChallenge(
   config: AiIntegrationConfig,
   error?: "invalid_token" | "insufficient_scope",
 ) {
+  const scopes = error !== "insufficient_scope" && areAiActionsEnabled()
+    ? [MCP_READ_SCOPE, MCP_WRITE_SCOPE] : [MCP_READ_SCOPE];
   const challenge = [
     `resource_metadata="${protectedResourceMetadata(config)}"`,
-    `scope="${MCP_READ_SCOPE}"`,
+    `scope="${scopes.join(" ")}"`,
     ...(error ? [`error="${error}"`] : []),
   ];
   return new Response(null, {

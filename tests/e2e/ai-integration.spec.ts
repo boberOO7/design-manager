@@ -980,7 +980,7 @@ test("the default integration settings do not issue a write grant", async ({ pag
   const metadataResponse = await page.request.get(`${appOrigin}/.well-known/oauth-authorization-server`);
   const metadata = z.object({ scopes_supported: z.array(z.string()), registration_endpoint: z.url() })
     .parse(await metadataResponse.json());
-  expect(metadata.scopes_supported).toEqual(["studioflow:read"]);
+  expect(metadata.scopes_supported).toEqual(["studioflow:read", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read"]);
   const registration = await page.request.post(metadata.registration_endpoint, { data: {
     client_name: "StudioFlow read-only scope test", redirect_uris: [callbackUrl], token_endpoint_auth_method: "none",
   } });
@@ -1252,8 +1252,8 @@ test("admin opts into delegated AI writes and executes exact task, status, comme
   }
 });
 
-test("v3 keeps scopes separate and executes delegated or prepared workflows on mobile", async ({ page, request }) => {
-  test.skip(process.env.STUDIOFLOW_AI_TEST_COVERAGE_V3 !== "1", "Requires local Coverage 3.0 and action flags.");
+test("the product catalog keeps scopes separate and executes delegated or prepared workflows on mobile", async ({ page, request }) => {
+  test.skip(process.env.STUDIOFLOW_AI_TEST_ACTIONS !== "1", "Requires the local AI action flag.");
   test.setTimeout(240_000);
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });

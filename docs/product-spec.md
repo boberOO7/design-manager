@@ -42,7 +42,7 @@ person to that project.
 | Calendar | Month, week, and agenda views combining studio events, availability, project deadlines, and task milestone deadlines. |
 | Office | Internal work outside project production: submissions and standalone office assignments. |
 | Team | Active and former studio members, profiles, invitations, and membership lifecycle. |
-| Contractors | Shared contractor directory with studio-managed categories and subcategories. |
+| Contractors | Shared studio directory for contractors, shops, manufacturers and suppliers, with country filters, project links and feedback. |
 | Leaderboard | Monthly, quarterly, and yearly views of eligible productivity attribution; employee visibility is controlled by a studio setting. |
 | Archive | Administrator view for archived projects and restoration. |
 | Administration | Administrator action queue for time-off decisions plus checklist-template and leaderboard-bonus settings. |
@@ -108,9 +108,16 @@ suggestions, and complaints with type-specific privacy and workflow rules.
 Office assignments are administrator-created responsibilities with a compact
 assigned, in-progress, done, or cancelled lifecycle.
 
-The contractor directory is collaborative: active members can add and update
-contractors, while deletion and category administration remain administrator
-actions.
+The contractor directory supports daily supplier lookup by country, city, type,
+and studio-managed classification. Profiles collect contacts, website and
+resource links, brands, notes and projects where the studio worked with the
+contractor. Opening a profile and returning to the directory preserves the
+current search, filters and sort. Active members can add or update visible contacts and post
+attributed text reviews, optionally tied to an accessible project.
+Administrators manage recommendations, blacklisting, ratings, private
+cooperation terms, discounts and commissions. The directory stores those
+private terms as notes. Ratings show an average and the number of submissions
+once an administrator has scored at least one criterion.
 
 ## Vocabulary
 

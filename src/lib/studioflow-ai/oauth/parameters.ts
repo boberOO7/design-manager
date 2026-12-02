@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { areAiActionsEnabled, isLoopback, isMcpCoverageV3Enabled, type AiIntegrationConfig } from "../config";
+import { areAiActionsEnabled, isLoopback, type AiIntegrationConfig } from "../config";
 import { hasFinanceWritePrerequisites, MCP_FINANCE_WRITE_SCOPE, MCP_READ_SCOPE, MCP_SCOPES, MCP_WRITE_SCOPE, type AiScope } from "../scopes";
 export type { AiScope } from "../scopes";
 
@@ -97,12 +97,8 @@ export function constantTimeMatch(first: string, second: string) {
 }
 
 export function enabledScopes(): readonly AiScope[] {
-  return MCP_SCOPES.filter((scope) => {
-    if (scope === MCP_READ_SCOPE) return true;
-    if (scope === MCP_WRITE_SCOPE) return areAiActionsEnabled();
-    if (scope === MCP_FINANCE_WRITE_SCOPE && !areAiActionsEnabled()) return false;
-    return isMcpCoverageV3Enabled();
-  });
+  if (areAiActionsEnabled()) return MCP_SCOPES;
+  return MCP_SCOPES.filter((scope) => scope !== MCP_WRITE_SCOPE && scope !== MCP_FINANCE_WRITE_SCOPE);
 }
 
 export function parseRequestedScopes(value: string | undefined): AiScope[] | null {
@@ -121,21 +117,25 @@ const chatGpt: OAuthClient = {
   redirects: ["https://chatgpt.com/connector_platform_oauth_redirect"],
 };
 const nativeRedirects = ["http://127.0.0.1/callback", "http://localhost/callback"];
-const nativeClients: OAuthClient[] = [
+const claudeRedirect = "https://claude.ai/api/mcp/auth_callback";
+export const claudeRemoteClient: OAuthClient = {
+  id: "https://claude.ai/oauth/mcp-oauth-client-metadata", label: "Claude", redirects: [claudeRedirect],
+};
+const publishedClients: OAuthClient[] = [
+  claudeRemoteClient,
   { id: "https://chatgpt.com/oauth/codex/client.json", label: "Codex", redirects: nativeRedirects, variableLoopbackPort: true },
   { id: "https://claude.ai/oauth/claude-code-client-metadata", label: "Claude Code", redirects: nativeRedirects, variableLoopbackPort: true },
 ];
-const claudeRedirect = "https://claude.ai/api/mcp/auth_callback";
 
 export function configuredOAuthClient(id: string): OAuthClient | null {
   // Only these published CIMD identities are trusted. Never fetch a client-supplied URL.
   if (id === chatGpt.id) return chatGpt;
   const configured = process.env.STUDIOFLOW_AI_OAUTH_CLIENTS;
-  const native = nativeClients.find((client) => client.id === id) ?? null;
-  if (!configured) return native;
+  const published = publishedClients.find((client) => client.id === id) ?? null;
+  if (!configured) return published;
   try {
     const clients = z.array(staticClientSchema).max(50).parse(JSON.parse(configured));
-    return clients.find((client) => client.id === id) ?? native;
+    return clients.find((client) => client.id === id) ?? published;
   } catch {
     throw new Error("Invalid StudioFlow OAuth client configuration");
   }

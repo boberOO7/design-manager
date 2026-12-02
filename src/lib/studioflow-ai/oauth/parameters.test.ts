@@ -20,7 +20,7 @@ describe("StudioFlow OAuth discovery and request validation", () => {
     expect(await resourceMetadata().json()).toMatchObject({
       resource: "https://studio.example/api/mcp",
       authorization_servers: ["https://studio.example"],
-      scopes_supported: ["studioflow:read"],
+      scopes_supported: ["studioflow:read", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read"],
     });
     expect(await authorizationMetadata().json()).toMatchObject({
       issuer: "https://studio.example",
@@ -34,15 +34,14 @@ describe("StudioFlow OAuth discovery and request validation", () => {
   it("requires a read scope alongside optional action consent", async () => {
     vi.stubEnv("STUDIOFLOW_AI_ORIGIN", "https://studio.example");
     vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
-    expect(await resourceMetadata().json()).toMatchObject({ scopes_supported: ["studioflow:read", "studioflow:write"] });
+    expect(await resourceMetadata().json()).toMatchObject({ scopes_supported: ["studioflow:read", "studioflow:write", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read", "studioflow:finance:write"] });
     expect(parseRequestedScopes(undefined)).toEqual(["studioflow:read"]);
     expect(parseRequestedScopes("studioflow:write studioflow:read")).toEqual(["studioflow:read", "studioflow:write"]);
     expect(parseRequestedScopes("studioflow:write")).toBeNull();
   });
 
-  it("advertises sensitive domains only when enabled and binds finance write to its two prerequisites", async () => {
+  it("advertises sensitive domains and binds finance write to its two prerequisites", async () => {
     vi.stubEnv("STUDIOFLOW_AI_ORIGIN", "https://studio.example");
-    vi.stubEnv("STUDIOFLOW_AI_COVERAGE_V3_ENABLED", "true");
     vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "false");
     expect(await resourceMetadata().json()).toMatchObject({
       scopes_supported: ["studioflow:read", "studioflow:crm", "studioflow:confidential", "studioflow:finance:read"],

@@ -44,7 +44,8 @@ server guard before changing a write.
 | Employee profile task activity | Any studio member's profile | Own completed-task calendar and current work only; colleague profiles contain identity and permitted shared projects |
 | Internal employee notes | Read and add within studio, including former employees | No access, including notes about self |
 | Invite/edit/remove/restore studio members | Yes | No; self-service profile fields use separate constrained paths |
-| Contractors | View both statuses; create/edit, manage status/recommendation, delete and manage categories | View/create/edit verified contacts; read recommendations |
+| Contractors | View both statuses, edit and delete, manage category metadata, recommendation, blacklist, and private terms, score and read own individual ratings | View/create/edit verified contacts, explicitly create classifications, read recommendations, blacklist status and rating aggregates |
+| Contractor project links and reviews | View and edit links on accessible non-archived projects, read and write reviews for visible contacts | Same, within project and contractor access; project-linked reviews inherit project visibility |
 | Time-off request | Own request | Own request |
 | Time-off review/private details | All authorized studio requests | Own requests only |
 | Calendar events | Subject to event/project rules | Subject to event/project rules |

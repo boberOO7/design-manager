@@ -1,6 +1,10 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
+import { getContractorDuplicateCandidates } from "@/data/queries/contractors";
+import { COUNTRY_CODES } from "@/lib/countries";
+import { CONTRACTOR_KINDS, canSaveContactPhones, canSaveContractorPhone, readContractorContacts, contractorContactSchema, contractorEmail, contractorLinkSchema, contractorUrl, findPotentialContractorDuplicates, normalizeContractorPhone } from "@/lib/contractor-profile";
 import { createClient } from "@/lib/supabase/server";
 import { getAllowedOfficeAssignmentStatuses } from "@/lib/office-assignments";
 import { feedbackTemplateSchema } from "@/lib/feedback-template";
@@ -16,14 +20,65 @@ const contractorWriteSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
   categoryId: z.uuid(),
   subcategoryId: z.uuid().nullable(),
-  websiteUrl: z.url().max(500).nullable(),
+  websiteUrl: contractorUrl.nullable(),
   phone: z.string().trim().max(32).nullable(),
-  description: z.string().trim().max(1000).nullable(),
+  description: z.string().trim().nullable(),
   cooperationStatus: z.enum(["verified", "prospective"]).optional(),
+  countryCode: z.enum(COUNTRY_CODES).nullable().optional(),
+  city: z.string().trim().min(1).max(200).nullable().optional(),
+  kind: z.enum(CONTRACTOR_KINDS).nullable().optional(),
+  contactSource: z.string().trim().min(1).max(200).nullable().optional(),
+  priceSegment: z.string().trim().min(1).max(200).nullable().optional(),
+  emails: z.array(contractorEmail).optional(),
+  contacts: z.array(contractorContactSchema).optional(),
+  brands: z.array(z.string().trim().min(1).max(200)).optional(),
+  tags: z.array(z.string().trim().min(1).max(200)).optional(),
+  links: z.array(contractorLinkSchema).optional(),
 });
 
+function contractorPublicFields(request: z.infer<typeof contractorWriteSchema>) {
+  return {
+    country_code: request.countryCode,
+    city: request.city,
+    kind: request.kind,
+    contact_source: request.contactSource,
+    price_segment: request.priceSegment,
+    emails: request.emails,
+    contacts: request.contacts?.map((contact) => ({
+      ...contact, ...(contact.phone ? { phone: normalizeContractorPhone(contact.phone) ?? contact.phone } : {}),
+    })),
+    brands: request.brands,
+    tags: request.tags,
+    external_links: request.links,
+  };
+}
+
+function contractorProfilePreview(request: z.infer<typeof contractorWriteSchema>) {
+  const fields = [
+    ["Country", request.countryCode], ["City", request.city], ["Counterparty type", request.kind],
+    ["Contact source", request.contactSource], ["Price segment", request.priceSegment], ["Email addresses", request.emails],
+    ["Contact people", request.contacts], ["Brands", request.brands], ["Tags", request.tags], ["Social and resource links", request.links],
+  ] as const;
+  return fields.flatMap(([label, value]) => value === undefined ? []
+    : previewTextFields(label, value === null || (Array.isArray(value) && !value.length) ? "(empty)" : typeof value === "string" ? value : JSON.stringify(value, null, 2)));
+}
+
+const contractorCreateRequestSchema = contractorWriteSchema.extend({ emails: z.array(contractorEmail).min(1) });
 const contractorUpdateRequestSchema = contractorWriteSchema.extend({ contractorId: z.uuid() });
 const contractorClassificationSchema = z.object({ name: z.string(), subcategoryName: z.string().nullable() });
+const contractorCreateSnapshot = contractorClassificationSchema.extend({ duplicateFingerprint: z.string().optional() });
+
+async function contractorDuplicates(request: z.infer<typeof contractorWriteSchema>, studioId: string, editingId?: string) {
+  const { candidates, error } = await getContractorDuplicateCandidates(studioId);
+  if (error) throw new Error("Unable to check for duplicate contractors");
+  const matches = findPotentialContractorDuplicates({
+    name: request.name, phone: request.phone, emails: request.emails, contacts: request.contacts, website_url: request.websiteUrl,
+  }, candidates, editingId);
+  return {
+    fields: matches.length ? previewTextFields("Possible duplicates", matches.map(({ name, reasons }) => `${name} (${reasons.join(", ")})`).join("\n")) : [],
+    fingerprint: createHash("sha256").update(JSON.stringify(matches)).digest("hex"),
+  };
+}
 
 async function contractorClassification(categoryId: string, subcategoryId: string | null, actor: DomainActor) {
   const client = await createClient();
@@ -56,10 +111,12 @@ const contractorProfileSnapshot = z.object({
   phone: z.string().nullable(),
   description: z.string().nullable(),
   cooperation_status: z.enum(["verified", "prospective"]),
+  updated_at: z.string().optional(),
 });
 const contractorUpdateSnapshot = z.object({
   profile: contractorProfileSnapshot,
   classification: contractorClassificationSchema,
+  duplicateFingerprint: z.string().optional(),
 });
 
 const createContractor = defineDomainAction({
@@ -67,9 +124,12 @@ const createContractor = defineDomainAction({
   title: "Request a contractor profile",
   scope: MCP_CONFIDENTIAL_SCOPE,
   endpoint: "POST /rest/v1/contractors",
-  requestSchema: contractorWriteSchema,
+  requestSchema: contractorCreateRequestSchema,
   async prepare(request, actor) {
     const category = await contractorClassification(request.categoryId, request.subcategoryId, actor);
+    if (request.cooperationStatus === "prospective" && !actor.isAdmin) throw new Error("Only administrators can create prospective contractors");
+    if (!canSaveContractorPhone(request.phone) || !canSaveContactPhones(request.contacts)) throw new Error("Invalid contractor phone");
+    const duplicates = await contractorDuplicates(request, actor.studioId);
     return {
       summary: `Create contractor ${request.name}`,
       fields: [
@@ -78,15 +138,18 @@ const createContractor = defineDomainAction({
         { label: "Subcategory", value: category.subcategoryName ?? "Not provided" },
         { label: "Website", value: request.websiteUrl ?? "Not provided" },
         { label: "Phone", value: request.phone ?? "Not provided" },
-        { label: "Cooperation status", value: request.cooperationStatus ?? "prospective" },
+        { label: "Cooperation status", value: request.cooperationStatus ?? "verified" },
         ...previewTextFields("Description", request.description ?? "Not provided"),
+        ...contractorProfilePreview(request),
+        ...duplicates.fields,
       ],
-      snapshot: category,
+      snapshot: { ...category, duplicateFingerprint: duplicates.fingerprint },
     };
   },
   async execute(request, actor, context) {
-    const approved = contractorClassificationSchema.safeParse(context.snapshot);
-    if (!approved.success || !await matchesContractorClassification(request, actor, approved.data)) {
+    const approved = contractorCreateSnapshot.safeParse(context.snapshot);
+    if (!approved.success || !await matchesContractorClassification(request, actor, approved.data)
+      || (approved.data.duplicateFingerprint !== undefined && approved.data.duplicateFingerprint !== (await contractorDuplicates(request, actor.studioId)).fingerprint)) {
       return { status: "failed" as const };
     }
     const client = await createClient();
@@ -95,13 +158,14 @@ const createContractor = defineDomainAction({
       category_id: request.categoryId,
       subcategory_id: request.subcategoryId,
       website_url: request.websiteUrl,
-      phone: request.phone,
+      phone: request.phone ? normalizeContractorPhone(request.phone) ?? request.phone : null,
+      ...contractorPublicFields(request),
       description: request.description,
       ...(request.cooperationStatus ? { cooperation_status: request.cooperationStatus } : {}),
       created_by: actor.userId,
     }).select("id").single();
     if (error || !data) return { status: "failed" as const };
-    return { status: "completed" as const, result: { id: data.id, status: request.cooperationStatus ?? "prospective" } };
+    return { status: "completed" as const, result: { id: data.id, status: request.cooperationStatus ?? "verified" } };
   },
 });
 
@@ -116,9 +180,14 @@ const updateContractor = defineDomainAction({
     const category = await contractorClassification(request.categoryId, request.subcategoryId, actor);
     const client = await createClient();
     const { data: current, error } = await client.from("contractors")
-      .select("name,cooperation_status,category_id,subcategory_id,website_url,phone,description,category:contractor_categories!inner(studio_id)")
+      .select("name,cooperation_status,category_id,subcategory_id,website_url,phone,description,emails,contacts,updated_at,category:contractor_categories!inner(studio_id)")
       .eq("id", request.contractorId).eq("category.studio_id", actor.studioId).maybeSingle();
     if (error || !current) throw new Error("Contractor unavailable");
+    if (request.emails !== undefined && request.emails.length === 0 && current.emails.length > 0) {
+      throw new Error("At least one company email must be retained");
+    }
+    if (!canSaveContractorPhone(request.phone, current.phone) || !canSaveContactPhones(request.contacts, readContractorContacts(current.contacts))) throw new Error("Invalid contractor phone");
+    const duplicates = await contractorDuplicates(request, actor.studioId, request.contractorId);
     return {
       summary: `Update contractor ${request.name}`,
       fields: [
@@ -130,23 +199,27 @@ const updateContractor = defineDomainAction({
         { label: "Phone", value: request.phone ?? "Not provided" },
         { label: "Cooperation status", value: request.cooperationStatus ?? current.cooperation_status },
         ...previewTextFields("Description", request.description ?? "Not provided"),
+        ...contractorProfilePreview(request),
+        ...duplicates.fields,
       ],
-      snapshot: { profile: contractorProfileSnapshot.parse(current), classification: category },
+      snapshot: { profile: contractorProfileSnapshot.parse(current), classification: category, duplicateFingerprint: duplicates.fingerprint },
     };
   },
   async execute(request, actor, context) {
     const expected = contractorUpdateSnapshot.safeParse(context.snapshot);
-    if (!expected.success || !await matchesContractorClassification(request, actor, expected.data.classification)) {
+    if (!expected.success || !await matchesContractorClassification(request, actor, expected.data.classification)
+      || (expected.data.duplicateFingerprint !== undefined && expected.data.duplicateFingerprint !== (await contractorDuplicates(request, actor.studioId, request.contractorId)).fingerprint)) {
       return { status: "failed" as const };
     }
     const client = await createClient();
     let update = client.from("contractors").update({
       name: request.name, category_id: request.categoryId, subcategory_id: request.subcategoryId,
-      website_url: request.websiteUrl, phone: request.phone, description: request.description,
+      website_url: request.websiteUrl, phone: request.phone ? normalizeContractorPhone(request.phone) ?? expected.data.profile.phone : null, description: request.description,
+      ...contractorPublicFields(request),
       ...(request.cooperationStatus ? { cooperation_status: request.cooperationStatus } : {}),
     }).eq("id", request.contractorId);
     for (const [field, value] of Object.entries(expected.data.profile)) {
-      update = value === null ? update.is(field, null) : update.eq(field, value);
+      if (value !== undefined) update = value === null ? update.is(field, null) : update.eq(field, value);
     }
     const { data, error } = await update.select("id,cooperation_status").maybeSingle();
     return error || !data

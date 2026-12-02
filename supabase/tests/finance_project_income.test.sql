@@ -21,8 +21,8 @@ insert into public.projects(id,studio_id,name,total_area_m2,start_date,created_b
   (pg_temp.fid(31),pg_temp.fid(2),'Quick income B',100,current_date,pg_temp.fid(12),'active');
 insert into public.contractor_categories(id,studio_id,name,color_key) values
   (pg_temp.fid(40),pg_temp.fid(1),'Builders','blue'),(pg_temp.fid(41),pg_temp.fid(2),'Builders','blue');
-insert into public.contractors(id,category_id,name,created_by) values
-  (pg_temp.fid(42),pg_temp.fid(40),'Local builder',pg_temp.fid(10)),(pg_temp.fid(43),pg_temp.fid(41),'Foreign builder',pg_temp.fid(12));
+insert into public.contractors(id,category_id,name,emails,created_by) values
+  (pg_temp.fid(42),pg_temp.fid(40),'Local builder',array['local-builder@example.test'],pg_temp.fid(10)),(pg_temp.fid(43),pg_temp.fid(41),'Foreign builder',array['foreign-builder@example.test'],pg_temp.fid(12));
 create function pg_temp.cat(key text) returns uuid language sql as $$select id from public.finance_categories where studio_id=pg_temp.fid(1) and default_key=key$$;
 create function pg_temp.item(patch jsonb default '{}') returns jsonb language sql as $$select jsonb_build_object(
   'direction','incoming','amount','150','currency','UAH','categoryId',pg_temp.cat('contractor_bonus'),

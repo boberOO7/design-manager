@@ -232,7 +232,10 @@ refresh the router. No experimental page-cache configuration is enabled.
 
 Administrators have project-wide and direction-scoped `view=finance` workspaces.
 Finance owns agreements, flexible expected payments, supervision and
-contractor bonus income; see [finance.md](finance.md). Orders associate with one
+contractor bonus income; see [finance.md](finance.md). The project overview also
+shows general contractor associations through `contractor_projects`, with both
+project and contractor visibility enforced. Those links are independent of Finance.
+Orders associate with one
 or several directions, while production credit, contractual amounts and cash
 remain independent. Optional earning milestones refer to stages within the
 order's linked directions. Finance never copies the CRM lead budget. Completion/archive keeps Finance

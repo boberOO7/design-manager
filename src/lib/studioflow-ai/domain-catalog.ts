@@ -2,7 +2,7 @@ import "server-only";
 
 import { isDeepStrictEqual } from "node:util";
 import type { ActiveStudioMembership } from "@/data/queries/active-studio-membership";
-import { areAiActionsEnabled, isMcpCoverageV3Enabled } from "./config";
+import { areAiActionsEnabled } from "./config";
 import { crmActions } from "./crm/actions";
 import { crmReads } from "./crm/reads";
 import {
@@ -54,7 +54,7 @@ export function domainActor(membership: ActiveStudioMembership): DomainActor {
 }
 
 export function getDomainAction(action: StoredDomainAction) {
-  return isMcpCoverageV3Enabled() && areAiActionsEnabled() ? actionsByName.get(action.operation) : undefined;
+  return areAiActionsEnabled() ? actionsByName.get(action.operation) : undefined;
 }
 
 export async function executeDomainAction(

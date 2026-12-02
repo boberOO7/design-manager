@@ -80,8 +80,46 @@ export function phoneInputDisplay(value: string, countryCode = "UA") {
   return countryCode === "UA" ? phoneDisplay(value).replace(/^\+38 \(0(?=\d{2}\) \d{3}-\d{2}-\d{2}$)/u, "+380 (") : value;
 }
 
-export function phoneInputEdit(raw: string, position: number, countryCode = "UA", preserveInternational = true) {
-  const value = formatPhoneInput(raw, countryCode, preserveInternational);
+const maxNationalDigits = 9;
+const maxInternationalDigits = 15;
+
+function contractorPhoneParts(value: string, inferCallingCode: boolean) {
+  const input = value.trim().replace(/^\+\+/u, "+").replace(/^\+00/u, "00");
+  const digits = input.replace(/\D/gu, "");
+  const has00Prefix = input.startsWith("00");
+  const explicitInternational = input.startsWith("+") || has00Prefix;
+  const dialDigits = has00Prefix ? digits.slice(2) : digits;
+  const prefix = dialDigits.match(/^(380|48)/u)?.[0];
+  const countryCode = prefix && (explicitInternational || (inferCallingCode && dialDigits.length >= prefix.length + maxNationalDigits))
+    ? prefix : undefined;
+  const national = countryCode ? dialDigits.slice(countryCode.length) : dialDigits;
+  const overflow = national.length > (countryCode ? maxNationalDigits : maxInternationalDigits);
+  return { input, countryCode, national, overflow };
+}
+
+/** True when a contractor phone exceeds the local or international dialing limits. */
+export function isContractorPhoneInputOverflow(value: string, inferCallingCode = true) {
+  return contractorPhoneParts(value, inferCallingCode).overflow;
+}
+
+/** Formats supported calling codes, preserving local notation and unknown formatted values. */
+export function formatContractorPhoneInput(value: string, inferCallingCode = false) {
+  const { input, countryCode, national, overflow } = contractorPhoneParts(value, inferCallingCode);
+  if (!countryCode || overflow) return value;
+
+  // Extensions and prose remain visible for normal validation instead of being folded into the number.
+  const validPhoneText = /^(?:\+|00)?[\d\s().-]*$/u.test(input);
+  if (!validPhoneText) return value;
+
+  if (countryCode === "380") {
+    return national ? formatUkrainianPhone(`+380${national}`) : "+380";
+  }
+  return ["+48", national.slice(0, 3), national.slice(3, 6), national.slice(6, 9)].filter(Boolean).join(" ");
+}
+
+export function phoneInputEdit(raw: string, position: number, countryCode = "UA", preserveInternational = true, international = false, inferCallingCode = true) {
+  const value = international ? formatContractorPhoneInput(raw, inferCallingCode) : formatPhoneInput(raw, countryCode, preserveInternational);
+  if (value === raw) return { value, caret: position };
   // Anchor the caret to remaining digits rather than moving it to the end.
   const remaining = raw.slice(position).replace(/\D/g, "").length;
   const positions = [...value.matchAll(/\d/g)].map(match => match.index);

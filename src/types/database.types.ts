@@ -829,6 +829,162 @@ export type Database = {
           },
         ]
       }
+      contractor_private_terms: {
+        Row: {
+          commissions: string | null
+          contractor_id: string
+          discounts: string | null
+          terms: string | null
+        }
+        Insert: {
+          commissions?: string | null
+          contractor_id: string
+          discounts?: string | null
+          terms?: string | null
+        }
+        Update: {
+          commissions?: string | null
+          contractor_id?: string
+          discounts?: string | null
+          terms?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contractor_private_terms_contractor_id_fkey"
+            columns: ["contractor_id"]
+            isOneToOne: true
+            referencedRelation: "contractors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contractor_projects: {
+        Row: {
+          contractor_id: string
+          project_id: string
+        }
+        Insert: {
+          contractor_id: string
+          project_id: string
+        }
+        Update: {
+          contractor_id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contractor_projects_contractor_id_fkey"
+            columns: ["contractor_id"]
+            isOneToOne: false
+            referencedRelation: "contractors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contractor_projects_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contractor_ratings: {
+        Row: {
+          author_id: string
+          communication: number | null
+          contractor_id: string
+          cooperation: number | null
+          quality: number | null
+          service: number | null
+          timeliness: number | null
+          value_score: number | null
+        }
+        Insert: {
+          author_id?: string
+          communication?: number | null
+          contractor_id: string
+          cooperation?: number | null
+          quality?: number | null
+          service?: number | null
+          timeliness?: number | null
+          value_score?: number | null
+        }
+        Update: {
+          author_id?: string
+          communication?: number | null
+          contractor_id?: string
+          cooperation?: number | null
+          quality?: number | null
+          service?: number | null
+          timeliness?: number | null
+          value_score?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contractor_ratings_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contractor_ratings_contractor_id_fkey"
+            columns: ["contractor_id"]
+            isOneToOne: false
+            referencedRelation: "contractors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contractor_reviews: {
+        Row: {
+          author_id: string
+          body: string
+          contractor_id: string
+          created_at: string
+          id: string
+          project_id: string | null
+        }
+        Insert: {
+          author_id?: string
+          body: string
+          contractor_id: string
+          created_at?: string
+          id?: string
+          project_id?: string | null
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          contractor_id?: string
+          created_at?: string
+          id?: string
+          project_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contractor_reviews_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contractor_reviews_contractor_id_fkey"
+            columns: ["contractor_id"]
+            isOneToOne: false
+            referencedRelation: "contractors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contractor_reviews_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contractor_subcategories: {
         Row: {
           category_id: string
@@ -860,44 +1016,77 @@ export type Database = {
       }
       contractors: {
         Row: {
+          blacklist_reason: string | null
+          brands: string[]
           category_id: string
+          city: string | null
+          contact_source: string | null
+          contacts: Json
           cooperation_status: Database["public"]["Enums"]["contractor_cooperation_status"]
+          country_code: string | null
           created_at: string
           created_by: string
           description: string | null
+          emails: string[]
+          external_links: Json
           id: string
           is_recommended: boolean
+          kind: Database["public"]["Enums"]["contractor_kind"] | null
           name: string
           phone: string | null
+          price_segment: string | null
           subcategory_id: string | null
+          tags: string[]
           updated_at: string
           website_url: string | null
         }
         Insert: {
+          blacklist_reason?: string | null
+          brands?: string[]
           category_id: string
+          city?: string | null
+          contact_source?: string | null
+          contacts?: Json
           cooperation_status?: Database["public"]["Enums"]["contractor_cooperation_status"]
+          country_code?: string | null
           created_at?: string
           created_by: string
           description?: string | null
+          emails?: string[]
+          external_links?: Json
           id?: string
           is_recommended?: boolean
+          kind?: Database["public"]["Enums"]["contractor_kind"] | null
           name: string
           phone?: string | null
+          price_segment?: string | null
           subcategory_id?: string | null
+          tags?: string[]
           updated_at?: string
           website_url?: string | null
         }
         Update: {
+          blacklist_reason?: string | null
+          brands?: string[]
           category_id?: string
+          city?: string | null
+          contact_source?: string | null
+          contacts?: Json
           cooperation_status?: Database["public"]["Enums"]["contractor_cooperation_status"]
+          country_code?: string | null
           created_at?: string
           created_by?: string
           description?: string | null
+          emails?: string[]
+          external_links?: Json
           id?: string
           is_recommended?: boolean
+          kind?: Database["public"]["Enums"]["contractor_kind"] | null
           name?: string
           phone?: string | null
+          price_segment?: string | null
           subcategory_id?: string | null
+          tags?: string[]
           updated_at?: string
           website_url?: string | null
         }
@@ -13239,6 +13428,20 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_contractor_rating_summaries: {
+        Args: { p_contractor_id?: string; p_studio_id: string }
+        Returns: {
+          average_score: number
+          communication: number
+          contractor_id: string
+          cooperation: number
+          quality: number
+          rating_count: number
+          service: number
+          timeliness: number
+          value_score: number
+        }[]
+      }
       get_direction_productivity_workload: {
         Args: { p_project_ids: string[] }
         Returns: {
@@ -13899,6 +14102,18 @@ export type Database = {
         }
         Returns: string
       }
+      save_contractor_rating: {
+        Args: {
+          p_communication?: number
+          p_contractor_id: string
+          p_cooperation?: number
+          p_quality?: number
+          p_service?: number
+          p_timeliness?: number
+          p_value_score?: number
+        }
+        Returns: undefined
+      }
       save_crm_lead_proposal: {
         Args: {
           p_actor_id: string
@@ -14482,6 +14697,7 @@ export type Database = {
         | "work_makeup"
         | "interview"
       contractor_cooperation_status: "verified" | "prospective"
+      contractor_kind: "contractor" | "showroom" | "manufacturer" | "supplier"
       crm_invalid_reason:
         | "not_submitted"
         | "wrong_number"
@@ -14710,6 +14926,7 @@ export const Constants = {
         "interview",
       ],
       contractor_cooperation_status: ["verified", "prospective"],
+      contractor_kind: ["contractor", "showroom", "manufacturer", "supplier"],
       crm_invalid_reason: [
         "not_submitted",
         "wrong_number",

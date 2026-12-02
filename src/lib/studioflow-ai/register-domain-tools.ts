@@ -7,7 +7,7 @@ import {
   presentActionIntent, resolveActionIntent,
 } from "./action-tools";
 import { studioFlowAppMeta } from "./apps";
-import { isMcpCoverageV3Enabled, type AiIntegrationConfig } from "./config";
+import type { AiIntegrationConfig } from "./config";
 import { domainActions, domainActor, domainReads } from "./domain-catalog";
 import { storedDomainActionSchema, type DomainAction, type DomainRead } from "./domain-tools";
 import { getExecutionPolicy } from "./execution-policy";
@@ -20,7 +20,6 @@ export function registerStudioFlowDomainTools(
   grant: McpActor,
   membership: ActiveStudioMembership,
 ) {
-  if (!isMcpCoverageV3Enabled()) return;
   const actor = domainActor(membership);
   const canAccess = ({ scope, adminOnly }: DomainRead | DomainAction) =>
     (!scope || grant.scopes.includes(scope)) && (!adminOnly || actor.isAdmin);

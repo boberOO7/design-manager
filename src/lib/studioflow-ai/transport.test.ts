@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 vi.mock("server-only", () => ({}));
@@ -28,6 +28,18 @@ function fixture() {
 }
 
 describe("StudioFlow Streamable HTTP resource", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["true", "studioflow:read studioflow:write"],
+    ["false", "studioflow:read"],
+  ])("guides OAuth scope selection with actions enabled=%s", async (enabled, scopes) => {
+    vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", enabled);
+    const challenge = await fixture().handler(new Request(resource));
+    expect(challenge.status).toBe(401);
+    expect(challenge.headers.get("WWW-Authenticate")).toContain(`scope="${scopes}"`);
+  });
+
   it("provides OAuth discovery and rejects a foreign browser origin before doing work", async () => {
     const { handler, authorize } = fixture();
     const challenge = await handler(new Request(resource));

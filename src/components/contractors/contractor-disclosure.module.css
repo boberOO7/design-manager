@@ -1,0 +1,49 @@
+.chevron {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.disclosure[open] > summary .chevron {
+  transform: rotate(180deg);
+}
+
+/* Keep native disclosure, focus and form validation in browsers without intrinsic-size transitions. */
+@supports (interpolate-size: allow-keywords) {
+  .disclosure::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    transition: block-size 180ms cubic-bezier(0.23, 1, 0.32, 1), content-visibility 180ms allow-discrete;
+  }
+
+  .disclosure[open]::details-content {
+    block-size: auto;
+  }
+}
+
+/* The mobile preview uses exactly six lines of leading-6; the full paragraph stays measurable. */
+@media (width < 40rem) {
+  .description[data-long="true"] {
+    interpolate-size: allow-keywords;
+    block-size: auto;
+    overflow: clip;
+    transition: block-size 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .description[data-long="true"][data-expanded="false"] {
+    block-size: 9rem;
+  }
+}
+
+:global(:root[data-motion="off"]) .description,
+:global(:root[data-motion="off"]) .disclosure::details-content,
+:global(:root[data-motion="off"]) .chevron {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .description[data-long],
+  .disclosure::details-content,
+  .chevron {
+    transition: none;
+  }
+}

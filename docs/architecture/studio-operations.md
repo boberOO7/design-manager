@@ -66,23 +66,61 @@ Finance may reference a contractor for project bonus **income**. It checks tenan
 ownership through the contractor category and retains a private name snapshot.
 Referenced contractors cannot be deleted; directory edits do not rewrite Finance.
 
-- Contractors are studio-scoped through category ownership.
-- Verified contractors are visible to active members; prospective contacts are
-  admin-only under RLS. Existing records default to verified.
-- Only admins may change cooperation status or recommendation. Recommendations
-  require verified status; changing to prospective clears them in the same UPDATE.
-- Any active studio member can create verified contractors, update visible
-  records, and resolve category/subcategory classification.
-- Only administrators may delete contractors, change category colors, rename
-  categories, or delete unused categories.
-- Categories cannot be deleted while contractors reference them. Contractors
-  cannot be moved across studios by changing category.
-- Contractor information has no project, task, productivity, or assignment
-  relationship in the current model.
+- Contractor tenant ownership follows the category. A contractor cannot move to
+  another studio by changing category. Verified contacts are visible to active
+  members. Prospective contacts are visible only to administrators. Existing
+  records remain verified and their descriptions are kept verbatim.
+- New contractors require at least one valid company email. Existing rows with
+  no email remain editable without an inferred address; once a company email is
+  present, the last address cannot be removed. Contact-person email is optional.
+- The profile keeps optional phone/site channels and people, ISO country code and
+  city, type, source, price segment, brands, tags and labeled web resources.
+  International numbers preserve the supplied calling code. Web and MCP edits
+  require nine national digits for new or changed +380 and +48 numbers. Stored
+  local numbers retain their digits. Browser and MCP writes warn about
+  visible potential duplicates without imposing uniqueness.
+- Active members can create verified contractors, edit visible profiles, and
+  explicitly create classifications. Ordinary saves select existing category
+  and subcategory IDs. Administrators manage color, rename, unused category
+  deletion, cooperation status, recommendations, blacklist and contractor
+  deletion. Recommendations require verified status. Demotion clears them
+  atomically. Blacklist entries require a reason visible to people who can
+  read the contractor.
+- `contractor_private_terms` stores free-text terms, discounts and commissions
+  under administrator-only RLS. This data does not participate in Finance.
+- `contractor_projects` is a many-to-many relationship, separate from Finance.
+  RLS requires access to the contractor and the project, which must share a
+  studio. Archived projects keep their links read-only.
+- Members post reviews attributed to their verified identity and creation time.
+  Reviews linked to a project inherit its visibility. Deleting that project
+  removes its scoped reviews rather than publishing them to the directory.
+  Deleting a contractor removes its links, terms, ratings and reviews.
+- An administrator may save one rating per contractor, with any nonempty subset
+  of the six criteria scored 1–5. Individual ratings are available to their
+  current administrator authors. The aggregate averages every supplied
+  criterion score and counts submissions. Contractors without submissions
+  have no rating.
 
-Canonical paths: `src/app/(app)/contractors/`,
-`src/data/queries/contractors.ts`, `src/components/contractors/`, and contractor
-migrations/tests.
+Canonical paths: `src/app/(app)/contractors/`, `src/data/queries/contractors.ts`,
+`src/components/contractors/`, and the contractor migrations and tests.
+
+### Legacy contact backfill
+
+Use a local Supabase copy and the `psql` client. Preview reads existing descriptions,
+produces a permissions-restricted review manifest and leaves the database
+unchanged.
+
+```bash
+pnpm exec tsx scripts/backfill-contractor-contacts.ts preview <studio-uuid> tmp/contractor-preview.json
+pnpm exec tsx scripts/backfill-contractor-contacts.ts apply <studio-uuid> tmp/contractor-preview.json
+```
+
+Review each excerpt and set `approved` only on entries whose proposed values
+are correct. The parser recognizes explicitly labeled, self-contained phone,
+email and contact-person lines. Unclear values and populated fields are
+skipped. Apply recomputes candidates from the current row, checks the
+description hash and row version, and fills only fields still empty. Keep the
+manifest out of version control because it contains contact data.
 
 ## CRM
 

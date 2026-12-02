@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getAiIntegrationConfig, type AiIntegrationConfig } from "../config";
-import { oauthError, oauthJson, readOAuthForm, readOAuthRegistration } from "./http";
+import { oauthError, oauthJson, readOAuthForm, readOAuthJson } from "./http";
 import {
   clientCredentials, dynamicRedirectLabel, matchesOAuthRedirect, parseRequestedScopes, registrationSchema, revocationSchema, tokenSchema,
 } from "./parameters";
@@ -76,7 +76,7 @@ export function oauthToken(request: Request) {
 
 export function oauthRegister(request: Request) {
   return oauthEndpoint(request, "register", 30, async () => {
-    const input = registrationSchema.safeParse(await readOAuthRegistration(request));
+    const input = registrationSchema.safeParse(await readOAuthJson(request));
     if (!input.success) return oauthError("invalid_client_metadata");
     const redirects = [...new Set(input.data.redirect_uris)];
     const label = dynamicRedirectLabel(redirects);

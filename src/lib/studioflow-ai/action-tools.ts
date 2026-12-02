@@ -12,7 +12,7 @@ import {
 } from "./action-inputs";
 import { readActionPreview, readActionStatus } from "./action-view";
 import { studioFlowAppMeta } from "./apps";
-import { isMcpCoverageV3Enabled, type AiIntegrationConfig } from "./config";
+import type { AiIntegrationConfig } from "./config";
 import { auditMcpTool, consumeOAuthRate, type McpActor } from "./oauth/store";
 import { decideExecution, intentReference } from "./delegated-execution";
 import type { DomainJson } from "./domain-tools";
@@ -199,9 +199,7 @@ export function registerStudioFlowActions(
       return { operation: "create_calendar_event" as const, request, ...(project ? { projectName: project.name } : {}) };
     };
     register("create_calendar_event", "Create a calendar event", createCalendarEventActionInput, calendarAction);
-    if (isMcpCoverageV3Enabled()) {
-      register("create_calendar_event", "Prepare a recurring calendar series", createCalendarEventActionInput, calendarAction, true);
-    }
+    register("create_calendar_event", "Prepare a recurring calendar series", createCalendarEventActionInput, calendarAction, true);
   }
   register("update_task_status", "Change a task status", updateStatusActionInput, async (request) => {
     const task = await visibleTask(request.taskId, actor.studioId);

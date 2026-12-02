@@ -46,17 +46,21 @@ permissions, activity and revocation available per grant. Grants bind a specific
 client, user, studio, issuer, and resource. Authorization uses PKCE S256, exact registered redirect URIs,
 single-use codes, state round-tripping, and authorization-response issuer
 identification. Refresh rotation and reuse revocation limit credential replay.
-CIMD is restricted to the published Codex, Claude Code, and ChatGPT identities.
-Only the two native clients may vary the port on their published loopback
+Claude Desktop and claude.ai use the same hosted remote connector and HTTPS callback.
+For that client, consent verifies the pinned public client ID,
+authentication method and exact callback against Claude's published JSON document.
+Only Claude Code and Codex may vary the port on their published loopback
 callbacks. The authorization code and exchange remain bound to the exact URI
 used for that login. DCR and configured clients use exact registered redirects.
 The personal connection list assigns activity to individual grants when a tool
 call succeeds. Earlier audit rows have no per-grant activity timestamp.
 
-Coverage 3.0 adds opt-in CRM, confidential, finance read, and finance write
+The standard catalog supports opt-in CRM, confidential, finance read, and finance write
 scopes. Finance posting requires the general write scope, finance read, an
 independent finance write opt-in, and a current studio administrator role.
 The authorization code records only requested and explicitly accepted scopes.
+The initial MCP challenge advertises read and, when actions are enabled, general
+write access. Sensitive domain scopes require a separate explicit request.
 The write checkbox also records the current execution consent on the code.
 Only exchange of that code can carry the marker to its grant. Refresh
 preserves the grant and its original scopes. Previously issued write grants
@@ -124,7 +128,7 @@ OAuth access and intent execution use the same rules across hosts.
 ## Current MCP surface
 
 The [MCP Coverage Matrix](../integrations/studioflow-mcp-read-coverage.md) maps
-the read catalog to product capabilities, permissions, and verification. The
+read and write tools to product capabilities, permissions, and verification. The
 original read tool names and default inputs remain supported. MCP resources provide
 `studioflow-analysis-guidance` and `studioflow-metric-interpretation`.
 Prompts provide `daily-briefing`, `weekly-productivity-review`,
@@ -137,15 +141,14 @@ results have bounded schemas and payloads.
 With action consent, administrators can request tasks with milestone
 deadlines and checklists, plus general calendar events, meetings and
 presentations. Members can request status changes for assigned tasks and
-comments on accessible tasks. Every operation uses the usual StudioFlow
-permissions and a separate approval.
+comments on accessible tasks. All actions use the caller’s current permissions and the execution policy for that operation.
 
 ## Data and background work
 
 MCP reads reuse StudioFlow's task, project, calendar, work-log, productivity,
 and notification domain queries. Tools return bounded structured data and
 StudioFlow deep links. User-authored labels and comments are untrusted input;
-private HR notes, Finance/CRM data, and unrelated free text are excluded.
+Finance and CRM tools require their domain scopes. Private HR notes are excluded.
 Calendar, weekly Work Log and digest dates follow Europe/Kyiv rules.
 Project change reads support a fixed inclusive start and exclusive end across
 pages, with activity IDs available for deduplication. Each page marks its
@@ -171,7 +174,6 @@ Settings → AI integrations. The worker only creates an in-app notification.
 | `STUDIOFLOW_AI_OAUTH_CLIENTS` | Optional JSON array of statically configured OAuth clients and exact redirects. |
 | `STUDIOFLOW_AI_DCR_REDIRECT_URIS` | Space-delimited exact redirect allowlist for dynamic client registration. |
 | `STUDIOFLOW_AI_ACTIONS_ENABLED` | Enables the action-consent surface. Defaults to false and requires a separate studio opt-in and connection consent. |
-| `STUDIOFLOW_AI_COVERAGE_V3_ENABLED` | Advertises the 3.0 catalog and opt-in domain scopes for enabled studios. Defaults to false. Writes require action activation and current delegated consent. |
 
 The [production runbook](../../integrations/studioflow-ai/production-runbook.md)
 defines broker configuration, studio activation and rollback.

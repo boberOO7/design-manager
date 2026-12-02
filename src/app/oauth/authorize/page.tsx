@@ -11,9 +11,9 @@ import {
   hasFinanceWritePrerequisites, MCP_FINANCE_WRITE_SCOPE, sensitiveScopeOptions, type AiScope,
 } from "@/lib/studioflow-ai/scopes";
 import {
-  authorizationRedirect, authorizeSchema, matchesOAuthRedirect, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
+  authorizationRedirect, authorizeSchema, OAUTH_AUTHORIZE_PATH, parseRequestedScopes,
 } from "@/lib/studioflow-ai/oauth/parameters";
-import { consumeOAuthRate, issueAuthorizationCode, loadOAuthClient } from "@/lib/studioflow-ai/oauth/store";
+import { consumeOAuthRate, issueAuthorizationCode, loadConsentClient } from "@/lib/studioflow-ai/oauth/store";
 import { canAdminConnect } from "@/lib/studioflow-ai/oauth/native-session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -80,11 +80,11 @@ export default async function AiConsentPage({
   if (!destination.success) return failure("request");
   let client;
   try {
-    client = await loadOAuthClient(destination.data.client_id);
+    client = await loadConsentClient(destination.data.client_id, destination.data.redirect_uri);
   } catch {
     return failure("retry");
   }
-  if (!client || !matchesOAuthRedirect(client, destination.data.redirect_uri)) return failure("client");
+  if (!client) return failure("client");
   const returnToClient = (error: string) => authorizationRedirect(config, destination.data, { error });
   const request = authorizeSchema.safeParse(params);
   if (!request.success) return failure("request", returnToClient);
@@ -126,8 +126,8 @@ export default async function AiConsentPage({
     }
     const destination = (outcome: { code: string } | { error: string }) =>
       authorizationRedirect(liveConfig, approvedRequest, outcome);
-    const freshClient = await loadOAuthClient(approvedRequest.client_id).catch(() => null);
-    if (!freshClient || !matchesOAuthRedirect(freshClient, approvedRequest.redirect_uri)) {
+    const freshClient = await loadConsentClient(approvedRequest.client_id, approvedRequest.redirect_uri).catch(() => null);
+    if (!freshClient) {
       redirect(`${consentUrl}&outcome=retry`);
     }
     if (form.get("decision") !== "allow") redirect(destination({ error: "access_denied" }));

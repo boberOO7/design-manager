@@ -19,14 +19,14 @@ insert into public.studio_members(studio_id,user_id,system_role,is_active) value
 insert into public.contractor_categories(id,studio_id,name,color_key) values
 ('72000000-0000-4000-8000-000000000020','72000000-0000-4000-8000-000000000001','Category A','blue'),
 ('72000000-0000-4000-8000-000000000021','72000000-0000-4000-8000-000000000002','Category B','blue');
-insert into public.contractors(id,category_id,name,created_by) values
-('72000000-0000-4000-8000-000000000030','72000000-0000-4000-8000-000000000020','Verified contact','72000000-0000-4000-8000-000000000010'),
-('72000000-0000-4000-8000-000000000032','72000000-0000-4000-8000-000000000021','Other studio','72000000-0000-4000-8000-000000000012');
+insert into public.contractors(id,category_id,name,emails,created_by) values
+('72000000-0000-4000-8000-000000000030','72000000-0000-4000-8000-000000000020','Verified contact',array['verified@example.test'],'72000000-0000-4000-8000-000000000010'),
+('72000000-0000-4000-8000-000000000032','72000000-0000-4000-8000-000000000021','Other studio',array['other@example.test'],'72000000-0000-4000-8000-000000000012');
 select is((select cooperation_status::text || ':' || is_recommended from public.contractors where id='72000000-0000-4000-8000-000000000030'),'verified:false','omitted fields preserve verified defaults');
 
 select set_config('request.jwt.claim.sub','72000000-0000-4000-8000-000000000010',true);
 set local role authenticated;
-select lives_ok($$insert into public.contractors(category_id,name,created_by,cooperation_status) values ('72000000-0000-4000-8000-000000000020','Prospective secret','72000000-0000-4000-8000-000000000010','prospective')$$,'admin can create a prospective contact');
+select lives_ok($$insert into public.contractors(category_id,name,emails,created_by,cooperation_status) values ('72000000-0000-4000-8000-000000000020','Prospective secret',array['prospective@example.test'],'72000000-0000-4000-8000-000000000010','prospective')$$,'admin can create a prospective contact');
 select set_config('test.prospective_id',(select id::text from public.contractors where name='Prospective secret'),true);
 select is((select count(*)::integer from public.contractors),2,'admin sees both statuses in their studio only');
 select throws_like($$update public.contractors set cooperation_status='unknown' where id='72000000-0000-4000-8000-000000000030'$$,'%invalid input value%','unknown status is rejected');
@@ -60,10 +60,10 @@ select throws_ok($$update public.contractors set cooperation_status='prospective
 select throws_ok($$update public.contractors set is_recommended=false where id='72000000-0000-4000-8000-000000000030'$$,'42501','contractor_cooperation_admin_required','employee cannot remove recommendation');
 with changed as (update public.contractors set name='Leaked' where id=current_setting('test.prospective_id')::uuid returning id)
 select is((select count(*)::integer from changed),0,'employee cannot modify prospective rows');
-select throws_ok($$insert into public.contractors(category_id,name,created_by,cooperation_status) values ('72000000-0000-4000-8000-000000000020','Forged potential','72000000-0000-4000-8000-000000000011','prospective')$$,'42501','contractor_cooperation_admin_required','employee cannot create prospective contacts');
-select throws_ok($$insert into public.contractors(category_id,name,created_by,is_recommended) values ('72000000-0000-4000-8000-000000000020','Forged recommendation','72000000-0000-4000-8000-000000000011',true)$$,'42501','contractor_cooperation_admin_required','employee cannot create a recommended contact');
-select lives_ok($$insert into public.contractors(category_id,name,created_by) values ('72000000-0000-4000-8000-000000000020','Member contact','72000000-0000-4000-8000-000000000011')$$,'employee retains verified contact creation');
-select throws_like($$insert into public.contractors(category_id,name,created_by) values ('72000000-0000-4000-8000-000000000021','Cross tenant','72000000-0000-4000-8000-000000000011')$$,'%row-level security%','employee cannot insert in another studio');
+select throws_ok($$insert into public.contractors(category_id,name,emails,created_by,cooperation_status) values ('72000000-0000-4000-8000-000000000020','Forged potential',array['forged@example.test'],'72000000-0000-4000-8000-000000000011','prospective')$$,'42501','contractor_cooperation_admin_required','employee cannot create prospective contacts');
+select throws_ok($$insert into public.contractors(category_id,name,emails,created_by,is_recommended) values ('72000000-0000-4000-8000-000000000020','Forged recommendation',array['forged@example.test'],'72000000-0000-4000-8000-000000000011',true)$$,'42501','contractor_cooperation_admin_required','employee cannot create a recommended contact');
+select lives_ok($$insert into public.contractors(category_id,name,emails,created_by) values ('72000000-0000-4000-8000-000000000020','Member contact',array['member@example.test'],'72000000-0000-4000-8000-000000000011')$$,'employee retains verified contact creation');
+select throws_like($$insert into public.contractors(category_id,name,emails,created_by) values ('72000000-0000-4000-8000-000000000021','Cross tenant',array['cross@example.test'],'72000000-0000-4000-8000-000000000011')$$,'%row-level security%','employee cannot insert in another studio');
 set local role postgres;
 update public.studio_members set is_active=false where user_id='72000000-0000-4000-8000-000000000011';
 set local role authenticated;

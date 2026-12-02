@@ -9,6 +9,8 @@ import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { InstaLoadReady } from "@/components/shared/instaload-motion";
 import { ProjectContextBlueprint } from "@/components/projects/project-detail-blueprint";
 import { ProjectFinanceSection } from "@/components/finance/project-finance-section";
+import { ContractorProjectLinks } from "@/components/contractors/contractor-project-links";
+import { getContractorsForProject } from "@/data/queries/contractors";
 import { DomainMessages } from "@/i18n/domain-messages";
 import { notFound } from "next/navigation";
 import { ProjectWorkspaceNavigation, ProjectWorkspaceLink } from "@/components/projects/project-workspace-navigation";
@@ -167,5 +169,17 @@ async function ProjectDetails({ actualStartDateAction, calendarTimeSummary, canM
       </dl></div>
     </div>
     {project.description ? <dl className="mt-5 text-sm"><dt className="text-[var(--ui-text-muted)]">{t("description")}</dt><dd className="mt-1 whitespace-pre-wrap text-[var(--ui-text-secondary)]">{project.description}</dd></dl> : null}
+    <Suspense fallback={null}><ProjectContractorsOverview project={project} /></Suspense>
   </section>;
+}
+
+async function ProjectContractorsOverview({ project }: { project: NonNullable<Awaited<ReturnType<typeof getProjectById>>> }) {
+  const [data, t] = await Promise.all([
+    getContractorsForProject(project.id, project.studio_id, project.status !== "archived" && !project.archived_at),
+    getTranslations("Contractors"),
+  ]);
+  return <div className="mt-5 border-t border-[var(--ui-border)] pt-5">
+    <h3 className="mb-3 text-sm font-semibold">{t("title")}</h3>
+    <DomainMessages scope="contractors"><ContractorProjectLinks owner={{ projectId: project.id }} {...data} /></DomainMessages>
+  </div>;
 }

@@ -18,7 +18,7 @@ insert into public.projects(id,studio_id,name,total_area_m2,start_date,created_b
 (pg_temp.fid(31),pg_temp.fid(2),'Project B',100,'2026-09-01',pg_temp.fid(12),'active');
 insert into public.project_members(project_id,user_id,project_role,assigned_area_m2,assigned_at) values(pg_temp.fid(30),pg_temp.fid(11),'designer',0,'2026-09-01');
 insert into public.contractor_categories(id,studio_id,name,color_key) values(pg_temp.fid(40),pg_temp.fid(1),'Builders','blue'),(pg_temp.fid(41),pg_temp.fid(2),'Builders','blue');
-insert into public.contractors(id,category_id,name,created_by) values(pg_temp.fid(42),pg_temp.fid(40),'Builder A',pg_temp.fid(10)),(pg_temp.fid(43),pg_temp.fid(41),'Builder B',pg_temp.fid(12));
+insert into public.contractors(id,category_id,name,emails,created_by) values(pg_temp.fid(42),pg_temp.fid(40),'Builder A',array['builder-a@example.test'],pg_temp.fid(10)),(pg_temp.fid(43),pg_temp.fid(41),'Builder B',array['builder-b@example.test'],pg_temp.fid(12));
 create function pg_temp.result(n integer) returns uuid language sql as $$select result_id from public.finance_planning_requests where studio_id=pg_temp.fid(1) and request_id=pg_temp.fid(n)$$;
 create function pg_temp.terms(n integer,patch jsonb default '{}',project integer default 30) returns uuid language sql as $$
 select public.save_finance_project_terms(pg_temp.fid(1),pg_temp.fid(n),pg_temp.fid(project),jsonb_build_object('stream','design','revision',0,'mode','design','amount','500','currency','UAH','reason','Agreement')||patch)$$;

@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
+import { COUNTRY_CODES } from "@/lib/countries";
+import { CONTRACTOR_KINDS } from "@/lib/contractor-profile";
 import { createClient } from "@/lib/supabase/server";
 import { getStudioProjectTemplatePage } from "@/data/queries/project-templates";
 import { getStudioChecklistTemplatePage } from "@/data/queries/checklist-templates";
@@ -14,21 +16,25 @@ import { studioWideSurveySummary } from "./survey-privacy";
 export const listContractorsInput = readPage.extend({
   query: z.string().trim().min(1).max(120).optional(),
   categoryId: z.uuid().optional(),
+  countryCode: z.enum(COUNTRY_CODES).optional(),
+  kind: z.enum(CONTRACTOR_KINDS).optional(),
   limit: z.number().int().min(1).max(50).default(25),
   offset: z.number().int().min(0).max(5000).default(0),
 });
 
 /** Professional directory fields only. Contact details are behind the confidential scope. */
 export async function listContractors(input: z.input<typeof listContractorsInput>) {
-  const { query, categoryId, limit, offset } = listContractorsInput.parse(input);
+  const { query, categoryId, countryCode, kind, limit, offset } = listContractorsInput.parse(input);
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO") return null;
   const client = await createClient();
   let contractorsQuery = client.from("contractors")
-    .select("id,name,description,cooperation_status,is_recommended,category:contractor_categories!inner(id,name,color_key),subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id,name)", { count: "exact" })
+    .select("id,name,description,cooperation_status,is_recommended,country_code,city,kind,blacklist_reason,category:contractor_categories!inner(id,name,color_key),subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id,name)", { count: "exact" })
     .eq("category.studio_id", access.membership.studio_id);
   if (query) contractorsQuery = contractorsQuery.ilike("name", literalSearchPattern(query));
   if (categoryId) contractorsQuery = contractorsQuery.eq("category_id", categoryId);
+  if (countryCode) contractorsQuery = contractorsQuery.eq("country_code", countryCode);
+  if (kind) contractorsQuery = contractorsQuery.eq("kind", kind);
   const [contractors, categories] = await Promise.all([
     contractorsQuery.order("name").order("id").range(offset, offset + limit - 1),
     client.from("contractor_categories").select("id,name,color_key,subcategories:contractor_subcategories(id,name)")
@@ -43,6 +49,11 @@ export async function listContractors(input: z.input<typeof listContractorsInput
       description: row.description,
       cooperationStatus: row.cooperation_status,
       recommended: row.is_recommended,
+      countryCode: row.country_code,
+      city: row.city,
+      kind: row.kind,
+      blacklisted: Boolean(row.blacklist_reason),
+      href: `/contractors/${row.id}`,
       category: row.category,
       subcategory: row.subcategory,
     })),
