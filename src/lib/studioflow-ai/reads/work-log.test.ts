@@ -62,13 +62,21 @@ describe("MCP Work Log aggregation", () => {
 
 describe("MCP Work Log entries", () => {
   it("lets administrators follow a project aggregate into entries from any visible member", async () => {
+    const projectId = "30000000-0000-4000-8000-000000000001";
     const query = {
       select: vi.fn(() => query), eq: vi.fn(() => query), gte: vi.fn(() => query), lte: vi.fn(() => query),
-      order: vi.fn(() => query), range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+      order: vi.fn(() => query), range: vi.fn().mockResolvedValue({ data: [{
+        id: "40000000-0000-4000-8000-000000000001", user_id: "10000000-0000-4000-8000-000000000002",
+        work_date: "2026-11-12", activity_kind: "task", internal_activity_type: null, minutes: 90,
+        time_blocks: [{ startsAt: "2026-11-12T07:15:00Z", endsAt: "2026-11-12T08:45:00Z" }],
+        task_id: "20000000-0000-4000-8000-000000000001", review_round_id: null, task: { id: "20000000-0000-4000-8000-000000000001", title: "Design", project_id: projectId, project: { id: projectId, name: "Project" } },
+      }], count: 1, error: null }),
     };
     mocks.createClient.mockResolvedValue({ from: vi.fn(() => query) });
-    const projectId = "30000000-0000-4000-8000-000000000001";
-    await expect(listWorkLogEntries({ start: "2026-11-01", end: "2026-11-30", projectId })).resolves.toMatchObject({ userId: null });
+    await expect(listWorkLogEntries({ start: "2026-11-01", end: "2026-11-30", projectId })).resolves.toMatchObject({
+      userId: null,
+      items: [{ timeBlocks: [{ startsAt: "2026-11-12T07:15:00Z", endsAt: "2026-11-12T08:45:00Z" }] }],
+    });
     expect(query.eq).toHaveBeenCalledWith("task.project_id", projectId);
     expect(query.eq).not.toHaveBeenCalledWith("user_id", expect.any(String));
   });

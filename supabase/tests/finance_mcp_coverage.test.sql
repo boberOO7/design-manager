@@ -15,6 +15,8 @@ insert into public.profiles(id,full_name,email,system_role,is_active) values
 insert into public.studio_members(studio_id,user_id,system_role,is_active) values
   (pg_temp.fid(1),pg_temp.fid(10),'admin',true),
   (pg_temp.fid(1),pg_temp.fid(11),'employee',true);
+insert into public.projects(id,studio_id,name,total_area_m2,start_date,created_by,status)
+values (pg_temp.fid(120),pg_temp.fid(1),'MCP project cancellation',100,current_date,pg_temp.fid(10),'active');
 insert into public.finance_settings(studio_id,base_currency,cutover_date,created_by)
   values(pg_temp.fid(1),'UAH',(now() at time zone 'Europe/Kyiv')::date - 1,pg_temp.fid(10));
 insert into public.finance_accounts(id,studio_id,name,currency,created_by)
@@ -200,6 +202,125 @@ select is((select count(*) from public.finance_movements where request_id=pg_tem
 select lives_ok($$select public.record_mcp_finance_movement(pg_temp.fid(1),pg_temp.fid(64),pg_temp.receipt_body('42'))$$,
   'the exact approved receipt is accepted by the normal ledger writer');
 
+reset role;
+create function pg_temp.create_expected_cancellation_intent(intent_no integer,item_id uuid)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare item public.finance_mcp_expected_balances; category public.finance_categories;
+  request jsonb; snapshot jsonb; preview jsonb;
+begin
+  select * into item from public.finance_mcp_expected_balances where studio_id=pg_temp.fid(1) and id=item_id;
+  select * into category from public.finance_categories where studio_id=pg_temp.fid(1) and id=item.category_id;
+  request:=jsonb_build_object('id',item.id,'version',item.version,'direction',item.direction,'amount',item.amount::text,
+    'currency',item.currency,'categoryId',item.category_id,'description',item.description,'dueDate',coalesce(item.due_date::text,''),
+    'expectedDate',coalesce(item.expected_payment_date::text,''),'commitment','cancelled','certainty',item.certainty,'established',false);
+  snapshot:=jsonb_build_object('id',item.id,'version',item.version,'currentRemaining',item.remaining_amount::text,
+    'categoryId',item.category_id,'categoryDirection',item.direction,'categoryNature',category.nature,
+    'categoryName',category.name,'currency',item.currency);
+  preview:=jsonb_build_object('summary','Cancel an expected finance payment','fields','[]'::jsonb,'snapshot',snapshot);
+  insert into public.ai_integration_action_intents(id,grant_id,user_id,studio_id,idempotency_key,operation,request_hash,
+    payload,status,decided_at,guarded_write_at,expires_at)
+  values(pg_temp.fid(intent_no),pg_temp.fid(30),pg_temp.fid(10),pg_temp.fid(1),pg_temp.fid(intent_no+100),
+    'save_finance_expected_item',encode(extensions.digest(convert_to(request::text,'UTF8'),'sha256'),'hex'),
+    jsonb_build_object('kind','domain','operation','save_finance_expected_item','request',request,'preview',preview),
+    'claimed',now(),now(),now()+interval '1 minute');
+  return pg_temp.fid(intent_no);
+end
+$$;
+
+create function pg_temp.expected_cancellation_request(intent_no integer)
+returns jsonb language sql stable security definer set search_path='' as $$
+  select payload->'request' from public.ai_integration_action_intents where id=pg_temp.fid(intent_no)
+$$;
+
+select pg_temp.create_expected_cancellation_intent(90,
+  (select result_id from public.finance_planning_requests where request_id=pg_temp.fid(40)));
+select pg_temp.create_expected_cancellation_intent(91,
+  (select result_id from public.finance_planning_requests where request_id=pg_temp.fid(45)));
+set local role authenticated;
+select public.save_finance_expected_item(pg_temp.fid(1),pg_temp.fid(92),jsonb_build_object(
+  'id',(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(45)),
+  'version',(select version from public.finance_mcp_expected_balances where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(45))),
+  'direction','incoming','amount','121','currency','UAH','categoryId',pg_temp.category('project_payments'),
+  'description','Unsettled design payment','dueDate','','expectedDate','','commitment','agreed','certainty','fixed','established',true));
+select set_config('studioflow_ai.domain_intent_id',pg_temp.fid(90)::text,true);
+select lives_ok($$select public.save_mcp_finance_expected_item(pg_temp.fid(1),pg_temp.fid(90),
+  pg_temp.expected_cancellation_request(90))$$,
+  'an approved ordinary cancellation can cancel an already-settled expectation');
+select is((select commitment from public.finance_expected_items where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(40))),
+  'cancelled','ordinary cancellation updates the expected item through the canonical saver');
+
+select set_config('studioflow_ai.domain_intent_id',pg_temp.fid(91)::text,true);
+select throws_like($$select public.save_mcp_finance_expected_item(pg_temp.fid(1),pg_temp.fid(91),
+  pg_temp.expected_cancellation_request(91))$$,
+  '%finance_preview_stale%','an expected payment changed after preparation rejects cancellation');
+select is((select commitment from public.finance_expected_items where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(45))),
+  'agreed','a stale cancellation leaves the expected item unchanged');
+
+select public.save_finance_project_terms(pg_temp.fid(1),pg_temp.fid(93),pg_temp.fid(120),
+  jsonb_build_object('stream','design','revision',0,'mode','design','amount','500','currency','UAH','reason','MCP test agreement'));
+select public.save_finance_project_item(pg_temp.fid(1),pg_temp.fid(94),pg_temp.fid(120),jsonb_build_object(
+  'stream','design','item',jsonb_build_object('direction','incoming','amount','100','currency','UAH',
+    'categoryId',pg_temp.category('project_payments'),'description','Retained project payment',
+    'dueDate','','expectedDate','','commitment','agreed','certainty','fixed','established',true)));
+select public.record_finance_movement(pg_temp.fid(1),pg_temp.fid(95),jsonb_build_object(
+  'kind','incoming','nature','operating','date',(now() at time zone 'Europe/Kiev')::date,'accountId',pg_temp.fid(20),
+  'amount','25','category','Project payments','categoryId',pg_temp.category('project_payments'),
+  'description','Partial project receipt','fee','0','fx',jsonb_build_object('rate','1','source','identity',
+    'effectiveDate',(now() at time zone 'Europe/Kiev')::date)));
+select public.allocate_finance_payment(pg_temp.fid(1),pg_temp.fid(96),
+  (select result_id from public.finance_planning_requests where request_id=pg_temp.fid(94)),
+  (select id from public.finance_movements where request_id=pg_temp.fid(95)),25);
+select public.save_finance_project_item(pg_temp.fid(1),pg_temp.fid(97),pg_temp.fid(120),jsonb_build_object(
+  'stream','design','item',jsonb_build_object('direction','incoming','amount','100','currency','UAH',
+    'categoryId',pg_temp.category('project_payments'),'description','Stale project payment',
+    'dueDate','','expectedDate','','commitment','agreed','certainty','fixed','established',true)));
+
+reset role;
+create function pg_temp.create_project_cancellation_intent(intent_no integer,item_id uuid,retain boolean)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare item public.finance_mcp_expected_balances; request jsonb; snapshot jsonb; preview jsonb;
+begin
+  select * into item from public.finance_mcp_expected_balances where studio_id=pg_temp.fid(1) and id=item_id;
+  request:=jsonb_build_object('itemId',item.id,'version',item.version,'reason','Client cancelled the project',
+    'retainSettlement',retain);
+  snapshot:=jsonb_build_object('version',item.version,'amount',item.amount::text,
+    'settledAmount',item.settled_amount::text,'remainingAmount',item.remaining_amount::text,
+    'commitment',item.commitment,'projectId',item.project_id);
+  preview:=jsonb_build_object('summary','Cancel a project payment expectation','fields','[]'::jsonb,'snapshot',snapshot);
+  insert into public.ai_integration_action_intents(id,grant_id,user_id,studio_id,idempotency_key,
+    operation,request_hash,payload,status,decided_at,guarded_write_at,expires_at)
+  values(pg_temp.fid(intent_no),pg_temp.fid(30),pg_temp.fid(10),pg_temp.fid(1),pg_temp.fid(intent_no+100),
+    'cancel_finance_project_expectation',encode(extensions.digest(convert_to(request::text,'UTF8'),'sha256'),'hex'),
+    jsonb_build_object('kind','domain','operation','cancel_finance_project_expectation','request',request,'preview',preview),
+    'claimed',now(),now(),now()+interval '1 minute');
+  return pg_temp.fid(intent_no);
+end
+$$;
+
+select pg_temp.create_project_cancellation_intent(98,
+  (select result_id from public.finance_planning_requests where request_id=pg_temp.fid(94)),true);
+select pg_temp.create_project_cancellation_intent(99,
+  (select result_id from public.finance_planning_requests where request_id=pg_temp.fid(97)),false);
+set local role authenticated;
+select set_config('studioflow_ai.domain_intent_id',pg_temp.fid(98)::text,true);
+select lives_ok($$select public.cancel_mcp_finance_project_expectation()$$,
+  'approved project cancellation retains a paid amount through the canonical handler');
+select is((select commitment from public.finance_expected_items where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(94))),
+  'cancelled','project cancellation marks the original expected item cancelled');
+select is((select amount from public.finance_expected_items where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(98))),
+  25::numeric,'project cancellation preserves the paid amount as a separate expectation');
+
+select public.save_finance_project_item(pg_temp.fid(1),pg_temp.fid(100),pg_temp.fid(120),jsonb_build_object(
+  'stream','design','item',jsonb_build_object('id',(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(97)),
+    'version',(select version from public.finance_mcp_expected_balances where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(97))),
+    'direction','incoming','amount','100','currency','UAH','categoryId',pg_temp.category('project_payments'),
+    'description','Changed after preview','dueDate','','expectedDate','','commitment','agreed','certainty','fixed','established',true)));
+select set_config('studioflow_ai.domain_intent_id',pg_temp.fid(99)::text,true);
+select throws_like($$select public.cancel_mcp_finance_project_expectation()$$,
+  '%finance_preview_stale%','stale project cancellation is rejected before canonical mutation');
+select is((select commitment from public.finance_expected_items where id=(select result_id from public.finance_planning_requests where request_id=pg_temp.fid(97))),
+  'agreed','stale project cancellation leaves the changed payment active');
+
 select set_config('studioflow_ai.domain_intent_id','',true);
 select throws_ok($$select public.record_mcp_finance_settlement()$$,'42501','Approved settlement required',
   'the public settlement endpoint requires an approval context');
@@ -210,6 +331,8 @@ select throws_like($$select public.record_ai_finance_expected_payment(
     'accountId',pg_temp.fid(20),'amount','10','category','Project payments','categoryId',pg_temp.category('project_payments'),
     'description','Payment receipt','fee','0','fx',jsonb_build_object('rate','1','source','identity','effectiveDate',(now() at time zone 'Europe/Kyiv')::date)),10)$$,
   '%Invalid approved finance settlement intent%','a settlement without the claimed approval intent is rejected');
+select throws_ok($$select public.cancel_mcp_finance_project_expectation()$$,'42501',
+  'An approved project payment cancellation is required','project cancellation endpoint rejects calls without an approved intent');
 
 select * from finish();
 rollback;

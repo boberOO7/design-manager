@@ -30,6 +30,7 @@ function clientFor(rows: Record<string, unknown>) {
         select: () => query,
         eq: () => query,
         in: () => query,
+        order: () => query,
         maybeSingle: async () => result,
         then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
       };
@@ -131,5 +132,39 @@ describe("MCP expected payment settlement", () => {
 
     await expect(action.prepare({ ...request, allocationAmount: "50", settlementFxMode: "manual", settlementManualRate: "0.9" }, actor))
       .rejects.toThrow("does not match the canonical settlement amount");
+  });
+});
+
+describe("MCP project payment cancellation", () => {
+  it("previews project amount and allocation effects and requires explicit settled retention", async () => {
+    const action = financeActions.find(({ name }) => name === "cancel_finance_project_expectation");
+    expect(action?.scope).toBe("studioflow:finance:write");
+    expect(action?.adminOnly).toBe(true);
+    if (!action) throw new Error("Project cancellation action is not registered.");
+    const item = {
+      id: request.expectedItemId,
+      version: 4,
+      amount: "100.00",
+      currency: "EUR",
+      description: "Design milestone",
+      remaining_amount: "60.25",
+      settled_amount: "39.75",
+      commitment: "agreed",
+      project_id: "10000000-0000-4000-8000-000000000007",
+    };
+    mocks.createClient.mockResolvedValue(clientFor({
+      finance_mcp_expected_balances: item,
+      projects: { id: item.project_id, name: "House" },
+    }));
+    const input = {
+      itemId: item.id, version: item.version, reason: "Client cancelled the project", retainSettlement: true,
+    };
+    const preview = await action.prepare(input, actor);
+    expect(preview.fields).toContainEqual({ label: "Project", value: "House" });
+    expect(preview.fields).toContainEqual({ label: "Already settled", value: "39.75 EUR" });
+    expect(preview.fields).toContainEqual({ label: "Allocation handling", value: expect.stringContaining("released") });
+    expect(preview.snapshot).toMatchObject({ version: 4, projectId: item.project_id, settledAmount: "39.75" });
+    await expect(action.prepare({ ...input, retainSettlement: false }, actor))
+      .rejects.toThrow("Explicitly confirm retaining");
   });
 });

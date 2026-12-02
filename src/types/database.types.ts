@@ -12985,6 +12985,7 @@ export type Database = {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
       }
+      cancel_mcp_finance_project_expectation: { Args: never; Returns: string }
       change_finance_cutover: {
         Args: { p_input: Json; p_request_id: string; p_studio_id: string }
         Returns: string
@@ -13303,6 +13304,9 @@ export type Database = {
         Args: { p_category_id: string }
         Returns: undefined
       }
+      delete_mcp_crm_lead: { Args: never; Returns: boolean }
+      delete_mcp_project_task: { Args: never; Returns: boolean }
+      delete_mcp_template_folder: { Args: never; Returns: boolean }
       delete_project_template: {
         Args: { p_template_id: string }
         Returns: undefined
@@ -13326,6 +13330,7 @@ export type Database = {
         }
         Returns: string
       }
+      edit_mcp_calendar_event: { Args: never; Returns: string }
       enable_finance_recognition: {
         Args: { p_request_id: string; p_studio_id: string }
         Returns: string
@@ -13724,6 +13729,7 @@ export type Database = {
         }
         Returns: string
       }
+      manage_mcp_office_assignment: { Args: never; Returns: string }
       manage_office_assignment: {
         Args: {
           p_assignment_id: string
@@ -14015,6 +14021,7 @@ export type Database = {
         Returns: string
       }
       remove_mcp_project_member: { Args: never; Returns: string }
+      remove_mcp_work_log_entry: { Args: never; Returns: Json }
       remove_project_member: {
         Args: {
           p_allow_unassigned: boolean
@@ -14429,6 +14436,7 @@ export type Database = {
         Args: { p_studio_id: string; p_visible: boolean }
         Returns: undefined
       }
+      set_mcp_contractor_project_link: { Args: never; Returns: boolean }
       set_mcp_project_work_direction_status: { Args: never; Returns: string }
       set_meta_lead_exclusion: {
         Args: {
@@ -14560,6 +14568,7 @@ export type Database = {
         }
         Returns: string
       }
+      update_mcp_project_actual_dates: { Args: never; Returns: Json }
       update_mcp_project_work_direction: { Args: never; Returns: string }
       update_mcp_workstation_metadata: { Args: never; Returns: string }
       update_my_avatar: { Args: { p_avatar_path?: string }; Returns: string }

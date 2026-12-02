@@ -68,10 +68,17 @@ const expectedItemRequest = z.strictObject({
   description: z.string().trim().max(2000).default(""),
   dueDate: z.union([z.iso.date(), z.literal("")]).default(""),
   expectedDate: z.union([z.iso.date(), z.literal("")]).default(""),
-  commitment: z.enum(["tentative", "agreed"]),
+  commitment: z.enum(["tentative", "agreed", "cancelled"]),
   certainty: z.enum(["fixed", "estimated"]),
   established: z.boolean().default(false),
-}).refine((value) => !value.established || (value.commitment === "agreed" && value.certainty === "fixed"));
+}).superRefine((value, context) => {
+  if (value.established && (value.commitment !== "agreed" || value.certainty !== "fixed")) {
+    context.addIssue({ code: "custom", path: ["established"], message: "Only fixed agreed payments can be established." });
+  }
+  if (value.commitment === "cancelled" && !value.id) {
+    context.addIssue({ code: "custom", path: ["id"], message: "Only an existing expected payment can be cancelled." });
+  }
+});
 
 const settlementRequest = z.strictObject({
   expectedItemId: id,
@@ -234,7 +241,7 @@ async function prepareExpectedItem(request: z.infer<typeof expectedItemRequest>,
   const [settings, category, prior] = await Promise.all([
     client.from("finance_settings").select("base_currency,cutover_date,finalized_at").eq("studio_id", actor.studioId).maybeSingle(),
     client.from("finance_categories").select("id,name,direction,nature,default_key,archived_at").eq("studio_id", actor.studioId).eq("id", request.categoryId).maybeSingle(),
-    request.id ? client.from("finance_mcp_expected_balances").select("id,version,amount,currency,direction,category_id,description,due_date,expected_payment_date,remaining_amount,settled_amount,commitment,certainty,is_established")
+    request.id ? client.from("finance_mcp_expected_balances").select("id,version,amount,currency,direction,category_id,description,due_date,expected_payment_date,remaining_amount,settled_amount,commitment,certainty,is_established,project_id")
       .eq("studio_id", actor.studioId).eq("id", request.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
   if (settings.error || category.error || prior.error) throw new Error("Finance expected payment details are unavailable.", { cause: settings.error ?? category.error ?? prior.error });
@@ -245,6 +252,9 @@ async function prepareExpectedItem(request: z.infer<typeof expectedItemRequest>,
   if (request.id && (!prior.data || prior.data.version !== request.version)) throw new Error("The expected payment changed. Prepare a new action.");
   if (prior.data && moneyUnits(String(prior.data.settled_amount ?? 0)) > moneyUnits(request.amount)) {
     throw new Error("The amount cannot be less than the amount already settled.");
+  }
+  if (request.commitment === "cancelled" && prior.data?.project_id) {
+    throw new Error("Project-linked payments require the dedicated cancellation workflow.");
   }
   const snapshot = {
     id: request.id ?? null,
@@ -257,7 +267,8 @@ async function prepareExpectedItem(request: z.infer<typeof expectedItemRequest>,
     currency: request.currency,
   };
   return {
-    summary: request.id ? "Edit an expected finance payment" : "Create an expected finance payment",
+    summary: request.commitment === "cancelled" ? "Cancel an expected finance payment"
+      : request.id ? "Edit an expected finance payment" : "Create an expected finance payment",
     fields: [
       { label: "Direction", value: request.direction === "incoming" ? "Incoming" : "Outgoing" },
       { label: "Amount", value: moneyPreview(request.amount, request.currency) },
@@ -298,6 +309,70 @@ async function executeExpectedItem(request: z.infer<typeof expectedItemRequest>,
   });
   if (error || !data) return { status: "failed" as const };
   return { status: "completed" as const, result: { id: data, version: Number(snapshot.version ?? 0) + 1 } as DomainJson };
+}
+
+const projectCancellationRequest = z.strictObject({
+  itemId: id,
+  version: z.number().int().min(0),
+  reason: z.string().trim().min(1).max(2000),
+  retainSettlement: z.boolean().default(false),
+});
+
+async function prepareProjectExpectationCancellation(
+  request: z.infer<typeof projectCancellationRequest>,
+  actor: DomainActor,
+): Promise<DomainPreview> {
+  assertFinanceAdmin(actor);
+  const client = await createClient();
+  const { data: item, error: itemError } = await client.from("finance_mcp_expected_balances")
+    .select("id,version,amount,currency,description,remaining_amount,settled_amount,commitment,project_id")
+    .eq("studio_id", actor.studioId).eq("id", request.itemId).maybeSingle();
+  if (itemError || !item) throw new Error("The project payment is unavailable.", { cause: itemError });
+  if (!item.project_id || item.commitment === "cancelled" || item.version !== request.version) {
+    throw new Error("The project payment changed or is not cancellable.");
+  }
+  const { data: project, error: projectError } = await client.from("projects").select("id,name")
+    .eq("studio_id", actor.studioId).eq("id", item.project_id).maybeSingle();
+  if (projectError || !project) throw new Error("Project payment cancellation details are unavailable.", { cause: projectError });
+  const settled = String(item.settled_amount ?? 0);
+  if (moneyUnits(settled) > BigInt(0) && !request.retainSettlement) {
+    throw new Error("Explicitly confirm retaining the already settled amount.");
+  }
+  if (moneyUnits(settled) === BigInt(0) && request.retainSettlement) {
+    throw new Error("There is no settled amount to retain.");
+  }
+  const snapshot = {
+    version: item.version,
+    amount: String(item.amount),
+    settledAmount: settled,
+    remainingAmount: String(item.remaining_amount),
+    commitment: item.commitment,
+    projectId: item.project_id,
+  };
+  return {
+    summary: "Cancel a project payment expectation",
+    fields: [
+      { label: "Project", value: project.name },
+      { label: "Payment", value: item.description || "Project payment" },
+      { label: "Expected amount", value: moneyPreview(String(item.amount), item.currency ?? "") },
+      { label: "Already settled", value: moneyPreview(settled, item.currency ?? "") },
+      { label: "Outstanding amount", value: moneyPreview(String(item.remaining_amount), item.currency ?? "") },
+      { label: "Retain settled amount", value: request.retainSettlement ? "Yes, as a separate project payment" : "No settled amount to retain"},
+      { label: "Allocation handling", value: "Existing allocations will be released, and the settled portion will be recorded as a separate payment on this project." },
+      { label: "Reason", value: request.reason },
+    ],
+    snapshot,
+  };
+}
+
+async function executeProjectExpectationCancellation(
+  request: z.infer<typeof projectCancellationRequest>,
+  actor: DomainActor,
+) {
+  assertFinanceAdmin(actor);
+  const { data, error } = await (await createClient()).rpc("cancel_mcp_finance_project_expectation");
+  if (error || !data) return { status: "failed" as const };
+  return { status: "completed" as const, result: { id: data, cancelledItemId: request.itemId } as DomainJson };
 }
 
 async function prepareSettlement(request: z.infer<typeof settlementRequest>, actor: DomainActor): Promise<DomainPreview> {
@@ -532,6 +607,16 @@ export const financeActions = [
     requestSchema: expectedItemRequest,
     prepare: prepareExpectedItem,
     execute: executeExpectedItem,
+  }),
+  defineDomainAction({
+    name: "cancel_finance_project_expectation",
+    title: "Cancel a project payment expectation",
+    scope: MCP_FINANCE_WRITE_SCOPE,
+    adminOnly: true,
+    endpoint: "POST /rest/v1/rpc/cancel_mcp_finance_project_expectation",
+    requestSchema: projectCancellationRequest,
+    prepare: prepareProjectExpectationCancellation,
+    execute: executeProjectExpectationCancellation,
   }),
   defineDomainAction({
     name: "record_finance_expected_payment",

@@ -82,8 +82,20 @@ export async function listEquipment(input: z.input<typeof listEquipmentInput>) {
   if (lifecycleState) inventoryQuery = inventoryQuery.eq("lifecycle_state", lifecycleState);
   const { data, error, count } = await inventoryQuery.order("display_name", { nullsFirst: false }).order("id").range(offset, offset + limit - 1);
   if (error) throw new Error("Unable to load equipment inventory.", { cause: error });
+  const items = data ?? [];
+  const inService = items.filter((item) => item.lifecycle_state === "in_service").map(({ id }) => id);
+  const activeServices = new Map<string, { id: string; eventType: string; startedOn: string }>();
+  if (inService.length) {
+    const { data: services, error: serviceError } = await client.from("equipment_service_events")
+      .select("id,equipment_id,event_type,started_on")
+      .eq("studio_id", access.membership.studio_id).in("equipment_id", inService).is("completed_on", null);
+    if (serviceError) throw new Error("Unable to load open equipment services.", { cause: serviceError });
+    for (const service of services) {
+      activeServices.set(service.equipment_id, { id: service.id, eventType: service.event_type, startedOn: service.started_on });
+    }
+  }
   const total = count ?? 0;
-  return { items: data ?? [], total, nextOffset: offset + limit < total ? offset + limit : null };
+  return { items: items.map((item) => ({ ...item, activeService: activeServices.get(item.id) ?? null })), total, nextOffset: offset + limit < total ? offset + limit : null };
 }
 
 export const listWorkstationsInput = readPage.extend({

@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { createClient } from "@/lib/supabase/server";
+import { taskTimeBlocksSchema } from "@/lib/task-work-timeline";
 import { readPage, readText } from "./shared";
 
 // Match the guard on the deployed aggregation function.
@@ -63,7 +64,7 @@ export async function listWorkLogEntries(input: z.input<typeof workLogEntriesInp
   const taskSelection = "task:tasks!work_log_entries_task_id_fkey(id,title,project_id,project:projects!tasks_project_id_fkey(id,name))";
   const filteredTaskSelection = "task:tasks!work_log_entries_task_id_fkey!inner(id,title,project_id,project:projects!tasks_project_id_fkey(id,name))";
   let query = client.from("work_log_entries")
-    .select(`id,user_id,work_date,activity_kind,internal_activity_type,minutes,task_id,review_round_id,${projectId || taskId ? filteredTaskSelection : taskSelection}`, { count: "exact" })
+    .select(`id,user_id,work_date,activity_kind,internal_activity_type,minutes,time_blocks,task_id,review_round_id,${projectId || taskId ? filteredTaskSelection : taskSelection}`, { count: "exact" })
     .eq("studio_id", membership.studio_id).gte("work_date", start).lte("work_date", end);
   if (selectedUserId) query = query.eq("user_id", selectedUserId);
   if (projectId) query = query.eq("task.project_id", projectId);
@@ -82,6 +83,7 @@ export async function listWorkLogEntries(input: z.input<typeof workLogEntriesInp
       kind: entry.activity_kind,
       internalActivityType: isAdmin ? entry.internal_activity_type : null,
       minutes: entry.minutes,
+      timeBlocks: taskTimeBlocksSchema.parse(entry.time_blocks),
       taskId: entry.task_id,
       reviewRoundId: entry.review_round_id,
       project: entry.task?.project ? { id: entry.task.project.id, name: readText(entry.task.project.name, 160) } : null,

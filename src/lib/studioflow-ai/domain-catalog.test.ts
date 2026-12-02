@@ -59,7 +59,7 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   vi.stubEnv("STUDIOFLOW_AI_ACTIONS_ENABLED", "true");
   const all = await catalog(MCP_SCOPES);
   const names = all.map((tool) => tool.name);
-  expect(new Set(names).size).toBe(133);
+  expect(new Set(names).size).toBe(142);
   expect(all.filter((tool) => tool.annotations?.readOnlyHint)).toHaveLength(57);
   for (const name of ["record_finance_movement", "prepare_calendar_series", "cancel_calendar_event"]) {
     expect(all.find((tool) => tool.name === name)?._meta).toMatchObject({
@@ -84,6 +84,16 @@ it("lists the full catalog for explicit administrative scopes while keeping lega
   ]));
   const standard = (await catalog([MCP_READ_SCOPE, MCP_WRITE_SCOPE])).map(({ name }) => name);
   expect(standard).toEqual(expect.arrayContaining(["create_task", "save_work_log_entry", "get_action_status"]));
+  const auditOperations = [
+    "remove_work_log_entry", "edit_calendar_event", "update_project_actual_dates", "delete_project_task",
+    "manage_office_assignment", "delete_template_folder", "set_contractor_project_link", "delete_crm_lead",
+    "cancel_finance_project_expectation",
+  ];
+  for (const operation of auditOperations) {
+    expect(all.find((tool) => tool.name === operation)?._meta?.ui).toMatchObject({ resourceUri: "ui://studioflow/action-approval" });
+  }
+  expect(standard).toEqual(expect.arrayContaining(auditOperations.slice(0, 6)));
+  for (const operation of auditOperations.slice(6)) expect(standard).not.toContain(operation);
   expect(standard).not.toContain("search_crm_leads");
   expect(standard).not.toContain("convert_crm_lead_to_project");
   expect(standard).not.toContain("record_finance_movement");
@@ -123,7 +133,7 @@ it("keeps approval text complete across field boundaries", () => {
 it("explicitly classifies each existing mutation and keeps Finance writes in prepare", () => {
   const names = ["create_task", "update_task_status", "add_task_comment", "create_calendar_event",
     ...domainActions.map(({ name }) => name)];
-  expect(new Set(names).size).toBe(73);
+  expect(new Set(names).size).toBe(82);
   expect(Object.keys(MCP_EXECUTION_POLICY).sort()).toEqual([...names].sort());
   for (const { name, scope } of domainActions) {
     if (scope === "studioflow:finance:write") expect(Reflect.get(MCP_EXECUTION_POLICY, name)).toBe("prepare");

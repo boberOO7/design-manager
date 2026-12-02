@@ -125,6 +125,7 @@ describe("delegated read-only Supabase transport", () => {
     for (const name of [
       "get_calendar_coworker_availability", "get_work_log_aggregation", "get_work_calendar_override_keys",
       "get_finance_mcp_profitability", "get_finance_mcp_reversal_preview", "get_project_stage_configuration", "get_project_member_removal_impact",
+      "get_contractor_rating_summaries",
     ]) {
       await readonlyFetch(origin + "/rest/v1/rpc/" + name);
       await expect(readonlyFetch(origin + "/rest/v1/rpc/" + name, { method: "POST" })).rejects.toThrow();
@@ -135,7 +136,7 @@ describe("delegated read-only Supabase transport", () => {
     await expect(readonlyFetch(origin + "/rest/v1/rpc/update_task_status")).rejects.toThrow();
     await expect(readonlyFetch(origin + "/auth/v1/token")).rejects.toThrow();
     await expect(readonlyFetch("https://foreign.example/rest/v1/tasks")).rejects.toThrow();
-    expect(downstream).toHaveBeenCalledTimes(10);
+    expect(downstream).toHaveBeenCalledTimes(11);
   });
 });
 

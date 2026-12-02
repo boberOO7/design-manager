@@ -17,20 +17,23 @@ import { financeReversalAction } from "./finance/reversal-action";
 import { createProjectProposal, projectProposalReads } from "./finance/project-proposals";
 import { markWorkNotificationRead } from "./notification-action";
 import { operationsActions } from "./operations/actions";
+import { calendarEventEditActions } from "./operations/calendar-event-edit";
 import { calendarOperationalActions } from "./operations/calendar-operational-actions";
 import { calendarOverrideActions } from "./operations/calendar-overrides";
 import { lifecycleActions } from "./operations/lifecycle-actions";
 import { projectControlActions } from "./operations/project-controls";
 import { projectDirectionActions } from "./operations/project-direction-actions";
+import { projectMaintenanceActions } from "./operations/project-maintenance";
 import { projectMemberRemovalActions } from "./operations/project-member-removal";
 import { taskCorrectionActions } from "./operations/task-correction-actions";
 import { taskReviewDecisionActions } from "./operations/task-review-decision";
 import { taskWorkflowActions } from "./operations/task-workflow-actions";
 import { studioActions, studioReads } from "./studio";
 import { equipmentControlActions } from "./studio/equipment-controls";
+import { studioOperationalActions } from "./studio/operational-actions";
 import { listTemplateFolders, templateFolderActions } from "./studio/template-folders";
 import { workstationActions } from "./studio/workstation-actions";
-import { saveWorkLogEntry } from "./work-log-action";
+import { removeWorkLogEntry, saveWorkLogEntry } from "./work-log-action";
 import { internalWorkLogActions } from "./work-log-internal-action";
 
 export const domainReads: readonly DomainRead[] = [
@@ -38,10 +41,11 @@ export const domainReads: readonly DomainRead[] = [
   ...projectProposalReads, financePaymentAvailability,
 ];
 export const domainActions: readonly DomainAction[] = [
-  ...operationsActions, ...calendarOperationalActions, ...calendarOverrideActions, ...lifecycleActions, ...projectControlActions, ...projectDirectionActions,
+  ...operationsActions, ...calendarOperationalActions, ...calendarEventEditActions, ...calendarOverrideActions, ...lifecycleActions,
+  ...projectControlActions, ...projectDirectionActions, ...projectMaintenanceActions,
   ...projectMemberRemovalActions, ...taskCorrectionActions, ...taskReviewDecisionActions, ...taskWorkflowActions,
-  saveWorkLogEntry, ...internalWorkLogActions, markWorkNotificationRead,
-  ...studioActions, ...equipmentControlActions, ...workstationActions, ...templateFolderActions,
+  saveWorkLogEntry, removeWorkLogEntry, ...internalWorkLogActions, markWorkNotificationRead,
+  ...studioActions, ...studioOperationalActions, ...equipmentControlActions, ...workstationActions, ...templateFolderActions,
   ...crmActions, ...financeActions, financeReversalAction, createProjectProposal, allocateFinancePayment,
 ];
 const actionsByName = new Map(domainActions.map((action) => [action.name, action]));

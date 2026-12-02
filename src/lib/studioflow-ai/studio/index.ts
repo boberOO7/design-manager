@@ -58,7 +58,7 @@ export const studioReads = [
   defineDomainRead({
     name: "list_equipment",
     title: "Equipment inventory",
-    description: "Page equipment inventory by name, model, asset tag, or lifecycle state. Administrator access required.",
+    description: "Page equipment by name, model, asset tag, or lifecycle state. Includes open service IDs for complete_equipment_service. Administrator access required.",
     scope: MCP_CONFIDENTIAL_SCOPE,
     adminOnly: true,
     inputSchema: listEquipmentInput,

@@ -155,7 +155,7 @@ export async function getContractorRatingSummaries(studioId: string, contractorI
   const db = await createClient();
   const summaries = new Map<string, ContractorRatingSummary>();
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await db.rpc("get_contractor_rating_summaries", { p_studio_id: studioId, p_contractor_id: contractorId })
+    const { data, error } = await db.rpc("get_contractor_rating_summaries", { p_studio_id: studioId, p_contractor_id: contractorId }, { get: true })
       .order("contractor_id").range(offset, offset + 499);
     if (error) return { summaries, error };
     for (const rating of data) summaries.set(rating.contractor_id, rating);
