@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCandidates, filterCrmLeadsNeedingAttention, filterLeads, getCrmFollowUpFormValues, getCrmFollowUpQuickChoice, isCrmFollowUpOverdue, resolveCrmFollowUpAt } from "@/lib/crm";
+import { filterCandidates, filterCrmLeadsNeedingAttention, filterLeads, getCrmFollowUpFormValues, getCrmFollowUpQuickChoice, isCrmFollowUpOverdue, resolveCrmFollowUpAt, resolveCrmLeadStatusFilter } from "@/lib/crm";
 const lead = { client_name: "Anna", company: "North", email: "anna@test.com", phone: null, request_description: "Apartment", status: "new" };
 const candidate = { full_name: "Oleh", email: null, phone: null, source: "Referral", cycles: [{ target_position: "Architect", outcome: null }] };
 
@@ -7,6 +7,20 @@ describe("CRM filters", () => {
   it("searches leads and filters their status", () => {
     expect(filterLeads([lead], "apartment", "new")).toEqual([lead]);
     expect(filterLeads([lead], "anna", "won")).toEqual([]);
+  });
+
+  it("shows active leads by default and retains all and individual status views", () => {
+    const leads = ["won", "proposal", "lost", "discussion", "contacted", "invalid", "new"]
+      .map((status) => ({ ...lead, status }));
+    const statusesFor = (status: string | null) => filterLeads(leads, "", resolveCrmLeadStatusFilter(status)).map((item) => item.status);
+
+    expect(statusesFor(null)).toEqual(["proposal", "discussion", "contacted", "new"]);
+    expect(statusesFor("active")).toEqual(statusesFor(null));
+    expect(statusesFor("unknown")).toEqual(statusesFor(null));
+    expect(statusesFor("all")).toEqual(leads.map((item) => item.status));
+    for (const status of ["won", "lost", "invalid"]) {
+      expect(statusesFor(status)).toEqual([status]);
+    }
   });
 
   it("keeps active and reserve candidates discoverable by position", () => {

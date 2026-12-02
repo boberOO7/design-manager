@@ -1,8 +1,21 @@
 begin;
 
-select plan(48);
+select plan(78);
 create function pg_temp.tid(n integer) returns uuid language sql immutable
   as $$ select ('421da200-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+create function pg_temp.work_day() returns date language sql stable
+  as $$ select (now() at time zone 'Europe/Kyiv')::date $$;
+create function pg_temp.minute_block(day date, start_minute integer, end_minute integer) returns jsonb language sql immutable
+  as $$
+    with bounds as (
+      select ((day + make_interval(mins => start_minute)) at time zone 'Europe/Kyiv') as starts_at,
+        end_minute - start_minute as duration_minutes
+    )
+    select jsonb_build_array(jsonb_build_object(
+      'startsAt', to_char((starts_at at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+      'endsAt', to_char(((starts_at + make_interval(mins => duration_minutes)) at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    )) from bounds
+  $$;
 
 insert into public.studios(id, name) values
   (pg_temp.tid(1), 'Work timeline studio'), (pg_temp.tid(2), 'Other timeline studio');
@@ -80,7 +93,7 @@ returns void language sql as $$
     jsonb_build_array(jsonb_build_object('activity_kind', 'task', 'task_id', pg_temp.tid(30), 'minutes', total)),
     breaks, '{}'::jsonb)
 $$;
-select lives_ok($$select pg_temp.save_lunch(95, '[{"startsAt":"2026-11-24T10:00:00.000Z","endsAt":"2026-11-24T10:45:00.000Z"}]')$$,
+select lives_ok($$select pg_temp.save_lunch(95, '[{"startsAt":"2026-11-24T11:00:00.000Z","endsAt":"2026-11-24T11:45:00.000Z"}]')$$,
   'a member can save an interval for lunch alongside the daily log');
 select is((select jsonb_array_length(intervals) from public.work_log_lunch_breaks where user_id=pg_temp.tid(11)), 1, 'the owner can read the saved lunch interval');
 select is((select sum(minutes)::integer from public.work_log_entries where user_id=pg_temp.tid(11)), 95, 'lunch contributes no working minutes');
@@ -93,7 +106,7 @@ set local role authenticated;
 select pg_temp.save_time(100);
 select is((select jsonb_array_length(intervals) from public.work_log_lunch_breaks where user_id=pg_temp.tid(11)), 1, 'the legacy save preserves existing lunch');
 select throws_like($$select pg_temp.save_lunch(90, '[{"startsAt":"2026-11-24T21:30:00.000Z","endsAt":"2026-11-24T23:00:00.000Z"}]')$$,
-  '%valid lunch intervals%', 'a break cannot continue past Kyiv midnight');
+  '%lunch_policy_conflict%', 'a break cannot continue past Kyiv midnight');
 select is((select minutes from public.work_log_entries where task_id=pg_temp.tid(30)), 100, 'rejected lunch leaves the original day entries intact');
 select throws_like($$update public.work_log_lunch_breaks set intervals='[]'$$, '%permission denied%', 'authenticated callers cannot change a break outside the guarded save');
 
@@ -123,7 +136,93 @@ select is((select standard_workday_minutes from public.studios where id=pg_temp.
 select set_config('request.jwt.claim.sub', pg_temp.tid(11)::text, true);
 select is((select array[workday_guide_start_minute,workday_guide_end_minute] from public.studios where id=pg_temp.tid(1)),
   array[570,1110], 'the saved guide is visible to other members of the studio');
+select throws_like($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,720,780)$$,
+  '%Only an active studio administrator%', 'employees cannot enable fixed lunch');
 select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,720,780)$$,
+  'an administrator can enable a one-hour fixed lunch window');
+select throws_like($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(2),600,1000,720,780)$$,
+  '%Only an active studio administrator%', 'an administrator cannot configure another studio');
+select is((select array[fixed_lunch_start_minute,fixed_lunch_end_minute] from public.studios where id=pg_temp.tid(1)),
+  array[720,780], 'the fixed window is stored on the studio');
+select set_config('request.jwt.claim.sub', pg_temp.tid(11)::text, true);
+select lives_ok($$select public.save_daily_work_log_with_lunch('2026-11-24',
+  jsonb_build_array(jsonb_build_object('activity_kind','task','task_id',pg_temp.tid(30),'minutes',100)),
+  '[{"startsAt":"2026-11-24T11:00:00.000Z","endsAt":"2026-11-24T11:45:00.000Z"}]','{}')$$,
+  'a previously submitted manual date can retain its actual break after fixed policy is enabled');
+select is((select is_fixed from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date='2026-11-24'),
+  false, 'enabling fixed lunch leaves an already submitted manual lunch unchanged');
+select set_config('request.jwt.claim.sub', pg_temp.tid(11)::text, true);
+select lives_ok($$select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','task','task_id',pg_temp.tid(30),'minutes',60,
+  'time_blocks',pg_temp.minute_block(pg_temp.work_day(),660,720))), '{}')$$,
+  'the first save for a new date automatically snapshots the fixed lunch');
+select is((select is_fixed from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
+  true, 'the new day lunch records the fixed policy snapshot');
+select is((select to_char((intervals->0->>'startsAt')::timestamptz at time zone 'Europe/Kyiv','HH24:MI')
+  from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
+  '12:00', 'the fixed interval starts at the configured local time');
+select is((select to_char((intervals->0->>'endsAt')::timestamptz at time zone 'Europe/Kyiv','HH24:MI')
+  from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
+  '13:00', 'the fixed interval ends at the configured local time');
+select throws_like($$select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','task','task_id',pg_temp.tid(30),'minutes',60,
+  'time_blocks',pg_temp.minute_block(pg_temp.work_day(),720,780))), '{}')$$,
+  '%lunch_policy_conflict%', 'the canonical saver rejects timed work during fixed lunch');
+select is((select minutes from public.work_log_entries where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
+  60, 'a rejected overlapping save leaves prior work unchanged');
+select throws_like($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),'[]','[]','{}')$$,
+  '%lunch_policy_conflict%', 'a stale client cannot clear a fixed lunch interval');
+select set_config('request.jwt.claim.sub', pg_temp.tid(12)::text, true);
+select throws_like($$select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','task','task_id',pg_temp.tid(30),'minutes',60,
+  'time_blocks',pg_temp.minute_block(pg_temp.work_day(),720,780))), '{}')$$,
+  '%lunch_policy_conflict%', 'a first save overlapping the fixed window rolls back');
+select is((select count(*)::integer from public.work_log_days where user_id=pg_temp.tid(12) and work_date=pg_temp.work_day()),
+  0, 'the rejected first save leaves no submitted day behind');
+select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,780,840)$$,
+  'an administrator can change the fixed lunch window');
+select is((select to_char((intervals->0->>'startsAt')::timestamptz at time zone 'Europe/Kyiv','HH24:MI')
+  from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
+  '12:00', 'a settings change preserves a previously snapped fixed lunch');
+select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,null,null)$$,
+  'an administrator can turn fixed lunch off');
+select is((select fixed_lunch_start_minute from public.studios where id=pg_temp.tid(1)),
+  null, 'turning fixed lunch off clears the studio policy');
+select set_config('request.jwt.claim.sub', pg_temp.tid(12)::text, true);
+select lives_ok($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),'[]',
+  pg_temp.minute_block(pg_temp.work_day(),600,630) || pg_temp.minute_block(pg_temp.work_day(),720,750),'{}')$$,
+  'manual lunch accepts multiple intervals up to 60 minutes total');
+select is((select jsonb_array_length(intervals) from public.work_log_lunch_breaks where user_id=pg_temp.tid(12) and work_date=pg_temp.work_day()),
+  2, 'both manual lunch intervals are retained');
+select throws_like($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),'[]',
+  pg_temp.minute_block(pg_temp.work_day(),600,640) || pg_temp.minute_block(pg_temp.work_day(),720,750),'{}')$$,
+  '%lunch_policy_conflict%', 'manual lunch cannot exceed 60 minutes total');
+select is((select jsonb_array_length(intervals) from public.work_log_lunch_breaks where user_id=pg_temp.tid(12) and work_date=pg_temp.work_day()),
+  2, 'a rejected overlong manual lunch leaves the prior intervals intact');
+select throws_like($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','task','task_id',pg_temp.tid(30),'minutes',30,
+  'time_blocks',pg_temp.minute_block(pg_temp.work_day(),600,630))),
+  pg_temp.minute_block(pg_temp.work_day(),600,630),'{}')$$,
+  '%lunch_policy_conflict%', 'manual lunch cannot overlap task work during an atomic save');
+select is((select jsonb_array_length(intervals) from public.work_log_lunch_breaks where user_id=pg_temp.tid(12) and work_date=pg_temp.work_day()),
+  2, 'a rejected overlapping change restores the prior lunch');
+select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,720,780)$$,
+  'fixed lunch can be re-enabled after a manual day was saved');
+select set_config('request.jwt.claim.sub', pg_temp.tid(12)::text, true);
+select is((select is_fixed from public.work_log_lunch_breaks where user_id=pg_temp.tid(12) and work_date=pg_temp.work_day()),
+  false, 're-enabling fixed lunch preserves the submitted manual-day policy');
+select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select throws_like($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,700,780)$$,
+  '%fixed lunch window%', 'fixed lunch duration cannot exceed one hour');
+select throws_like($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,500,560)$$,
+  '%fixed lunch window%', 'fixed lunch must fit inside the workday');
+select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,null,null)$$,
+  'the administrator can leave manual lunch mode enabled');
 select lives_ok($$select public.save_daily_work_log('2026-11-24',jsonb_build_array(
   jsonb_build_object('activity_kind','internal','internal_activity_type','studio_work','minutes',60,
     'time_blocks','[{"startsAt":"2026-11-24T08:00:00.000Z","endsAt":"2026-11-24T09:00:00.000Z"}]'::jsonb)), '{}'::jsonb)$$,

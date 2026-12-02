@@ -3,10 +3,8 @@ import { taskBlocksMinutes, taskTimeBlocksSchema, type TaskTimeBlock } from "@/l
 import { dailyRowSchema, workLogRowKey, type dailyWorkLogSchema, type WorkLogRow } from "@/lib/work-log";
 
 type WorkLogDay = z.infer<typeof dailyWorkLogSchema>;
-type WorkLogView = "list" | "timeline";
 
 const draftSchema = z.object({
-  view: z.enum(["list", "timeline"]),
   rows: z.array(dailyRowSchema),
   removed: z.array(z.string()),
   lunchBreaks: taskTimeBlocksSchema.optional(),
@@ -17,7 +15,7 @@ const prefix = "studioflow:work-log:draft:v1";
 const scopeKey = (scope: string) => `${prefix}:${scope}`;
 const dayKey = (scope: string, date: string) => `${scopeKey(scope)}:${date}`;
 
-export function buildWorkLogDraft(day: WorkLogDay, rows: WorkLogRow[], lunchBreaks: TaskTimeBlock[], view: WorkLogView) {
+export function buildWorkLogDraft(day: WorkLogDay, rows: WorkLogRow[], lunchBreaks: TaskTimeBlock[]) {
   const base = new Map(day.rows.map(row => [workLogRowKey(row), row]));
   const currentKeys = new Set(rows.map(workLogRowKey));
   const changes = rows.filter(row => {
@@ -27,7 +25,7 @@ export function buildWorkLogDraft(day: WorkLogDay, rows: WorkLogRow[], lunchBrea
   const removed = [...base.keys()].filter(key => !currentKeys.has(key));
   const lunchChanged = JSON.stringify(lunchBreaks) !== JSON.stringify(day.lunchBreaks);
   if (!changes.length && !removed.length && !lunchChanged) return null;
-  return { view, rows: changes, removed, lunchBreaks: lunchChanged ? lunchBreaks : undefined, timerSnapshot: day.timerSnapshot };
+  return { rows: changes, removed, lunchBreaks: lunchChanged ? lunchBreaks : undefined, timerSnapshot: day.timerSnapshot };
 }
 
 export function restoreWorkLogDraft(day: WorkLogDay, draft: z.infer<typeof draftSchema>) {
@@ -47,7 +45,7 @@ export function restoreWorkLogDraft(day: WorkLogDay, draft: z.infer<typeof draft
     const minutes = Math.max(taskBlocksMinutes(row.time_blocks), row.minutes + elapsed(row.review_round_id));
     rows.set(key, { ...(rows.get(key) ?? row), minutes, time_blocks: row.time_blocks });
   }
-  return { view: draft.view, rows: [...rows.values()], lunchBreaks: draft.lunchBreaks ?? day.lunchBreaks };
+  return { rows: [...rows.values()], lunchBreaks: draft.lunchBreaks ?? day.lunchBreaks };
 }
 
 export function readWorkLogDraft(storage: Storage, scope: string, date: string) {

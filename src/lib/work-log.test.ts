@@ -1,6 +1,6 @@
 import { instantToDateOnly } from "./calendar";
 import { describe, expect, it } from "vitest";
-import { buildWorkStatistics, completedReviewCredits, completedReviewSessions, type ReviewStatisticsSession, getDailyCalendarContext, isWorkLogDateEditable, isTaskWorkPlausible, getSuggestedTaskIds, getSuggestedReviewRoundIds, summarizeLoggedTime, workLogDayBounds, workLogInputSchema, type ReviewStatisticsRound } from "./work-log";
+import { buildWorkStatistics, completedReviewCredits, completedReviewSessions, fixedLunchForDate, type ReviewStatisticsSession, getDailyCalendarContext, isWorkLogDateEditable, isTaskWorkPlausible, getSuggestedTaskIds, getSuggestedReviewRoundIds, summarizeLoggedTime, workLogDayBounds, workLogInputSchema, type ReviewStatisticsRound } from "./work-log";
 import { buildCalendarStatistics, calendarStatisticsAssignments, type StatisticsCalendarEvent } from "./statistics-calendar";
 import { statisticsPeriods, statisticsRange } from "./statistics";
 
@@ -20,6 +20,15 @@ const entry = (changes: Partial<Parameters<typeof buildWorkStatistics>[0][number
 });
 
 describe("work log domain", () => {
+  it("reserves the configured lunch duration across Kyiv clock changes", () => {
+    expect(fixedLunchForDate("2026-03-29", 210, 255)).toEqual({
+      startsAt: "2026-03-29T01:30:00.000Z", endsAt: "2026-03-29T02:15:00.000Z",
+    });
+    expect(fixedLunchForDate("2026-10-25", 210, 255)).toEqual({
+      startsAt: "2026-10-25T01:30:00.000Z", endsAt: "2026-10-25T02:15:00.000Z",
+    });
+  });
+
   it("counts ten reviewed steps as one shared work session across pauses and resumes", () => {
     const finished_at = "2026-10-07T10:00:00Z";
     const members = Array.from({ length: 10 }, (_, index) => ({ round_id: `round-${index}`, finished_at }));

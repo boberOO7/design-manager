@@ -49,7 +49,7 @@ import { isTimeOffMutationResult, updateTimeOffRequest } from "@/lib/time-off-re
 import { getTimeOffStatusBadgeStyle } from "@/lib/semantic-styles";
 import { getRequiredDayOffMinutes, getWorkMakeupMinutes } from "@/lib/time-off-compensation";
 import { getTimeOffRequestPresentation, timeOffRequestTypeKey, timeOffStatusKey } from "@/lib/time-off-labels";
-import { CALENDAR_APPROVED_TIME_OFF_TONE, CALENDAR_TASK_TONE, getCalendarEventDetailConfig, getCalendarEventTypeConfig } from "@/lib/calendar-event-types";
+import { CALENDAR_APPROVED_TIME_OFF_TONE, CALENDAR_TASK_TONE, CALENDAR_TIME_OFF_ICON, getCalendarEventDetailConfig, getCalendarEventTypeConfig } from "@/lib/calendar-event-types";
 import { getCalendarInvitationErrorKey } from "@/lib/calendar-invitation-error";
 import type { CalendarCoreData, CalendarDataStreams, CalendarEventInvitationStatus, CalendarEventType, CalendarFilters, CalendarItem, CalendarPageData, CalendarPerson, CalendarProject, CalendarTimeFormat, CalendarView, MeetingMode, TimeOffRequestType } from "@/types/calendar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -153,7 +153,7 @@ const SYSTEM_CALENDAR_CHIP_ICONS: Partial<Record<CalendarItem["source"], LucideI
   team_anniversary: CalendarHeart,
   salary_payment: Banknote,
   studio_day_off: CalendarOff,
-  time_off: UserRoundMinus,
+  time_off: CALENDAR_TIME_OFF_ICON,
   time_off_request_admin: UserRoundMinus,
   crm_follow_up: PhoneCall,
   crm_interview: getCalendarEventTypeConfig("interview").Icon,

@@ -124,6 +124,10 @@ rows without `voided_at`.
 - Day timeline intervals belong to task, review, or admin-only internal rows.
   They are included in each row's canonical minutes. Saving a review merges
   timer minutes accrued since the editor's snapshot.
+- Lunch reserves time on the day timeline and contributes zero worked minutes.
+  Manual breaks may total up to 60 minutes per day. Administrators can set a
+  fixed lunch in the standard workday settings. On first submission the day
+  retains its lunch mode and interval for subsequent edits.
 - `work_log_entries.internal_activity_type` identifies internal work without a
   task, review round, project, or Calendar event: `team_walkthrough` or
   `studio_work`. Both share the Internal work statistics category; future types

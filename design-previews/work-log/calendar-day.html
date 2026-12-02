@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="uk">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Календар дня · StudioFlow</title>
+<style>
+:root{color-scheme:dark;--bg:#181715;--panel:#252320;--inset:#211f1d;--line:#423e39;--soft:#34312d;--ink:#f4f0e9;--muted:#b9b3ab;--lilac:#cbbcf4;--green:#a9c9b5;--calendar:#bdb1a0;--amber:#efc985;--active:#332e39;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg)}
+*{box-sizing:border-box}body{margin:0}h1,h2,p{margin:0}button,input,select{font:inherit}button,a,input,select,summary{outline-offset:3px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--lilac)}button{cursor:pointer;border:0;background:none;color:inherit}button:disabled{cursor:default;color:#938d86}button:enabled,a,summary{transition:background-color .18s,color .18s,border-color .18s}button:enabled:hover,summary:hover{background:var(--soft)}button:enabled:active{filter:brightness(.93)}a{color:var(--muted);text-decoration:none}a:hover{color:var(--ink)}::selection{color:#fff;background:#594b6a}[hidden]{display:none!important}
+.icon{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}.small{width:14px;height:14px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lab{display:flex;align-items:center;justify-content:space-between;padding:12px max(20px,calc((100% - 1250px)/2));gap:12px;border-bottom:1px solid #34312e;min-height:52px}.brand,.lab a,.inline,.actions,.bar-title,.key,.meta,.cal-tag{display:inline-flex;align-items:center;gap:7px}.brand{font-weight:640;letter-spacing:-.035em}.brand svg{width:24px;height:24px}.brand span,.lab a{font-size:12px;font-weight:450;letter-spacing:0;color:var(--muted)}.lab a{border-radius:5px;padding:4px}.wrap{max-width:1110px;margin:auto;padding:clamp(16px,4vh,44px) 22px 28px}.frame{border:1px solid #4b4741;background:var(--panel);border-radius:15px;overflow:clip}.top,.head,.foot,.sectionhead,.formhead{display:flex;align-items:center;justify-content:space-between;gap:12px}.top{background:var(--inset);border-bottom:1px solid var(--line);padding:8px 20px;min-height:51px}.bar-title{font-size:14px;font-weight:600;gap:9px}.bar-title>.icon{color:var(--lilac);width:20px;height:20px}.btn,.quiet,.square,.primary{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:7px;min-height:34px;padding:6px 10px;font-size:13px;font-weight:550}.btn{background:var(--soft);border:1px solid #5d554e}.quiet,.square{color:var(--muted)}.square{width:34px;padding:0}.primary{background:var(--lilac);color:#261e32;padding:7px 16px}.primary:hover:enabled{background:#ded2ff}.primary:disabled{background:#3b363a;color:#b4aeb4}.mast{padding:22px 26px 17px}.head h1{font-size:28px;line-height:1.18;letter-spacing:-.035em;font-weight:620}.head .btn{flex:none}.map-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 4px;font-size:12px;color:var(--muted)}.map-title h2{font-size:12px;font-weight:540}.track{height:32px;position:relative;isolation:isolate;touch-action:pan-y}.track:before{content:'';position:absolute;left:0;right:0;top:9px;bottom:9px;background:#423e38;border-radius:4px}.band,.gap-slot{position:absolute;top:0;height:32px;padding:0;border-radius:3px;user-select:none}.band:before{content:'';position:absolute;left:1px;right:1px;top:9px;bottom:9px;background:var(--tone);border-radius:2px;transition:top .16s,bottom .16s}.band.picked:before,.band.work:hover:before{top:5px;bottom:5px}.band.work{touch-action:none;cursor:grab}.band.work:active{cursor:grabbing}.band[disabled]{opacity:1}.band.cal:before{background:repeating-linear-gradient(125deg,#a39787 0px,#a39787 2px,#524b43 2px,#524b43 5px)}.band.ghost{z-index:8;pointer-events:none}.band.ghost:before{background:var(--lilac);outline:1px dashed var(--ink);top:4px;bottom:4px}.band.ghost.bad:before{background:#b26f65}.gap-slot:hover:enabled{background:#7d728061}.gap-slot{min-width:0}.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}.keys{display:flex;align-items:center;gap:12px}.key{gap:5px;font-size:11px}.key i{width:8px;height:8px;background:var(--green);border-radius:2px}.key.cal i{background:repeating-linear-gradient(125deg,#ad9d8a 0px,#ad9d8a 2px,#49443c 2px,#49443c 4px)}
+.workspace{display:grid;grid-template-columns:minmax(210px,31%) minmax(0,1fr);border-top:1px solid var(--line)}.summary{background:var(--inset);padding:16px 15px;border-right:1px solid var(--line)}.agenda{min-width:0;padding:16px 22px 12px}.sectionhead{padding:0 4px 10px}.sectionhead h2,.fold{font-size:15px;font-weight:620;letter-spacing:-.015em}.sectionhead .meta{font-size:12px;color:var(--muted)}.summary-list{display:grid;gap:4px}.activity{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;text-align:left;border-radius:7px;padding:11px 10px;width:100%;border:1px solid transparent}.activity.selected,.event.linked{background:var(--active)}.activity.selected{border-color:#574b64}.activity strong,.event-name{font-size:14px;font-weight:580;line-height:1.35}.activity .amount{font-size:13px;font-weight:560;white-space:nowrap}.activity .sub{grid-column:1/-1}.activity.selected .amount,.event.linked .node{color:var(--lilac)}.sub,.period,.elapsed,.cal-tag,.hint{color:var(--muted);font-size:12px}.summary-cal{display:flex;align-items:center;justify-content:space-between;margin:13px 4px 0;padding:13px 2px;border-top:1px solid var(--line);font-size:13px}.summary-cal strong{font-weight:560}.events{position:relative}.event{position:relative;display:grid;grid-template-columns:44px 11px minmax(0,1fr) auto 13px;align-items:center;gap:9px;width:100%;min-height:53px;padding:7px 8px 7px 4px;border-radius:6px;text-align:left}.event:before{content:'';position:absolute;width:1px;top:0;bottom:0;left:62px;background:#534d48}.event.first:before{top:50%}.event.last:before{bottom:50%}.event.linked:hover:enabled,.activity.selected:hover:enabled{background:#403848}.event .period{line-height:1.25;font-size:12px}.period b,.period span{display:block}.period b{color:var(--ink);font-size:13px;font-weight:570}.period span{margin-top:2px}.node{width:8px;height:8px;border-radius:50%;background:currentColor;position:relative;z-index:1;justify-self:center;color:var(--green)}.node.cal{background:var(--panel);border:1.5px solid var(--calendar);color:var(--calendar)}.event .line2{display:block;margin-top:2px}.event .elapsed{text-align:right;font-weight:520;color:var(--ink);white-space:nowrap}.event .arrow{color:var(--muted);opacity:.7;width:12px}.event.calendar{color:#d3ccc2}.event.calendar .elapsed{color:var(--muted)}.event.editing{outline:1px solid #746184;outline-offset:-1px}.rows .hint{padding:12px 3px}.fold{display:none}
+.foot{padding:13px 24px;border-top:1px solid var(--line);background:var(--inset)}.total{display:flex;align-items:baseline;gap:9px;font-size:13px}.total b{font-size:22px;letter-spacing:-.04em}.foot small{display:block;color:var(--muted);font-size:11px}.statusline{font-size:12px;color:var(--amber)}.editor{margin:4px 0 7px;padding:12px 14px;background:#302d30;border:1px solid #534953;border-radius:8px;animation:enter .18s ease-out}.formhead h3{font-size:14px;margin:0}.formhead .quiet{padding:2px;min-height:26px}.fields{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}.field{display:grid;min-width:0;gap:4px;color:var(--muted);font-size:12px}.field input,.field select{min-width:0;min-height:35px;background:#211f20;color:var(--ink);border:1px solid #60575e;border-radius:5px;padding:5px 8px}.field input{width:86px}.field select{width:100%}.picker{margin:5px 0 10px}.editor .end{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:9px}.remove{font-size:12px;color:#e2b7a9}.error{color:#ffb4a3;font-size:12px;margin:6px 0 0}.ghostnote{color:var(--lilac)}.closed{text-align:center;padding:48px;background:var(--panel);border-radius:12px}.closed .btn{margin-top:16px}.variant{font-size:11px;color:var(--muted);margin-bottom:5px}.formsum{display:block;min-height:18px;color:var(--muted);font-size:12px;margin-top:7px}.mobile-short{display:none}.sr{white-space:nowrap}@keyframes enter{from{transform:translateY(-3px);opacity:.6}to{transform:translateY(0);opacity:1}}
+@media(max-width:760px){.wrap{padding:12px 10px 20px}.summary{padding:12px 8px}.agenda{padding:12px 10px}.mast{padding:17px 16px 12px}.foot{padding:11px 16px}.head h1{font-size:24px}.workspace{grid-template-columns:minmax(195px,30%) minmax(0,1fr)}}
+@media(max-width:620px){.lab{min-height:44px;padding:6px 12px}.lab .brand span{display:none}.wrap{padding:8px 6px 16px}.frame{border-radius:11px}.top{padding:5px 10px;min-height:44px}.top .actions{gap:1px}.mast{padding:15px 12px 11px}.head{gap:6px}.head h1{font-size:21px}.head .btn{font-size:12px;padding:5px 8px}.mobile-long{display:none}.mobile-short{display:inline}.map-title{margin-top:12px}.workspace{display:block}.summary{padding:3px 10px;border-right:0;border-bottom:1px solid var(--line)}.summary .sectionhead{display:none}.fold{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;padding:9px 2px;min-height:42px}.fold .meta{font-size:12px;font-weight:450;color:var(--muted)}.summary:not(.open) .summary-body{display:none}.summary-cal{margin-top:5px;padding:8px 2px}.summary .activity{padding:7px}.agenda{padding:12px 9px 9px}.sectionhead{padding:0 2px 7px}.event{grid-template-columns:39px 8px minmax(0,1fr) auto 10px;gap:6px;min-height:50px;padding:6px 3px}.event:before{left:51.5px}.event-name{font-size:13px}.event .line2,.event .elapsed{font-size:11px}.event .line2{line-height:1.4}.foot{padding:10px 12px;flex-wrap:wrap}.foot .actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.foot .statusline{display:none}.total b{font-size:20px}.keys{gap:7px}.editor{padding:10px}.field input{width:79px}.track .band:before{left:.5px;right:.5px}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+ .grip{position:absolute;right:1px;top:4px;bottom:4px;width:11px;display:grid;place-items:center;cursor:ew-resize;opacity:0}.grip:after{content:"";width:2px;height:9px;background:#312d32;border-radius:2px}.band:hover .grip,.band:focus-visible .grip{opacity:1}.draginfo{font-size:12px;color:var(--lilac)}.draginfo.error{color:#ffb4a3}.band.ghost{min-height:0}.track-message{margin:4px 0 0;color:#ffb4a3;font-size:12px}
+
+.sidecol{background:var(--inset);border-right:1px solid var(--line);min-width:0}
+.sidecol .summary{border-right:0;padding-top:15px}
+.maincol{min-width:0}
+.maincol .mast{border-bottom:1px solid var(--line)}
+.workspace{border-top:0}
+.week{padding:16px 15px 12px;color:var(--ink);background:var(--inset);border:0;border-bottom:1px solid var(--line)}
+.week h2{font-size:13px;font-weight:600;letter-spacing:-.015em;margin:0 6px 8px}
+.weeklist{display:grid;gap:2px}
+.weeklist button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:31px;padding:4px 10px;border-radius:6px;font-size:13px}
+.weeklist button[aria-pressed=true]{background:var(--active);color:var(--lilac)}
+.weeklist small{font-size:12px;color:var(--muted)}
+.weeklist .missing{color:var(--amber)}
+.weeklist button[aria-pressed=true] small{color:var(--lilac)}
+.week-note{font-size:12px;color:var(--muted);margin:8px 6px 0}
+.week-launch{anchor-name:--week-trigger}
+.week[popover]{position:fixed;inset:auto 12px auto auto;top:anchor(bottom,90px);position-anchor:--week-trigger;margin:5px 0 0;padding:14px;width:min(260px,calc(100vw - 24px));max-height:65dvh;overflow:auto;border:1px solid #514b45;border-radius:10px;box-shadow:0 10px 28px #0005}
+@keyframes week-open{from{transform:translateY(-3px)}to{transform:translateY(0)}}
+.week[popover]:popover-open{animation:week-open .18s ease-out}
+.week[popover] .weeklist button{min-height:40px}
+@media(prefers-reduced-motion:reduce){.week[popover]:popover-open{animation:none}}
+:root{--task:#a5c9ad;--internal:#8ab9db;--review:#e8aa99;--lunch:#ebc66f;--canvas-limit:1336px}
+html{height:100%}body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.lab{flex:none;min-height:52px;gap:20px;padding:8px max(18px,calc((100% - var(--canvas-limit))/2));}
+.concepts{display:flex;gap:3px;align-items:center;min-width:0}.concepts a{padding:7px 11px;font-size:13px;white-space:nowrap}.concepts a[aria-current]{background:var(--soft);color:var(--ink)}
+.wrap{width:100%;max-width:var(--canvas-limit);padding:clamp(8px,3vh,32px) 18px;flex:1;min-height:0;display:grid;align-items:center}
+.frame{height:min(876px,100%);max-height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.workspace{min-height:0;grid-template-columns:clamp(220px,25%,312px) minmax(0,1fr)}
+.sidecol,.maincol{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.sidecol .week{flex:none}
+.sidecol .summary,.view-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#605951 transparent}
+.sidecol .summary{flex:1}
+.maincol .mast{flex:none;padding:22px 25px 14px}
+.view-scroll{flex:1;position:relative;scroll-padding-block:8px}
+.frame[data-view=lanes] .workspace,.frame[data-view=ledger] .workspace{grid-template-columns:clamp(170px,17%,215px) minmax(0,1fr)}
+.sectionhead h2,.fold{font-size:15px}
+.agenda .event{min-height:45px}
+.sidecol .activity{padding:8px 7px;row-gap:2px}
+.split-counts{padding:16px 18px;color:var(--muted);display:grid;gap:11px;font-size:12px;overflow:auto;min-height:0}
+.split-counts h2{font-size:13px;color:var(--ink);margin-bottom:2px}
+.split-counts div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.split-counts b{color:var(--ink);font-weight:530;white-space:nowrap}
+.split-counts .out{border-top:1px solid var(--line);padding-top:10px}.split-counts small{display:block;font-size:10px}
+.kinddot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tone);flex:none}
+.map-title{flex-wrap:wrap;row-gap:4px}
+.keys{flex-wrap:wrap;gap:4px 12px}
+.key i{background:var(--tone,var(--green))}.key.selection i{background:var(--lilac)}
+.band.work:enabled:hover,.band.work:enabled:focus-visible{background:transparent}
+.band.work:before,.band.work.picked:before,.band.work:hover:before{top:9px;bottom:9px;transform:scaleY(1);transition:transform 160ms ease}
+.band.work.picked:before{transform:scaleY(1.57143)}
+.band.work:after{content:'';position:absolute;pointer-events:none;inset:7px 1px;border-radius:3px;box-shadow:0 0 8px 2px color-mix(in srgb,var(--tone) 56%,transparent);opacity:0;transition:opacity 160ms ease}
+.band.picked:after{inset-block:6px;box-shadow:0 0 10px 2px #b498f694}
+.band.work:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.band.work:focus-visible:after{opacity:.8}
+@media(hover:hover) and (pointer:fine){
+ .band.work:hover{z-index:3}
+ .band.work:hover:before{transform:scaleY(1.57143)}
+ .band.work.picked:hover:before{transform:scaleY(1.72);background:#e0d4ff}
+ .band.work:hover:after{opacity:1}
+}
+.band.cal:before{background:repeating-linear-gradient(125deg,var(--tone) 0 2px,var(--cal-surface) 2px 5px)}
+.event .node:not(.cal){color:var(--tone)}
+.event.linked .node:not(.cal){color:var(--lilac)}
+.event .node.cal{border-color:var(--tone);background:var(--cal-surface)}
+.event.calendar .arrow{color:var(--tone);opacity:1}
+.activity .sub{display:flex;align-items:center;gap:5px}
+.activity .sub .kinddot{width:6px;height:6px}
+.view-mobile{overflow:auto;min-height:0;overscroll-behavior:contain}
+@media(max-height:650px) and (min-width:621px){
+ .sidecol .week{padding-block:8px}.weeklist button{min-height:24px;padding-block:2px}.weeklist{gap:0}.maincol .mast{padding-block:10px}.head h1{font-size:22px}.map-title{margin-top:8px}
+}
+@media(max-width:780px){.brand span,.lab .sample-link{display:none}.concepts a{padding:6px 8px}}
+@media(max-width:620px){
+ .wrap{padding:6px}.frame{height:100%}.lab{min-height:41px;padding:4px 8px;gap:4px;flex-wrap:wrap}
+ .lab .brand{font-size:11px;gap:2px}.brand svg{width:17px}
+ .concepts{gap:0}.concepts a{font-size:11px;padding:7px 6px}
+ .mast{padding-block:12px 8px}.keys{gap:3px 8px}.key{font-size:10px}.map-title{margin-top:10px}
+ .view-mobile .agenda{padding-bottom:10px}
+}
+@media(max-height:440px) and (min-width:621px){.sidecol{overflow:auto}.sidecol .summary{flex:none;overflow:visible}.wrap{padding-block:4px}.maincol .mast{padding-block:5px}.keys{gap:4px}.map-title{margin-top:3px}.foot{padding-block:5px}}
+@media(prefers-reduced-motion:reduce){.band.work:before,.band.work:after{transition:none!important}}
+.band.cal:before{background:repeating-linear-gradient(125deg,color-mix(in srgb,var(--tone) 64%,var(--cal-surface)) 0 2px,var(--cal-surface) 2px 5px)}
+.band.picked:after{box-shadow:0 1px 11px 3px #b69bf4a6}
+.band:hover .grip{opacity:.42}
+.band .grip:hover,.band:focus-visible .grip{opacity:.82}
+
+.total-trigger{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 9px;margin-left:-4px;padding:2px 4px;border-radius:6px;text-align:left}
+.total-trigger .total-more{font-size:12px;font-weight:500;color:var(--lilac);display:inline-flex;align-items:center;gap:2px}
+.total-more .icon{width:13px;height:13px;transform:rotate(180deg)}
+#composition{margin:0;position:fixed;inset:auto;width:min(280px,calc(100vw - 20px));max-height:65dvh;overflow:auto;border:1px solid #56504a;background:var(--inset);color:var(--ink);border-radius:10px;box-shadow:0 9px 30px #0006;padding:0}
+#composition .split-counts{padding:16px 18px;gap:12px}
+#composition h2{font-size:15px;font-weight:600}
+#composition .breakdown-empty{font-size:13px;color:var(--muted);margin:0}
+.frame[data-view=dial] .workspace,.frame[data-view=sequence] .workspace{grid-template-columns:clamp(150px,16%,202px) minmax(0,1fr)}
+@media(max-width:620px){.total-trigger{gap:3px 6px}.total-trigger .total-more{font-size:11px}.foot .actions{gap:4px}.foot .actions .quiet{padding-inline:4px}}
+.total-trigger{display:grid;gap:0;justify-items:start}
+.total-second{display:flex;align-items:center;gap:11px}
+.total-second .total-more{font-size:11px}
+@media(max-width:620px){.foot{column-gap:5px}.total-trigger,.total-second{max-width:100%}}
+
+:root{--canvas-limit:1240px}
+.lab{background:#191817}.lab .sample-link{font-size:12px}
+.frame{height:min(910px,100%)}.workspace{grid-template-columns:clamp(226px,23.5%,280px) minmax(0,1fr)}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:19px 23px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.cal-head h1{font-size:clamp(22px,2vw,30px);font-weight:590;letter-spacing:-.055em;line-height:1.2}
+.cal-head p{font-size:12px;color:var(--muted);margin-top:5px}
+#cal-scroll{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#625d55 transparent}
+.gridframe{display:grid;grid-template-columns:52px minmax(0,1fr);padding:12px 19px 12px 12px}
+.hours,.cal-canvas{position:relative}.hours span{position:absolute;right:10px;transform:translateY(-50%);font-size:11px;letter-spacing:.015em;color:#b3ada4}
+.cal-canvas{isolation:isolate;background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px var(--hour));border-left:1px solid var(--line)}
+.cal-add{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}.cal-add:enabled:hover{background:transparent}
+.cal-block{--accent:var(--tone);position:absolute;inset-inline:9px 1px;min-width:0;z-index:1;color:var(--ink);background:color-mix(in srgb,var(--accent) 8%,var(--panel));border-radius:5px;border-left:3px solid var(--accent);transition:box-shadow .18s ease,background-color .18s ease}
+.cal-block.selected{--accent:var(--lilac);background:color-mix(in srgb,var(--accent) 15%,var(--panel))}
+.cal-block:has(.cal-body:focus-visible){z-index:3}
+@media(hover:hover){.cal-block[data-id]:hover{z-index:3;background:color-mix(in srgb,var(--accent) 17%,var(--panel));box-shadow:0 0 13px -3px color-mix(in srgb,var(--accent) 53%,transparent)}}
+.cal-block.readonly{background:color-mix(in srgb,var(--accent) 6%,var(--panel));border:0;border-left:3px solid color-mix(in srgb,var(--accent) 85%,var(--panel));background-image:repeating-linear-gradient(135deg,transparent 0 3px,color-mix(in srgb,var(--accent) 30%,transparent) 3px 5px);background-size:5px 100%;background-repeat:no-repeat}
+.cal-body,.cal-body:enabled:hover{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;width:100%;height:100%;padding:8px 15px;text-align:left;background:transparent;border-radius:inherit}
+button.cal-body{cursor:grab;user-select:none}.cal-body:active{cursor:grabbing}
+.cal-line{display:flex;align-items:baseline;gap:9px;min-width:0}.cal-name{font-size:14px;font-weight:610;letter-spacing:-.015em;line-height:1.3}.cal-period{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--accent) 55%,var(--ink))}
+.cal-meta{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.3}.cal-period .icon{width:12px;height:12px;vertical-align:-2px;margin-right:5px}.cal-block.compact .cal-body{justify-content:center;padding-block:0}.cal-block.compact .cal-meta{display:none}
+.cal-resize{position:absolute;bottom:-1px;left:25%;width:50%;height:9px;cursor:ns-resize}.cal-resize:enabled:hover{background:transparent}.cal-resize:after{content:'';display:block;margin:auto;width:26px;height:2px;border-radius:1px;background:var(--accent);opacity:0;transition:opacity .16s}.cal-block:hover .cal-resize:after,.cal-resize:focus-visible:after{opacity:.9}
+.cal-move{display:none}.cal-gesturing{opacity:.55}.cal-preview{position:absolute;z-index:8;background:#433b51;color:#fff;border:1px dashed var(--lilac);border-radius:5px;padding:2px 10px;font-size:12px;pointer-events:none;overflow:hidden}.cal-preview.invalid{background:#532f2e;border-color:#ffad9a}
+#cal-notice{font-size:12px;color:var(--lilac);background:var(--inset)}#cal-notice:not(:empty){padding:6px 14px;border-top:1px solid var(--line)}
+.cal-editor{position:absolute;z-index:6;right:0;left:8px}.cal-editor .editor{background:#302c35;border:1px solid #665a78;box-shadow:0 8px 30px #0007;margin:0}.cal-editor .formhead h3{line-height:1.4}
+.free-items{padding:10px 20px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px}.free-items span{color:var(--muted)}
+.cal-mobile-summary{flex:none;max-height:28%;overflow:auto}.cal-date-area{min-width:0}.day-end{font-size:10px}
+@media(max-width:620px){.cal-head{padding:12px 10px}.cal-head h1{font-size:21px}.cal-head p{font-size:11px}.cal-head .btn{font-size:12px;padding:5px 7px}.gridframe{grid-template-columns:35px minmax(0,1fr);padding:10px 6px 12px 3px}.hours span{right:4px;font-size:10px}.cal-block{inset-inline:4px 0}.cal-body,.cal-body:enabled:hover{padding:4px 6px}.cal-line{display:flex;align-items:flex-start;flex-direction:column;gap:1px}.cal-name{font-size:12px}.cal-period{font-size:10px}.cal-meta{font-size:10px}.cal-mobile-main{min-height:0;display:flex;flex-direction:column}.cal-editor{left:0}.cal-editor .fields{gap:4px}.cal-editor .editor{padding:10px}.cal-body{padding-right:23px}.lab .sample-link{display:inline}}
+@media(pointer:coarse){.cal-move{display:block;position:absolute;right:2px;top:50%;transform:translateY(-50%);width:24px;height:min(40px,100%);padding:0;color:var(--accent);touch-action:none;cursor:grab}.cal-block[data-id] .cal-body{padding-right:28px}.cal-resize{display:none}}
+@media(prefers-reduced-motion:reduce){.cal-block,.cal-resize:after{transition:none}}
+.cal-block.short-slot .cal-body{position:absolute;inset:0 auto auto 3px;height:auto;min-height:23px;padding:0 8px;background:var(--panel);width:calc(100% - 3px)}
+.cal-block.short-slot .cal-resize{left:auto;right:1px;width:25px}
+@media(max-width:620px){.cal-block.short-slot .cal-body{min-height:43px}}
+.slot-hint{position:absolute;pointer-events:none;inset-inline:9px 1px;z-index:2;border:1px dashed #736980;border-radius:5px;color:var(--lilac);background:#302b3480;padding:4px 10px;font-size:12px;overflow:hidden}
+@media(max-width:620px){.foot .total-second{flex-wrap:wrap;gap:0 8px}.foot .total-second>*{white-space:nowrap}.foot .total{flex-wrap:wrap;gap:2px 6px}.foot .total b{white-space:nowrap}.foot .total-trigger{min-width:0}.foot{padding:8px 10px}}
+</style></head>
+<body><div class="lab"><div class="brand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 15 6-9h5l-6 9zm7 4 6-9h5l-6 9z" fill="currentColor"/></svg>StudioFlow <span>/ Макет робочого часу</span></div><a class="sample-link" href="day.html">Попередня хронологія ↗</a></div>
+<main class="wrap" id="app"></main><div class="sr" id="announcer" role="status"></div>
+<script>
+const paths={
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+ week:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',
+ next:'<path d="m9 6 6 6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'
+};
+const icon=(key,cls='')=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="icon '+cls+'">'+paths[key]+'</svg>';
+const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.querySelector('#app'),notice=document.querySelector('#announcer');
+const names=['Понеділок, 30 листопада','Вівторок, 1 грудня','Середа, 2 грудня'];
+const weekDays=['Пн 30','Вт 1','Ср 2','Чт 3','Пт 4','Сб 5','Нд 6'];
+const catalog={
+ studio:{kind:'internal',name:'Робота студії',sub:'Внутрішня робота'},
+ team:{kind:'internal',name:'Обхід команди',sub:'Внутрішня робота'},
+ asia:{kind:'task',name:'Зафіксувати надходження з Азії',sub:'0 IN SPACE · Питання по StudioFlow'},
+ plan:{kind:'task',name:'Уточнити планування кухні та вітальні',sub:'Садова · Робоча документація'},
+ light:{kind:'task',name:'Оновити схему освітлення першого поверху',sub:'Дім біля озера · Освітлення'},
+ samples:{kind:'task',name:'Зібрати зразки оздоблення для клієнта',sub:'Садова · Комплектація'},
+ joinery:{kind:'task',name:'Підготувати креслення вбудованої шафи',sub:'Поділ · Меблі'},
+ revPlan:{kind:'review',name:'Перевірка плану демонтажу',sub:'Поділ · Перевірка 1'},
+ revKitchen:{kind:'review',name:'Перевірка вузлів кухонного острова',sub:'Садова · Перевірка 2'},
+ revFixtures:{kind:'review',name:'Перевірка відомості світильників',sub:'Дім біля озера · Перевірка 1'},
+ library:{kind:'internal',name:'Упорядкувати бібліотеку матеріалів',sub:'Внутрішня робота'},
+ office:{kind:'internal',name:'Обхід офісу',sub:'Внутрішня робота'},
+ lunch:{kind:'lunch',name:'Обідня перерва',sub:'Поза робочим часом'}
+};
+const sample=[
+ {id:'s1',work:'studio',a:540,b:600},
+ {id:'t1',work:'team',a:675,b:735},
+ {id:'a1',work:'asia',a:735,b:840},
+ {id:'c1',eventType:'general',cal:'Координація з підрядником',a:840,b:900},
+ {id:'t2',work:'team',a:900,b:975},
+ {id:'c2',eventType:'presentation',cal:'Презентація планування',a:1020,b:1080}
+];
+const tuesday=[
+ {id:'o1',work:'office',a:540,b:555},
+ {id:'p1',work:'plan',a:555,b:600},
+ {id:'c1',eventType:'meeting',cal:'Ранкова зустріч команди',a:600,b:615},
+ {id:'v1',work:'revPlan',a:615,b:645},
+ {id:'l1',work:'light',a:645,b:690},
+ {id:'s1',work:'library',a:690,b:695},
+ {id:'p2',work:'plan',a:700,b:740},
+ {id:'v2',work:'revKitchen',a:740,b:765},
+ {id:'b1',work:'lunch',a:765,b:810},
+ {id:'m1',work:'samples',a:810,b:860},
+ {id:'j1',work:'joinery',a:860,b:900},
+ {id:'o2',work:'office',a:900,b:915},
+ {id:'c2',eventType:'presentation',cal:'Узгодження матеріалів із клієнтом',a:915,b:960},
+ {id:'l2',work:'light',a:960,b:995},
+ {id:'m2',work:'samples',a:1000,b:1030},
+ {id:'o3',work:'office',a:1035,b:1045},
+ {id:'v3',work:'revFixtures',free:15}
+];
+const copy=x=>JSON.parse(JSON.stringify(x));
+const saved=[[],tuesday,copy(sample)];
+let day=2,entries=copy(sample),selected='team',editing=null,nextId=1;
+const narrow=matchMedia("(max-width:620px)");
+const submitted=new Set();
+let mobileOpen=false,closed=false,savedNow=false,gesture=null,suppressTrack=false;
+const time=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+function minute(s){return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)||s==='24:00'?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN}
+function dur(n){return [n>=60?Math.floor(n/60)+' год':'',n%60?n%60+' хв':''].filter(Boolean).join(' ')||'0 год'}
+const span=e=>e.free??(e.b-e.a);
+const sum=items=>items.reduce((n,e)=>n+span(e),0);
+const blocks=()=>entries.filter(e=>e.free==null).sort((x,y)=>x.a-y.a);
+const group=work=>entries.filter(e=>e.work===work);
+const counted=e=>e.work!=='lunch';
+const dirty=()=>JSON.stringify(entries)!==JSON.stringify(saved[day]);
+const workTotal=()=>sum(entries.filter(e=>e.work&&counted(e)));
+const calTotal=()=>sum(entries.filter(e=>e.cal));
+const dayTotal=()=>sum(entries.filter(counted));
+const weekTotal=()=>saved.reduce((n,items,i)=>n+(i===day?dayTotal():sum(items.filter(counted))),0);
+const label=e=>e.cal||catalog[e.work].name;
+const numberWord=(n,one,few,many)=>n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?few:many;
+const episodeCount=n=>n+' '+numberWord(n,'інтервал','інтервали','інтервалів');
+function button(action,html,cls='quiet',attrs=''){return '<button type="button" class="'+cls+'" data-action="'+action+'" '+attrs+'>'+html+'</button>'}
+function say(s){notice.textContent=s}
+function focusOn(selector){if(selector)app.querySelector(selector)?.focus({preventScroll:true})}
+function bounds(){
+ const timed=blocks();
+ return [Math.floor(Math.min(540,...timed.map(e=>e.a))/60)*60,Math.ceil(Math.max(1080,...timed.map(e=>e.b))/60)*60];
+}
+
+const kindNames={task:'Задачі',review:'Перевірки',internal:'Внутрішня робота',lunch:'Обід',calendar:'Календар'};
+const calendarPalette={"meeting": {"border": "#22d3ee", "surface": "#164e63"}, "presentation": {"border": "#fb923c", "surface": "#431407"}, "general": {"border": "#0ea5e9", "surface": "#0c4a6e"}, "interview": {"border": "#c084fc", "surface": "#3b0764"}, "site_visit": {"border": "#2dd4bf", "surface": "#134e4a"}, "business_trip": {"border": "#818cf8", "surface": "#312e81"}};
+function entryKind(e){return e.cal?'calendar':catalog[e.work].kind}
+function eventPalette(e){return calendarPalette[e.eventType]||calendarPalette.general}
+function calendarTone(e){return eventPalette(e).border}
+function toneFor(e){return e.cal?calendarTone(e):'var(--'+entryKind(e)+')'}
+function colorKey(){
+ return Object.entries(kindNames).filter(([kind])=>entries.some(e=>entryKind(e)===kind)).map(([kind,name])=>'<span class="key '+(kind==='calendar'?'cal':'')+'" style="--tone:var(--'+kind+')"><i></i>'+name+'</span>').join('')+'<span class="key selection"><i></i>Вибрано</span>';
+}
+function categorySummary(){
+ const values=Object.keys(kindNames).filter(k=>k!=='lunch').concat('lunch');
+ return '<section class="split-counts"><h2>Склад дня</h2>'+values.map(k=>{
+  const items=entries.filter(e=>entryKind(e)===k);
+  if(!items.length)return '';
+  return '<div class="'+(k==='lunch'?'out':'')+'"><span><span class="inline"><i class="kinddot" style="--tone:'+toneFor(items[0])+'"></i>'+kindNames[k]+'</span>'+(k==='lunch'?'<small>Поза підсумком</small>':'')+'</span><b>'+dur(sum(items))+'</b></div>';
+ }).join('')+(entries.length?'':'<p class="breakdown-empty">За цей день час ще не внесено.</p>')+'</section>';
+}
+
+function activityColumn(){
+ const rows=Object.keys(catalog).filter(k=>group(k).length).map(k=>{
+  const items=group(k),timed=items.filter(e=>e.free==null),free=sum(items.filter(e=>e.free!=null));
+  const sub=[timed.length?episodeCount(timed.length):'',free?dur(free)+' без інтервалу':'',k==='lunch'?'Поза підсумком':''].filter(Boolean).join(' · ');
+  return '<button class="activity '+(selected===k?'selected':'')+'" draggable="true" title="Перетягнути на вільний час або вибрати роботу" data-work="'+k+'" aria-pressed="'+(selected===k)+'"><strong>'+catalog[k].name+'</strong><span class="amount">'+dur(sum(items))+'</span><span class="sub"><i class="kinddot" aria-hidden="true" style="--tone:'+toneFor(items[0])+'"></i>'+sub+'</span></button>';
+ }).join('');
+ return '<aside class="summary '+(mobileOpen?'open':'')+'"><div class="sectionhead"><h2>Роботи за день</h2><span class="meta">'+dur(workTotal())+'</span></div>'+button('summary','Роботи за день <span class="meta">'+dur(workTotal())+icon('down','small')+'</span>','fold','aria-expanded="'+mobileOpen+'" aria-controls="summary-body"')+'<div class="summary-body" id="summary-body"><div class="summary-list">'+(rows||'<p class="hint">Робіт ще немає</p>')+'</div><div class="summary-cal"><span class="inline">'+icon('lock','small')+'З календаря</span><strong>'+dur(calTotal())+'</strong></div></div></aside>';
+}
+function form(){
+ const f=editing,isNew=!f.id,free=f.kind==='free';
+ const choices=Object.entries(catalog).map(([id,c])=>'<option value="'+id+'" '+(f.work===id?'selected':'')+'>'+c.name+'</option>').join('');
+ return '<form id="inline-editor" class="editor" novalidate><div class="formhead"><h3>'+(isNew?'Додати запис':free?'Час без інтервалу':'Редагувати інтервал')+'</h3>'+button('cancel',icon('close'),'square','aria-label="Скасувати редагування"')+'</div>'+
+ (isNew?'<label class="field picker">Робота<select name="work">'+choices+'</select></label><label class="field picker">Облік часу<select name="kind"><option value="range">Інтервал</option>'+(f.work==='lunch'?'':'<option value="free" '+(free?'selected':'')+'>Лише тривалість</option>')+'</select></label>':'')+
+ '<div class="fields">'+(free?'<label class="field">Тривалість<input name="free" value="'+safe(f.free)+'" placeholder="01:00" maxlength="5" aria-describedby="form-error"></label>':
+ '<label class="field">Початок<input name="a" value="'+safe(f.a)+'" placeholder="09:00" maxlength="5" aria-describedby="form-error"></label><label class="field">Кінець<input name="b" value="'+safe(f.b)+'" placeholder="10:00" maxlength="5" aria-describedby="form-error"></label>')+'<button class="btn" type="submit">Застосувати</button></div><p class="formsum" id="projection"></p><p class="error" id="form-error" role="alert"></p>'+
+ (isNew?'':'<div>'+button('delete',icon('trash','small')+'Вилучити цей '+(free?'запис':'інтервал'),'quiet remove')+'</div>')+'</form>';
+}
+function week(compact=false){
+ const locked=Boolean(editing)||dirty();
+ const days=weekDays.map((title,i)=>{
+  const minutes=i===day?dayTotal():sum((saved[i]||[]).filter(counted));
+  const missing=i===0&&!submitted.has(0)&&minutes===0;
+  const status=missing?'<small class="missing">Пропущено</small>':i<=2?'<small>'+dur(minutes)+'</small>':'';
+  return '<button type="button" data-day="'+i+'" aria-pressed="'+(day===i)+'" '+(i===2?'aria-current="date" ':'')+(locked||i>2?'disabled':'')+'><span>'+title+'</span>'+status+'</button>';
+ }).join('');
+ const note=editing?'Завершіть редагування, щоб змінити день.':dirty()?'Збережіть або відкиньте чернетку, щоб змінити день.':'';
+ return '<nav class="week" aria-labelledby="week-title" '+(compact?'id="week-menu" popover="auto"':'')+'><h2 id="week-title">30 лист. – 6 груд. 2026</h2><div class="weeklist">'+days+'</div>'+(note?'<p class="week-note">'+note+'</p>':'')+'</nav>';
+}
+function calendarView(){
+ const list=blocks(), [start,end]=bounds();
+ const shortest=Math.min(60,...list.map((e,i)=>(list[i+1]?.a??Math.max(end,e.a+60))-e.a));
+ const ppm=Math.max(narrow.matches?1.42:1.16,(narrow.matches?47:25)/shortest);
+ const height=(end-start)*ppm;
+ const ticks=[];
+ for(let at=start;at<=end;at+=60)ticks.push('<span style="top:'+((at-start)*ppm)+'px">'+time(at)+'</span>');
+ const cards=list.map(e=>{
+  const minutes=span(e),related=e.work?list.filter(x=>x.work===e.work):[];
+  const parts=related.length>1?'Інтервал '+(related.indexOf(e)+1)+' з '+related.length+' · разом '+dur(sum(group(e.work))):'';
+  const summary=e.cal?'З календаря · лише перегляд':parts||catalog[e.work].sub;
+  const compact=minutes*ppm<(narrow.matches?79:48);
+  const short=minutes*ppm<(narrow.matches?47:25);
+  const title=safe(label(e)),period=time(e.a)+'–'+time(e.b);
+  const tag=e.cal?'div':'button';
+  const body='<'+tag+' class="cal-body" '+(e.cal?'':'data-event="'+e.id+'"')+' aria-label="'+safe(label(e)+' · '+period+' · '+dur(minutes)+' · '+summary)+'"><span class="cal-line"><strong class="cal-name">'+title+'</strong><span class="cal-period">'+(e.cal?icon('lock'):'')+period+' · '+dur(minutes)+'</span></span><span class="cal-meta">'+safe(summary)+'</span></'+tag+'>';
+  return '<div class="cal-block '+(e.cal?'readonly':selected===e.work?'selected':'')+(compact?' compact':'')+(short?' short-slot':'')+'" '+(e.cal?'':'data-id="'+e.id+'"')+' style="top:'+((e.a-start)*ppm)+'px;height:'+Math.max(1,minutes*ppm-2)+'px;--tone:'+toneFor(e)+'">'+body+(e.cal?'':'<button class="cal-resize" data-event="'+e.id+'" aria-label="Змінити кінець інтервалу"></button><button class="cal-move" data-event="'+e.id+'" aria-label="Перемістити інтервал">⠿</button>')+'</div>';
+ }).join('');
+ const untimed=entries.filter(e=>e.free!=null);
+ const free=untimed.length?'<div class="free-items"><span>Без інтервалу</span>'+untimed.map(e=>'<button class="quiet" data-event="'+e.id+'">'+safe(label(e))+' · '+dur(e.free)+'</button>').join('')+'</div>':'';
+ const record=editing&&entries.find(e=>e.id===editing.id),anchor=record?.b??minute(editing?.a||'');
+ const inGrid=editing&&Number.isFinite(anchor)&&anchor>=start&&anchor<=end;
+ const inline=inGrid?'<div class="cal-editor" style="top:'+Math.max(0,Math.min(height-250,(anchor-start)*ppm))+'px">'+form()+'</div>':'';
+ return '<div id="cal-scroll" data-scroll="calendar-'+day+'">'+(editing&&!inGrid?form():'')+free+'<div class="gridframe"><div class="hours" aria-hidden="true">'+ticks.join('')+'</div><div class="cal-canvas" data-start="'+start+'" data-end="'+end+'" data-ppm="'+ppm+'" style="height:'+height+'px;--hour:'+(60*ppm)+'px"><button class="cal-add" tabindex="-1" data-add-slot aria-label="Додати запис у вільний час"></button>'+cards+inline+'</div></div></div><div id="cal-notice" role="status"></div>';
+}
+function freeSlot(canvas,y){
+ const lo=Number(canvas.dataset.start),hi=Number(canvas.dataset.end);
+ const raw=lo+(y-canvas.getBoundingClientRect().top)/Number(canvas.dataset.ppm);
+ if(raw<lo||raw>=hi||blocks().some(e=>e.a<=raw&&raw<e.b))return null;
+ const previous=blocks().filter(e=>e.b<=raw).at(-1)?.b??lo;
+ const start=Math.max(previous,Math.floor(raw/15)*15);
+ const end=Math.min(start+60,blocks().find(e=>e.a>raw)?.a??hi);
+ return end>start?{start,end}:null;
+}
+let paletteWork=null;
+function clearSlotHint(){
+ app.querySelector('.slot-hint')?.remove();
+}
+function showSlotHint(canvas,slot){
+ let hint=canvas.querySelector('.slot-hint');
+ if(!hint){hint=document.createElement('span');hint.className='slot-hint';canvas.append(hint)}
+ hint.style.top=((slot.start-Number(canvas.dataset.start))*Number(canvas.dataset.ppm))+'px';
+ hint.style.height=((slot.end-slot.start)*Number(canvas.dataset.ppm))+'px';
+ hint.textContent='+ '+(paletteWork?catalog[paletteWork].name:'Додати запис')+' · '+time(slot.start)+'–'+time(slot.end);
+}
+app.addEventListener('pointermove',ev=>{
+ if(ev.pointerType==='touch'||ev.buttons||editing||!ev.target.matches('[data-add-slot]')){clearSlotHint();return}
+ const canvas=ev.target.parentElement,slot=freeSlot(canvas,ev.clientY);
+ if(slot)showSlotHint(canvas,slot);else clearSlotHint();
+});
+app.addEventListener('pointerout',ev=>{if(ev.target.matches('[data-add-slot]'))clearSlotHint()});
+app.addEventListener('dragstart',ev=>{
+ const work=ev.target.closest('[data-work]');
+ if(!work)return;
+ if(editing){ev.preventDefault();return}
+ paletteWork=work.dataset.work;
+ ev.dataTransfer.setData('text/plain',catalog[paletteWork].name);
+ ev.dataTransfer.effectAllowed='copy';
+});
+app.addEventListener('dragover',ev=>{
+ if(!paletteWork)return;
+ const canvas=ev.target.closest('.cal-canvas'),slot=canvas&&freeSlot(canvas,ev.clientY);
+ if(!slot){clearSlotHint();return}
+ ev.preventDefault();ev.dataTransfer.dropEffect='copy';showSlotHint(canvas,slot);
+});
+app.addEventListener('drop',ev=>{
+ if(!paletteWork)return;
+ ev.preventDefault();
+ const canvas=ev.target.closest('.cal-canvas'),slot=canvas&&freeSlot(canvas,ev.clientY);
+ const work=paletteWork;paletteWork=null;clearSlotHint();
+ if(slot){selected=work;create(slot.start,slot.end)}
+});
+app.addEventListener('dragend',()=>{paletteWork=null;clearSlotHint()});
+function render(focus){
+ const positions=Array.from(app.querySelectorAll('[data-scroll]'),el=>[el.dataset.scroll,el.scrollTop]);
+ if(!editing&&!group(selected).length)selected=entries.find(e=>e.work==='team')?.work||entries.find(e=>e.work)?.work||'studio';
+ if(closed){app.innerHTML='<div class="closed"><h1>Робочий час</h1>'+button('reopen','Відкрити календар дня','btn')+'</div>';focusOn('[data-action=reopen]');return}
+
+ const mast='<header class="cal-head"><div class="cal-date-area"><h1>'+names[day]+'</h1><p>'+entries.length+' '+numberWord(entries.length,'запис','записи','записів')+' · '+dur(dayTotal())+' за день</p></div>'+button('new',icon('plus')+'Додати запис','btn')+'</header>';
+ const weekPicker=narrow.matches?button('week',icon('week')+'Тиждень','quiet week-launch','popovertarget="week-menu"')+week(true):'';
+ const summary=activityColumn().replace('class="summary ', 'data-scroll="summary" class="summary ');
+ const workspace=narrow.matches?'<div class="cal-mobile-main">'+mast+'<div class="cal-mobile-summary">'+summary+'</div>'+calendarView()+'</div>':'<div class="workspace"><div class="sidecol">'+week()+summary+'</div><div class="maincol">'+mast+calendarView()+'</div></div>';
+ app.innerHTML='<section class="frame" data-view="calendar" aria-label="Робочий час"><header class="top"><span class="bar-title">'+icon('clock')+'Робочий час</span><div class="actions">'+weekPicker+button('close',icon('close'),'square','aria-label="Закрити макет"')+'</div></header>'+workspace+'<footer class="foot"><div><div class="total-group"><button type="button" class="total-trigger" popovertarget="composition" aria-label="Склад дня, разом '+dur(dayTotal())+'"><span class="total"><span>Разом за день</span><b id="total">'+dur(dayTotal())+'</b></span><span class="total-second"><small>За тиждень · '+dur(weekTotal())+'</small><span class="total-more">Склад дня'+icon('down')+'</span></span></button><div id="composition" popover="auto" aria-label="Склад дня">'+categorySummary()+'</div></div></div><div class="actions">'+(dirty()?'<span class="statusline">Чернетка</span>'+button('discard','Відкинути','quiet',editing?'disabled':''):savedNow?'<span class="hint">Збережено в макеті</span>':'')+button('save','Зберегти','primary',editing?'disabled':'')+'</div></footer></section>';
+ for(const [key,top] of positions){const el=app.querySelector('[data-scroll="'+key+'"]');if(el)el.scrollTop=top}
+ if(editing)project();
+ focusOn(focus);
+}
+function remember(){
+ if(!editing)return;
+ const f=app.querySelector('form');if(!f)return;
+ for(const key of ['work','kind','a','b','free'])if(f.elements[key])editing[key]=f.elements[key].value;
+}
+function issue(f){
+ if(f.kind==='free')return minute(f.free)>0?'':'Введіть тривалість у форматі год:хв.';
+ const a=minute(f.a),b=minute(f.b);
+ if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return 'Введіть час у форматі год:хв. Кінець має бути пізніше початку.';
+ const hit=blocks().find(e=>e.id!==f.id&&e.a<b&&a<e.b);
+ return hit?'Перетин із «'+label(hit)+'» ('+time(hit.a)+'–'+time(hit.b)+'). Виберіть інший час.':'';
+}
+function project(){
+ remember();const f=editing,old=entries.find(x=>x.id===f.id),spanNew=f.kind==='free'?minute(f.free):minute(f.b)-minute(f.a);
+ const el=app.querySelector('#projection');
+ if(!Number.isFinite(spanNew)||spanNew<=0){el.textContent='';return}
+ const addedWithoutTime=sum(group(f.work).filter(e=>e.free!=null));
+ const allocated=!old&&f.kind==='range'?Math.min(addedWithoutTime,spanNew):0;
+ const workSum=sum(group(f.work))-(old?span(old):0)+spanNew-allocated;
+ el.textContent='Після застосування · '+dur(spanNew)+' за цей запис, '+dur(workSum)+' за роботу загалом.';
+}
+function beginEdit(e){
+ if(editing){if(editing.id===e.id){focusOn('#inline-editor input');return}if(!canLeave())return}
+ selected=e.work;editing={id:e.id,work:e.work,kind:e.free!=null?'free':'range',a:e.free==null?time(e.a):'',b:e.free==null?time(e.b):'',free:e.free!=null?time(e.free):''};
+ editing.origin=JSON.stringify(editing);render('#inline-editor input');app.querySelector('#inline-editor').scrollIntoView({block:'nearest'});
+}
+function canLeave(){
+ if(!editing)return true;
+ remember();const {origin,...value}=editing;
+ if(JSON.stringify(value)===origin){editing=null;return true}
+ app.querySelector('#form-error').textContent='Застосуйте зміни або закрийте редактор хрестиком.';focusOn('#inline-editor input');return false;
+}
+function create(a,b){
+ if(!canLeave())return;
+ editing={work:selected||'studio',kind:'range',a:a==null?'':time(a),b:b==null?'':time(b),free:''};
+ editing.origin=JSON.stringify(editing);render(a==null?'select[name=work]':'input[name=a]');
+ app.querySelector('#inline-editor').scrollIntoView({block:'nearest'});
+}
+function cancel(){const id=editing.id;editing=null;render(id?'[data-event="'+id+'"]':'[data-action=new]')}
+function apply(){
+ remember();const f=editing,error=issue(f);if(error){app.querySelector('#form-error').textContent=error;return}
+ const e={id:f.id||'new'+nextId++,work:f.work};
+ if(f.kind==='free')e.free=minute(f.free);else {e.a=minute(f.a);e.b=minute(f.b)}
+ const i=entries.findIndex(x=>x.id===e.id);
+ if(i<0){
+  if(f.kind==='range'){
+   let remaining=span(e);
+   for(const untimed of group(e.work).filter(item=>item.free!=null)){
+    const allocated=Math.min(remaining,untimed.free);
+    remaining-=allocated;untimed.free-=allocated;
+   }
+   entries=entries.filter(item=>item.free!==0);
+  }
+  entries.push(e);
+ }else entries[i]=e;
+ editing=null;selected=e.work;savedNow=false;render('[data-event="'+e.id+'"]');say('Застосовано. '+catalog[e.work].name+' за день · '+dur(sum(group(e.work)))+'. Разом '+dur(dayTotal()));
+}
+app.addEventListener('submit',ev=>{ev.preventDefault();apply()});
+app.addEventListener('input',ev=>{if(ev.target.matches('#inline-editor input')){app.querySelector('#form-error').textContent='';project()}});
+app.addEventListener('change',ev=>{if(ev.target.matches('#inline-editor select')){remember();if(editing.work==='lunch')editing.kind='range';render('select[name='+ev.target.name+']')}});
+app.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&editing&&!app.querySelector(':popover-open')){ev.preventDefault();cancel()}});
+app.addEventListener('click',ev=>{
+ const el=ev.target.closest('button');if(!el||el.disabled)return;
+
+ if(el.hasAttribute('data-add-slot')){
+  const slot=freeSlot(el.parentElement,ev.clientY);
+  if(slot)create(slot.start,slot.end);return;
+ }
+ if(el.dataset.event){const entry=entries.find(e=>e.id===el.dataset.event);if(entry&&!entry.cal)beginEdit(entry);return}
+ if(el.dataset.work){
+  if(!canLeave())return;
+  selected=el.dataset.work;
+  if(narrow.matches)mobileOpen=false;
+  render(narrow.matches?'[data-action=summary]':'[data-work="'+selected+'"]');
+  const first=blocks().find(e=>e.work===selected)??group(selected)[0];
+  app.querySelector('[data-event="'+first?.id+'"]')?.scrollIntoView({block:'nearest'});
+  say(catalog[selected].name+' · '+dur(sum(group(selected))));return;
+ }
+ if(el.dataset.day!=null){day=Number(el.dataset.day);entries=copy(saved[day]);selected=entries.find(e=>e.work==='team')?.work||entries.find(e=>e.work)?.work||'studio';savedNow=false;app.querySelectorAll('[data-scroll]').forEach(el=>el.scrollTop=0);render(narrow.matches?'[data-action=week]':'[data-day="'+day+'"]');say(names[day]+'. Разом '+dur(dayTotal()));return}
+ switch(el.dataset.action){
+ case 'new':create();break;
+ case 'summary':remember();mobileOpen=!mobileOpen;render('[data-action=summary]');break;
+ case 'cancel':cancel();break;
+ case 'delete':entries=entries.filter(e=>e.id!==editing.id);editing=null;savedNow=false;render('[data-action=new]');say('Запис вилучено з чернетки');break;
+ case 'discard':entries=copy(saved[day]);savedNow=false;render('[data-action=save]');say('Зміни відкинуто');break;
+ case 'save':submitted.add(day);saved[day]=copy(entries);savedNow=true;render('[data-action=save]');say('День збережено в макеті');break;
+ case 'close':if(!canLeave())return;closed=true;render();break;
+ case 'reopen':closed=false;render('[data-action=new]');break;
+ }
+});
+</script>
+<script>
+function positionComposition(panel){
+ const rect=app.querySelector('.total-trigger').getBoundingClientRect();
+ const width=Math.min(280,innerWidth-20);
+ panel.style.left=Math.max(10,Math.min(innerWidth-width-10,rect.left))+'px';
+ panel.style.bottom=(innerHeight-rect.top+8)+'px';
+}
+app.addEventListener('beforetoggle',e=>{
+ if(e.target.id==='composition'&&e.newState==='open')positionComposition(e.target);
+},true);
+window.addEventListener('resize',()=>{
+ const panel=app.querySelector('#composition:popover-open');if(panel)positionComposition(panel);
+});
+/* Pointer interactions for the calendar-style time-entry mock.
+   Loaded after the shared model/render helpers. */
+(() => {
+  const STEP = 15;
+  const DRAG_THRESHOLD = 5;
+  const EDGE_SIZE = 42;
+  const EDGE_SPEED = 9;
+
+  let gesture = null;
+  let suppressClickFor = null;
+  let suppressTimer = 0;
+  let autoFrame = 0;
+
+  const nearest = (selector, target) => target instanceof Element ? target.closest(selector) : null;
+  const isTouch = event => event.pointerType === 'touch';
+  const minuteOf = value => Number(value);
+
+  function report(message) {
+    const node = document.querySelector('#cal-notice');
+    if (node) node.textContent = message;
+    else if (typeof say === 'function') say(message);
+  }
+
+  function canvasMetrics(canvas) {
+    return {
+      start: minuteOf(canvas.dataset.start),
+      end: minuteOf(canvas.dataset.end),
+      ppm: Number(canvas.dataset.ppm)
+    };
+  }
+
+  function rememberClick(block) {
+    suppressClickFor = block;
+    window.clearTimeout(suppressTimer);
+    suppressTimer = window.setTimeout(() => { suppressClickFor = null; }, 700);
+  }
+
+  function dropPreview(state) {
+    if (!state) return;
+    state.preview?.remove();
+    state.block.classList.remove('cal-gesturing');
+    if (state.block.hasPointerCapture?.(state.pointerId)) {
+      state.block.releasePointerCapture(state.pointerId);
+    }
+    if (autoFrame) cancelAnimationFrame(autoFrame);
+    autoFrame = 0;
+  }
+
+  function setPreview(gestureState, a, b, error = '') {
+    const { preview, block, metrics, mode, entry } = gestureState;
+    const topMinute = mode === 'resize' ? entry.a : a;
+    const bottomMinute = mode === 'resize' ? b : b;
+    preview.style.top = ((topMinute - metrics.start) * metrics.ppm) + 'px';
+    preview.style.height = Math.max(1, (bottomMinute - topMinute) * metrics.ppm) + 'px';
+    preview.style.left = block.offsetLeft + 'px';
+    preview.style.width = block.offsetWidth + 'px';
+    preview.classList.toggle('invalid', Boolean(error));
+    preview.dataset.start = time(topMinute);
+    preview.dataset.end = time(bottomMinute);
+    preview.textContent = label(entry) + ' · ' + time(topMinute) + '–' + time(bottomMinute);
+    if (error) report(error);
+    else report('Перетягніть, щоб змінити час · ' + time(topMinute) + '–' + time(bottomMinute));
+    gestureState.next = { a: topMinute, b: bottomMinute, error };
+  }
+
+  function currentDelta(event, state) {
+    const scrollDelta = state.scroll ? state.scroll.scrollTop - state.scrollTop : 0;
+    return (event.clientY - state.pointerY + scrollDelta) / state.metrics.ppm;
+  }
+
+  function snappedDelta(event, state) {
+    return Math.round(currentDelta(event, state) / STEP) * STEP;
+  }
+
+  function candidateFor(event, state) {
+    const delta = snappedDelta(event, state);
+    if (state.mode === 'resize') {
+      const b = state.entry.b + delta;
+      return { a: state.entry.a, b };
+    }
+    const a = state.entry.a + delta;
+    return { a, b: a + (state.entry.b - state.entry.a) };
+  }
+
+  function validate(candidate, state) {
+    const { start, end } = state.metrics;
+    if (candidate.a < start || candidate.b > end) return 'Інтервал не може вийти за межі шкали дня.';
+    if (candidate.b <= candidate.a) return 'Кінець має бути пізніше початку.';
+    return issue({ id: state.entry.id, kind: 'range', a: time(candidate.a), b: time(candidate.b) });
+  }
+
+  function scheduleAutoScroll(event, state) {
+    state.clientY = event.clientY;
+    if (autoFrame) return;
+    const tick = () => {
+      if (!gesture || gesture !== state || !state.scroll) { autoFrame = 0; return; }
+      const rect = state.scroll.getBoundingClientRect();
+      const y = state.clientY;
+      const max = state.scroll.scrollHeight - state.scroll.clientHeight;
+      let amount = 0;
+      if (y < rect.top + EDGE_SIZE && state.scroll.scrollTop > 0) {
+        amount = -Math.min(EDGE_SPEED, Math.max(1, (rect.top + EDGE_SIZE - y) / 4));
+      } else if (y > rect.bottom - EDGE_SIZE && state.scroll.scrollTop < max) {
+        amount = Math.min(EDGE_SPEED, Math.max(1, (y - (rect.bottom - EDGE_SIZE)) / 4));
+      }
+      if (amount) {
+        state.scroll.scrollTop = Math.max(0, Math.min(max, state.scroll.scrollTop + amount));
+        const adjusted = candidateFor({ clientY: state.clientY }, state);
+        const error = validate(adjusted, state);
+        setPreview(state, adjusted.a, adjusted.b, error);
+      }
+      autoFrame = requestAnimationFrame(tick);
+    };
+    autoFrame = requestAnimationFrame(tick);
+  }
+
+  function begin(event, block, handle, mode) {
+    if (gesture || editing || event.button !== 0 || !event.isPrimary) return;
+    const entry = entries.find(item => item.id === block.dataset.id);
+    if (!entry || entry.free != null || entry.cal || !Number.isFinite(entry.a) || !Number.isFinite(entry.b)) return;
+    if (isTouch(event) && !handle?.matches('.cal-move')) return;
+    if (isTouch(event) && mode === 'resize') return;
+
+    const canvas = block.closest('.cal-canvas');
+    const metrics = canvas && canvasMetrics(canvas);
+    if (!canvas || !metrics || !Number.isFinite(metrics.start) || !Number.isFinite(metrics.end) || !(metrics.ppm > 0)) return;
+
+    gesture = {
+      pointerId: event.pointerId,
+      pointerY: event.clientY,
+      clientY: event.clientY,
+      downX: event.clientX,
+      downY: event.clientY,
+      block,
+      canvas,
+      scroll: document.querySelector('#cal-scroll'),
+      scrollTop: document.querySelector('#cal-scroll')?.scrollTop ?? 0,
+      entry: { ...entry },
+      metrics,
+      mode,
+      moved: false,
+      preview: null,
+      next: null
+    };
+  }
+
+  function startPreview(state) {
+    state.moved = true;
+    state.preview = document.createElement('div');
+    state.preview.className = 'cal-preview';
+    state.preview.setAttribute('aria-hidden', 'true');
+    state.canvas.append(state.preview);
+    state.block.classList.add('cal-gesturing');
+    const candidate = candidateFor({ clientY: state.clientY }, state);
+    const error = validate(candidate, state);
+    setPreview(state, candidate.a, candidate.b, error);
+  }
+
+  function onMove(event) {
+    const state = gesture;
+    if (!state || event.pointerId !== state.pointerId) return;
+    state.clientY = event.clientY;
+    const distance = Math.hypot(event.clientX - state.downX, event.clientY - state.downY);
+    if (!state.moved && distance < DRAG_THRESHOLD) return;
+    if (!state.moved) startPreview(state);
+    event.preventDefault();
+    scheduleAutoScroll(event, state);
+    const candidate = candidateFor(event, state);
+    const error = validate(candidate, state);
+    setPreview(state, candidate.a, candidate.b, error);
+  }
+
+  function finish(event, canceled = false) {
+    const state = gesture;
+    if (!state || event.pointerId !== state.pointerId) return;
+    if (!state.moved) { gesture = null; return; }
+
+    rememberClick(state.block);
+    const finalCandidate = state.next;
+    const finalError = canceled ? 'Зміну часу скасовано.' : finalCandidate?.error || '';
+    dropPreview(state);
+    gesture = null;
+    if (canceled || !finalCandidate || finalError) {
+      report(canceled ? 'Зміну часу скасовано.' : finalError || 'Зміну часу не застосовано.');
+      return;
+    }
+
+    const target = entries.find(item => item.id === state.entry.id);
+    if (!target) return;
+    target.a = finalCandidate.a;
+    target.b = finalCandidate.b;
+    selected = target.work;
+    savedNow = false;
+    const scrollTop = state.scroll?.scrollTop ?? 0;
+    render('[data-event="' + CSS.escape(target.id) + '"]');
+    const scroll = document.querySelector('#cal-scroll');
+    if (scroll) scroll.scrollTop = scrollTop;
+    report((state.mode === 'resize' ? 'Тривалість змінено' : 'Інтервал переміщено') + ' · ' + time(target.a) + '–' + time(target.b) + '.');
+  }
+
+  document.addEventListener('pointerdown', event => {
+    const target = event.target;
+    if (!(target instanceof Element) || nearest('[data-add-slot]', target)) return;
+    const block = nearest('.cal-block[data-id]', target);
+    if (!block) return;
+    const resize = nearest('button.cal-resize', target);
+    const moveGrip = nearest('button.cal-move', target);
+    const touch = isTouch(event);
+    if (touch && !moveGrip) return;
+    if (resize && !touch) begin(event, block, resize, 'resize');
+    else if (touch && moveGrip) begin(event, block, moveGrip, 'move');
+    else if (!touch) begin(event, block, moveGrip, 'move');
+  }, true);
+
+  window.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', event => finish(event, false), true);
+  window.addEventListener('pointercancel', event => finish(event, true), true);
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !gesture) return;
+    if (gesture.moved) rememberClick(gesture.block);
+    const state = gesture;
+    dropPreview(state);
+    gesture = null;
+    report('Зміну часу скасовано.');
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+
+  document.addEventListener('click', event => {
+    if (suppressClickFor) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClickFor = null;
+      window.clearTimeout(suppressTimer);
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const resize = nearest('button.cal-resize', target);
+    const block = nearest('.cal-block[data-id]', target);
+    if (resize || nearest('.cal-move', target) || (block && !nearest('[data-event]', target))) {
+      const editorButton = block?.querySelector('[data-event]');
+      if (editorButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        editorButton.click();
+      }
+    }
+  }, true);
+})();
+
+narrow.addEventListener('change',()=>{remember();render()});render();
+</script></body></html>

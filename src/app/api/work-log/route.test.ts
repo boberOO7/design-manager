@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ resolve: vi.fn(), client: vi.fn(), rpc: vi.fn(), schedule: vi.fn(), savedEntries: vi.fn(), savedLunch: vi.fn(), busyBlocks: vi.fn(), choices: vi.fn() }));
+const mocks = vi.hoisted(() => ({ resolve: vi.fn(), client: vi.fn(), rpc: vi.fn(), schedule: vi.fn(), savedEntries: vi.fn(), savedLunch: vi.fn(), busyBlocks: vi.fn(), choices: vi.fn(), day: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/data/queries/active-studio-membership", () => ({ resolveActiveStudioMembership: mocks.resolve }));
 vi.mock("@/data/queries/all-rows", () => ({ loadAllRows: async () => ({ data: mocks.savedEntries(), error: null }) }));
-vi.mock("@/data/queries/work-log", () => ({ getDailyWorkLog: vi.fn(), getWeeklyWorkLog: vi.fn(), getWorkLogChoices: mocks.choices, getWorkLogReminders: vi.fn(),
+vi.mock("@/data/queries/work-log", () => ({ getDailyWorkLog: mocks.day, getWeeklyWorkLog: vi.fn(), getWorkLogChoices: mocks.choices, getWorkLogReminders: vi.fn(),
   getWorkLogBusyBlocksForMember: mocks.busyBlocks }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 vi.mock("@/lib/finance-automatic-labor", () => ({ scheduleAutomaticLabor: mocks.schedule }));
@@ -39,6 +39,23 @@ it.each(["team_walkthrough", "studio_work"])("passes an admin's %s through the e
 const taskPayload = { date: "2026-05-20", entries: [{ activity_kind: "task", task_id: "10000000-0000-4000-8000-000000000004",
   review_round_id: null, minutes: 60, time_blocks: [{ startsAt: "2026-05-20T08:00:00.000Z", endsAt: "2026-05-20T09:00:00.000Z" }] }] };
 const taskRequest = (payload: unknown = taskPayload) => new Request("http://localhost/api/work-log", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+
+it("limits the combined duration of manual lunch breaks to one hour", async () => {
+  const lunch = { ...taskPayload.entries[0].time_blocks[0] };
+  const extra = { startsAt: lunch.endsAt, endsAt: "2026-05-20T09:01:00.000Z" };
+  expect((await PUT(taskRequest({ ...taskPayload, lunchBreaks: [lunch, extra] }))).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("reports a lunch policy conflict from the atomic save", async () => {
+  mocks.resolve.mockResolvedValue({ status: "ACTIVE_STUDIO", membership: { system_role: "admin", studio_id: "studio", authenticatedUserId: "admin" } });
+  mocks.rpc.mockResolvedValueOnce({ error: { message: "lunch_policy_conflict" } });
+  const fixedLunch = taskPayload.entries[0].time_blocks[0];
+  mocks.day.mockResolvedValueOnce({ fixedLunch, lunchBreaks: [] });
+  const response = await PUT(request("studio_work"));
+  expect(response.status).toBe(409);
+  await expect(response.json()).resolves.toMatchObject({ reason: "lunch_policy_conflict", fixedLunch, lunchBreaks: [] });
+});
 
 it.each(["another task", "unchanged lunch"] as const)("rejects a new interval overlapping %s before saving", async conflict => {
   mocks.resolve.mockResolvedValue({ status: "ACTIVE_STUDIO", membership: { system_role: "employee", studio_id: "studio", authenticatedUserId: "member" } });

@@ -64,12 +64,15 @@ export async function PUT(request: Request) {
     const newTaskIntervals = incomingEntries.flatMap(entry => changedIntervals(entry.time_blocks ?? [], savedByKey.get(workLogRowKey(entry))));
     let savedLunchIntervals: TaskTimeBlock[] = [];
     if (hasLunchIntervals || (input.data.lunchBreaks === undefined && newTaskIntervals.length > 0)) {
-      const savedLunch = await client.from("work_log_lunch_breaks").select("intervals")
+      const savedLunch = await client.from("work_log_lunch_breaks").select("intervals,is_fixed")
         .eq("studio_id", access.membership.studio_id).eq("user_id", access.membership.authenticatedUserId)
         .eq("work_date", input.data.date).maybeSingle();
       if (savedLunch.error) throw new Error("Unable to check saved lunch intervals.", { cause: savedLunch.error });
       const prior = taskTimeBlocksSchema.safeParse(savedLunch.data?.intervals);
       if (prior.success) savedLunchIntervals = prior.data;
+      if (savedLunch.data?.is_fixed && newTaskIntervals.some(block => !canPlaceTaskTimeBlock(block, savedLunchIntervals))) {
+        return NextResponse.json({ success: false, reason: "lunch_policy_conflict", fixedLunch: savedLunchIntervals[0], lunchBreaks: [] }, { status: 409 });
+      }
     }
     const newLunchIntervals = changedIntervals(input.data.lunchBreaks ?? [], savedLunchIntervals);
     const changed = [...newTaskIntervals, ...newLunchIntervals];
@@ -88,6 +91,11 @@ export async function PUT(request: Request) {
   const { error } = input.data.lunchBreaks === undefined
     ? await client.rpc("save_daily_work_log", args)
     : await client.rpc("save_daily_work_log_with_lunch", { ...args, p_lunch_breaks: input.data.lunchBreaks });
+  if (error?.message === "lunch_policy_conflict") {
+    const latest = await getDailyWorkLog(input.data.date);
+    if (!latest) return NextResponse.json({ success: false }, { status: 403 });
+    return NextResponse.json({ success: false, reason: "lunch_policy_conflict", fixedLunch: latest.fixedLunch ?? null, lunchBreaks: latest.lunchBreaks }, { status: 409 });
+  }
   if (error) return NextResponse.json({ success: false }, { status: 400 });
   scheduleAutomaticLabor(access.membership.studio_id);
   revalidatePath(`/team/${access.membership.authenticatedUserId}`);

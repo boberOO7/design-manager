@@ -97,7 +97,7 @@ async function Attention({ sources }: { sources: AdminDashboardSources }) {
   if (!dashboard) return null;
   const attention: AttentionItem[] = [
     ...(dashboard.metrics.overdueTasks ? [{ key: "tasks", title: t("attentionOverdueTasks", { count: dashboard.metrics.overdueTasks }), context: t("domainTasks"), href: "#team-workload", icon: "tasks" as const }] : []),
-    ...(operations?.crm.overdueCount ? [{ key: "crm", title: t("attentionCrm", { count: operations.crm.overdueCount }), context: t("domainCrm"), href: "/crm/leads?attention=1", icon: "crm" as const }] : []),
+    ...(operations?.crm.overdueCount ? [{ key: "crm", title: t("attentionCrm", { count: operations.crm.overdueCount }), context: t("domainCrm"), href: "/crm/leads?attention=1&status=all", icon: "crm" as const }] : []),
     ...(administration?.pendingCount ? [{ key: "time-off", title: t("attentionTimeOff", { count: administration.pendingCount }), context: t("domainAdministration"), href: "/admin#requests", icon: "time-off" as const }] : []),
     ...(operations?.submissions.urgentCount ? [{ key: "submissions", title: t("attentionSubmissions", { count: operations.submissions.urgentCount }), context: t("domainOffice"), href: "/office/submissions", icon: "submissions" as const }] : []),
     ...(operations?.office.overdueAssignmentCount ? [{ key: "office", title: t("attentionOfficeAssignments", { count: operations.office.overdueAssignmentCount }), context: t("domainOffice"), href: "/office/assignments", icon: "office" as const }] : []),

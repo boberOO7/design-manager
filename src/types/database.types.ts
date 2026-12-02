@@ -8232,6 +8232,8 @@ export type Database = {
           contact_person: string | null
           created_at: string
           email: string | null
+          fixed_lunch_end_minute: number | null
+          fixed_lunch_start_minute: number | null
           id: string
           leaderboard_bonuses_enabled: boolean
           leaderboard_visible_to_employees: boolean
@@ -8250,6 +8252,8 @@ export type Database = {
           contact_person?: string | null
           created_at?: string
           email?: string | null
+          fixed_lunch_end_minute?: number | null
+          fixed_lunch_start_minute?: number | null
           id?: string
           leaderboard_bonuses_enabled?: boolean
           leaderboard_visible_to_employees?: boolean
@@ -8268,6 +8272,8 @@ export type Database = {
           contact_person?: string | null
           created_at?: string
           email?: string | null
+          fixed_lunch_end_minute?: number | null
+          fixed_lunch_start_minute?: number | null
           id?: string
           leaderboard_bonuses_enabled?: boolean
           leaderboard_visible_to_employees?: boolean
@@ -9743,18 +9749,21 @@ export type Database = {
       work_log_lunch_breaks: {
         Row: {
           intervals: Json
+          is_fixed: boolean
           studio_id: string
           user_id: string
           work_date: string
         }
         Insert: {
           intervals: Json
+          is_fixed?: boolean
           studio_id: string
           user_id: string
           work_date: string
         }
         Update: {
           intervals?: Json
+          is_fixed?: boolean
           studio_id?: string
           user_id?: string
           work_date?: string
@@ -14473,6 +14482,16 @@ export type Database = {
       set_studio_workday_guide: {
         Args: {
           p_end_minute: number
+          p_start_minute: number
+          p_studio_id: string
+        }
+        Returns: undefined
+      }
+      set_studio_workday_guide_with_lunch: {
+        Args: {
+          p_end_minute: number
+          p_fixed_lunch_end_minute?: number
+          p_fixed_lunch_start_minute?: number
           p_start_minute: number
           p_studio_id: string
         }

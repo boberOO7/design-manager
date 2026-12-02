@@ -41,11 +41,20 @@ function WorkdayGuideSettings({ initialGuide }: { initialGuide: WorkdayGuide }) 
   const locale = useLocale();
   const [start, setStart] = useState(formatDayMinute(initialGuide.startMinute));
   const [end, setEnd] = useState(formatDayMinute(initialGuide.endMinute));
+  const [fixedLunch, setFixedLunch] = useState(initialGuide.fixedLunchStartMinute != null);
+  const [lunchStart, setLunchStart] = useState(formatDayMinute(initialGuide.fixedLunchStartMinute ?? 12 * 60));
+  const [lunchEnd, setLunchEnd] = useState(formatDayMinute(initialGuide.fixedLunchEndMinute ?? 13 * 60));
   const [saved, setSaved] = useState(initialGuide);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
-  const guide = workdayGuideSchema.safeParse({ startMinute: parseDayMinute(start), endMinute: parseDayMinute(end) });
-  const unchanged = guide.success && guide.data.startMinute === saved.startMinute && guide.data.endMinute === saved.endMinute;
+  const guide = workdayGuideSchema.safeParse({ startMinute: parseDayMinute(start), endMinute: parseDayMinute(end),
+    fixedLunchStartMinute: fixedLunch ? parseDayMinute(lunchStart) : null,
+    fixedLunchEndMinute: fixedLunch ? parseDayMinute(lunchEnd) : null });
+  const fixedLunchInvalid = !guide.success && guide.error.issues.some(issue =>
+    issue.path[0] === "fixedLunchStartMinute" || issue.path[0] === "fixedLunchEndMinute");
+  const unchanged = guide.success && guide.data.startMinute === saved.startMinute && guide.data.endMinute === saved.endMinute
+    && (guide.data.fixedLunchStartMinute ?? null) === (saved.fixedLunchStartMinute ?? null)
+    && (guide.data.fixedLunchEndMinute ?? null) === (saved.fixedLunchEndMinute ?? null);
 
   async function save() {
     if (!guide.success || unchanged || saving) return;
@@ -63,21 +72,43 @@ function WorkdayGuideSettings({ initialGuide }: { initialGuide: WorkdayGuide }) 
       <h4 id="workday-guide-heading" className="text-sm font-semibold">{t("workdayGuide")}</h4>
       <p className="text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideDescription")}</p>
     </div>
-    <div className="flex flex-wrap items-end justify-between gap-2">
-      <div className="grid min-w-0 grid-cols-2 gap-2">
-        <label className="grid min-w-0 gap-1 text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideStart")}
-          <TimePicker editable locale={locale} value={start} disabled={saving} onValueChange={setStart}
-            className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("workdayGuideStart"), className: "w-0" }} />
-        </label>
-        <label className="grid min-w-0 gap-1 text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideEnd")}
-          <TimePicker editable locale={locale} value={end} disabled={saving} onValueChange={setEnd}
-            className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("workdayGuideEnd"), className: "w-0" }} />
-        </label>
-      </div>
+    <div className="grid min-w-0 grid-cols-2 gap-2">
+      <label className="grid min-w-0 gap-1 text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideStart")}
+        <TimePicker editable locale={locale} value={start} disabled={saving} onValueChange={setStart}
+          className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("workdayGuideStart"), className: "w-0" }} />
+      </label>
+      <label className="grid min-w-0 gap-1 text-xs text-[var(--ui-text-secondary)]">{t("workdayGuideEnd")}
+        <TimePicker editable locale={locale} value={end} disabled={saving} onValueChange={setEnd}
+          className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("workdayGuideEnd"), className: "w-0" }} />
+      </label>
+    </div>
+    <div className="space-y-2 border-t border-[var(--ui-border-subtle)] pt-2.5">
+      <label className="flex min-h-9 items-center gap-2 text-sm text-[var(--ui-text-secondary)]">
+        <input type="checkbox" className="size-4 accent-[var(--ui-focus)]" checked={fixedLunch} disabled={saving}
+          onChange={event => setFixedLunch(event.target.checked)} />
+        {t("fixedLunch")}
+      </label>
+      {fixedLunch ? <>
+        <p className="text-xs text-[var(--ui-text-secondary)]">{t("fixedLunchDescription")}</p>
+        <div className="flex flex-wrap gap-2">
+          <label className="grid gap-1 text-xs text-[var(--ui-text-secondary)]">{t("fixedLunchStart")}
+            <TimePicker editable locale={locale} value={lunchStart} disabled={saving} onValueChange={setLunchStart}
+              className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("fixedLunchStart"), className: "w-0" }} />
+          </label>
+          <label className="grid gap-1 text-xs text-[var(--ui-text-secondary)]">{t("fixedLunchEnd")}
+            <TimePicker editable locale={locale} value={lunchEnd} disabled={saving} onValueChange={setLunchEnd}
+              className="h-11 w-24 gap-1 px-2 sm:h-9" inputProps={{ "aria-label": t("fixedLunchEnd"), className: "w-0" }} />
+          </label>
+        </div>
+      </> : null}
+    </div>
+    <div className="flex justify-end">
       <Button type="button" size="compact" variant="outline" disabled={!guide.success || unchanged || saving} onClick={() => void save()}>
         {saving ? t("vacationSaving") : t("workdayGuideSave")}
       </Button>
     </div>
-    {!guide.success || error ? <p role="alert" className="text-xs text-[var(--ui-danger-text)]">{t(guide.success ? "workdayGuideSaveFailed" : "workdayGuideInvalid")}</p> : null}
+    {!guide.success || error ? <p role="alert" className="text-xs text-[var(--ui-danger-text)]">
+      {t(guide.success ? "workdayGuideSaveFailed" : fixedLunchInvalid ? "fixedLunchInvalid" : "workdayGuideInvalid")}
+    </p> : null}
   </section>;
 }

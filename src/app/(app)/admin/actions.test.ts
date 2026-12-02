@@ -34,16 +34,36 @@ it("does not schedule attribution after a failed capacity save", async () => {
 });
 
 it("saves a workday guide for the verified studio without scheduling labor", async () => {
-  expect(await saveWorkdayGuide({ startMinute: 570, endMinute: 1110 })).toBe(true);
-  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_studio_workday_guide", {
+  expect(await saveWorkdayGuide({ startMinute: 570, endMinute: 1110,
+    fixedLunchStartMinute: 720, fixedLunchEndMinute: 780 })).toBe(true);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_studio_workday_guide_with_lunch", {
     p_studio_id: "verified", p_start_minute: 570, p_end_minute: 1110,
+    p_fixed_lunch_start_minute: 720, p_fixed_lunch_end_minute: 780,
   });
   expect(mocks.schedule).not.toHaveBeenCalled();
 });
 
+it("disables fixed lunch through the new workday guide RPC", async () => {
+  expect(await saveWorkdayGuide({ startMinute: 570, endMinute: 1110,
+    fixedLunchStartMinute: null, fixedLunchEndMinute: null })).toBe(true);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_studio_workday_guide_with_lunch", {
+    p_studio_id: "verified", p_start_minute: 570, p_end_minute: 1110,
+  });
+});
+
+it("preserves existing fixed lunch when a legacy caller only saves workday markers", async () => {
+  expect(await saveWorkdayGuide({ startMinute: 570, endMinute: 1110 })).toBe(true);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_studio_workday_guide", {
+    p_studio_id: "verified", p_start_minute: 570, p_end_minute: 1110,
+  });
+});
+
 it("rejects invalid workday guide ranges and requires an active administrator", async () => {
   for (const guide of [{ startMinute: -1, endMinute: 1080 }, { startMinute: 540, endMinute: 539 },
-    { startMinute: 540, endMinute: 540 }, { startMinute: 540, endMinute: 1441 }]) {
+    { startMinute: 540, endMinute: 540 }, { startMinute: 540, endMinute: 1441 },
+    { startMinute: 540, endMinute: 1080, fixedLunchStartMinute: 720, fixedLunchEndMinute: null },
+    { startMinute: 540, endMinute: 1080, fixedLunchStartMinute: 720, fixedLunchEndMinute: 781 },
+    { startMinute: 540, endMinute: 1080, fixedLunchStartMinute: 480, fixedLunchEndMinute: 540 }]) {
     expect(await saveWorkdayGuide(guide)).toBe(false);
   }
   mocks.admin.mockResolvedValue(null);

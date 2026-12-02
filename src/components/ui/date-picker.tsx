@@ -54,6 +54,21 @@ function labels(locale: string) {
     : { clear: "Clear", next: "Next", previous: "Previous", today: "Today", chooseDate: "Choose date", chooseMonth: "Choose month", chooseYear: "Choose year", dayView: "Day view", monthView: "Month view", yearView: "Year view" };
 }
 
+// Keep each grid cell a contiguous hit target. Only its visual face is inset and rounded.
+function DateGridCell({ children, selected, disabled, today, muted, className, onClick }: {
+  children: React.ReactNode; selected: boolean; disabled: boolean; today?: boolean; muted?: boolean;
+  className: string; onClick: () => void;
+}) {
+  return <button type="button" role="gridcell" aria-selected={selected} aria-current={today ? "date" : undefined}
+    disabled={disabled} onClick={onClick}
+    className="group grid w-full place-items-center p-0.5 focus-visible:outline-none disabled:cursor-not-allowed">
+    <span className={cn("flex min-w-0 max-w-full items-center justify-center rounded-[var(--ui-radius-control)] text-sm font-medium transition-colors group-focus-visible:ring-2 group-focus-visible:ring-[var(--ui-focus)]",
+      className, muted && "text-[var(--ui-text-subtle)]", today && !selected && "ring-1 ring-inset ring-[var(--ui-border-strong)]",
+      selected ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : !disabled && "group-hover:bg-[var(--ui-surface-muted)]",
+      disabled && "text-[var(--ui-text-subtle)] opacity-45")}>{children}</span>
+  </button>;
+}
+
 export const datePickerClassName = "ui-form-control flex h-11 w-full items-center justify-between gap-3 rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-3 text-left text-sm text-[var(--ui-text)] transition-[border-color,background-color,box-shadow] disabled:cursor-not-allowed disabled:bg-[var(--ui-surface-muted)] disabled:opacity-60";
 
 export type DatePickerProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "defaultValue" | "onChange" | "value"> & {
@@ -155,7 +170,7 @@ export function DatePicker({ "aria-invalid": ariaInvalid, className, defaultValu
           {calendarView === "day" ? <button type="button" aria-label={copy.chooseMonth} aria-live="polite" className="min-h-9 rounded-[var(--ui-radius-control)] px-2 text-sm font-semibold capitalize transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" onClick={() => setCalendarView("month")}>{monthYear}</button> : calendarView === "month" ? <button type="button" aria-label={copy.chooseYear} aria-live="polite" className="min-h-9 rounded-[var(--ui-radius-control)] px-2 text-sm font-semibold transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" onClick={() => setCalendarView("year")}>{currentYear}</button> : <p aria-live="polite" className="min-h-9 px-2 pt-2 text-sm font-semibold">{rangeLabel}</p>}
           <button type="button" aria-label={`${copy.next} ${currentRangeLabel}`} className="flex size-9 items-center justify-center rounded-[var(--ui-radius-control)] text-[var(--ui-text-secondary)] transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" onClick={() => changeViewRange(1)}><ChevronRight aria-hidden="true" className="size-4" strokeWidth={1.8} /></button>
         </div>
-        {calendarView === "day" ? <div className="grid grid-cols-7 gap-y-1 text-center" role="grid" aria-label={`${copy.dayView}: ${monthYear}`}>
+        {calendarView === "day" ? <div className="grid grid-cols-7 text-center" role="grid" aria-label={`${copy.dayView}: ${monthYear}`}>
           {weekdays.map((day) => <span key={day} className="flex h-8 items-center justify-center text-[11px] font-medium text-[var(--ui-text-muted)]" aria-hidden="true">{day}</span>)}
           {visibleDates.map((date) => {
             const dateValue = toDateOnly(date);
@@ -163,19 +178,22 @@ export function DatePicker({ "aria-invalid": ariaInvalid, className, defaultValu
             const isSelected = dateValue === selectedValue;
             const isToday = dateValue === today;
             const unavailable = !isDateAvailable(dateValue);
-            return <button key={dateValue} type="button" role="gridcell" disabled={unavailable} aria-current={isToday ? "date" : undefined} aria-selected={isSelected} className={cn("mx-auto flex size-9 items-center justify-center rounded-[var(--ui-radius-control)] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", !isCurrentMonth && "text-[var(--ui-text-subtle)]", isToday && !isSelected && "ring-1 ring-inset ring-[var(--ui-border-strong)]", isSelected && "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]", !isSelected && !unavailable && "hover:bg-[var(--ui-surface-muted)]", unavailable && "cursor-not-allowed text-[var(--ui-text-subtle)] opacity-45")} onClick={() => setDate(dateValue)}>{date.getDate()}</button>;
+            return <DateGridCell key={dateValue} selected={isSelected} disabled={unavailable} today={isToday} muted={!isCurrentMonth} className="size-9"
+              onClick={() => setDate(dateValue)}>{date.getDate()}</DateGridCell>;
           })}
-        </div> : calendarView === "month" ? <div className="grid grid-cols-3 gap-1" role="grid" aria-label={`${copy.monthView}: ${currentYear}`}>
+        </div> : calendarView === "month" ? <div className="grid grid-cols-3" role="grid" aria-label={`${copy.monthView}: ${currentYear}`}>
           {months.map((month) => {
             const unavailable = !isMonthAvailable(month);
             const isSelected = selectedDate?.getFullYear() === currentYear && selectedDate.getMonth() === month.getMonth();
-            return <button key={month.getMonth()} type="button" role="gridcell" disabled={unavailable} aria-selected={isSelected} className={cn("flex h-10 items-center justify-center rounded-[var(--ui-radius-control)] px-2 text-sm font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", isSelected && "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]", !isSelected && !unavailable && "hover:bg-[var(--ui-surface-muted)]", unavailable && "cursor-not-allowed text-[var(--ui-text-subtle)] opacity-45")} onClick={() => { if (monthOnly) setDate(toDateOnly(month)); else { setViewDate(month); setCalendarView("day"); } }}>{monthLabel(month, locale, "short")}</button>;
+            return <DateGridCell key={month.getMonth()} selected={isSelected} disabled={unavailable} className="h-10 w-full px-2 capitalize"
+              onClick={() => { if (monthOnly) setDate(toDateOnly(month)); else { setViewDate(month); setCalendarView("day"); } }}>{monthLabel(month, locale, "short")}</DateGridCell>;
           })}
-        </div> : <div className="grid grid-cols-3 gap-1" role="grid" aria-label={`${copy.yearView}: ${rangeLabel}`}>
+        </div> : <div className="grid grid-cols-3" role="grid" aria-label={`${copy.yearView}: ${rangeLabel}`}>
           {years.map((year) => {
             const unavailable = !isYearAvailable(year);
             const isSelected = selectedDate?.getFullYear() === year;
-            return <button key={year} type="button" role="gridcell" disabled={unavailable} aria-selected={isSelected} className={cn("flex h-10 items-center justify-center rounded-[var(--ui-radius-control)] px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", isSelected && "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]", !isSelected && !unavailable && "hover:bg-[var(--ui-surface-muted)]", unavailable && "cursor-not-allowed text-[var(--ui-text-subtle)] opacity-45")} onClick={() => { setViewDate((current) => new Date(year, current.getMonth(), 1, 12)); setCalendarView("month"); }}>{year}</button>;
+            return <DateGridCell key={year} selected={isSelected} disabled={unavailable} className="h-10 w-full px-2"
+              onClick={() => { setViewDate((current) => new Date(year, current.getMonth(), 1, 12)); setCalendarView("month"); }}>{year}</DateGridCell>;
           })}
         </div>}
         <div className="mt-3 flex items-center justify-between border-t border-[var(--ui-border-subtle)] pt-3">

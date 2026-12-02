@@ -24,8 +24,17 @@ export async function saveWorkdayGuide(guide: WorkdayGuide): Promise<boolean> {
   const admin = await getActiveStudioAdmin();
   if (!admin) return false;
   const client = await createClient();
-  const { error } = await client.rpc("set_studio_workday_guide", {
-    p_studio_id: admin.studio_id, p_start_minute: input.data.startMinute, p_end_minute: input.data.endMinute,
-  });
+  const lunchSettingsWereProvided = input.data.fixedLunchStartMinute !== undefined ||
+    input.data.fixedLunchEndMinute !== undefined;
+  const { error } = lunchSettingsWereProvided
+    ? await client.rpc("set_studio_workday_guide_with_lunch", {
+      p_studio_id: admin.studio_id, p_start_minute: input.data.startMinute, p_end_minute: input.data.endMinute,
+      ...(input.data.fixedLunchStartMinute != null && input.data.fixedLunchEndMinute != null
+        ? { p_fixed_lunch_start_minute: input.data.fixedLunchStartMinute, p_fixed_lunch_end_minute: input.data.fixedLunchEndMinute }
+        : {}),
+    })
+    : await client.rpc("set_studio_workday_guide", {
+      p_studio_id: admin.studio_id, p_start_minute: input.data.startMinute, p_end_minute: input.data.endMinute,
+    });
   return !error;
 }

@@ -39,6 +39,22 @@ function emptyDayRows(table: string) {
   return [];
 }
 
+it("uses studio lunch for an unsubmitted day and the saved lunch mode for historical edits", async () => {
+  const date = "2026-11-12";
+  const configured = { workday_guide_start_minute: 540, workday_guide_end_minute: 1080, fixed_lunch_start_minute: 720, fixed_lunch_end_minute: 780 };
+  const recorded = { startsAt: "2026-11-12T11:00:00.000Z", endsAt: "2026-11-12T11:30:00.000Z" };
+  const day = (is_fixed: boolean) => ({ submitted_at: recorded.endsAt, lunch: { intervals: [recorded], is_fixed } });
+  for (const [stored, fixedLunch, lunchBreaks] of [
+    [null, { startsAt: "2026-11-12T10:00:00.000Z", endsAt: "2026-11-12T11:00:00.000Z" }, []],
+    [day(true), recorded, []],
+    [day(false), null, [recorded]],
+    [{ submitted_at: recorded.endsAt, lunch: null }, null, []],
+  ] as const) {
+    mockWorkLogRequests(table => table === "studios" ? configured : table === "work_log_days" ? (stored ? [stored] : []) : emptyDayRows(table));
+    expect(await getDailyWorkLog(date)).toMatchObject({ fixedLunch, lunchBreaks });
+  }
+});
+
 it("loads a targeted task and scopes the current-day suggestions without fetching the catalogue", async () => {
   const requests = mockWorkLogRequests((table, filters) => {
     if (table !== "tasks" || !filters.has("id")) return emptyDayRows(table);

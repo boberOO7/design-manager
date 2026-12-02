@@ -17,7 +17,7 @@ values(pg_temp.fixture(2),'authenticated','authenticated','mcp-work-log@example.
 insert into public.profiles(id,full_name,email,system_role,is_active)
 values(pg_temp.fixture(2),'MCP Work Log employee','mcp-work-log@example.test','employee',true);
 insert into public.studio_members(studio_id,user_id,system_role,is_active)
-values(pg_temp.fixture(1),pg_temp.fixture(2),'employee',true);
+values(pg_temp.fixture(1),pg_temp.fixture(2),'admin',true);
 insert into public.ai_integration_settings(studio_id,enabled,write_enabled) values(pg_temp.fixture(1),true,true);
 insert into public.ai_integration_clients(client_id,client_name,redirect_uris)
 values('mcp-work-log-fixture','MCP Work Log fixture',array['https://client.example/callback']);
@@ -44,6 +44,8 @@ values(pg_temp.fixture(7),pg_temp.fixture(3),pg_temp.fixture(2),pg_temp.fixture(
 
 select set_config('request.jwt.claim.sub',pg_temp.fixture(2)::text,true);
 set local role authenticated;
+select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.fixture(1),540,1080,720,780)$$,
+  'an MCP Work Log fixture administrator can enable a fixed lunch policy');
 select throws_ok($$select public.ai_integration_save_work_log_entry()$$,'42501',
   'Approved Work Log action required','manual Work Log save requires a transaction-bound intent');
 select set_config('studioflow_ai.domain_intent_id',pg_temp.fixture(7)::text,true);
@@ -52,6 +54,30 @@ select lives_ok($$select public.ai_integration_save_work_log_entry()$$,
 select is((select time_blocks from public.work_log_entries where user_id=pg_temp.fixture(2)
   and work_date=pg_temp.work_day() and task_id=pg_temp.fixture(5)),
   jsonb_build_array(pg_temp.interval_block('09:00','10:30')),'approved interval persists with the saved entry');
+select is((select is_fixed from public.work_log_lunch_breaks where user_id=pg_temp.fixture(2)
+  and work_date=pg_temp.work_day()), true, 'the MCP first save snapshots the fixed lunch interval');
+
+reset role;
+insert into public.ai_integration_action_intents(id,grant_id,user_id,studio_id,idempotency_key,
+  operation,request_hash,payload,status,decided_at,guarded_write_at,expires_at)
+select pg_temp.fixture(12),pg_temp.fixture(3),pg_temp.fixture(2),pg_temp.fixture(1),pg_temp.fixture(22),
+  'save_work_log_entry',repeat('f',64),jsonb_build_object('kind','domain','operation','save_work_log_entry',
+    'request',jsonb_build_object('workDate',pg_temp.work_day(),'taskId',pg_temp.fixture(5),'correctionId',null,
+      'minutes',120,'timeBlocks',jsonb_build_array(pg_temp.interval_block('12:00','12:30'))),
+    'preview',jsonb_build_object('summary','Save task work','fields','[]'::jsonb,'snapshot',jsonb_build_object(
+      'submittedAt',day.submitted_at,'entryId',entry.id,'updatedAt',entry.updated_at))),
+  'claimed',now(),now(),now()+interval '1 minute'
+from public.work_log_entries entry join public.work_log_days day on day.user_id=entry.user_id and day.work_date=entry.work_date
+where entry.user_id=pg_temp.fixture(2) and entry.work_date=pg_temp.work_day() and entry.task_id=pg_temp.fixture(5);
+
+set local role authenticated;
+select set_config('studioflow_ai.domain_intent_id',pg_temp.fixture(12)::text,true);
+select throws_like($$select public.ai_integration_save_work_log_entry()$$,'%lunch_policy_conflict%',
+  'the guarded MCP saver rejects work intervals overlapping fixed lunch');
+select is((select time_blocks from public.work_log_entries where user_id=pg_temp.fixture(2)
+  and work_date=pg_temp.work_day() and task_id=pg_temp.fixture(5)),
+  jsonb_build_array(pg_temp.interval_block('09:00','10:30')),
+  'a rejected MCP interval leaves the previously approved task interval unchanged');
 
 select lives_ok($$select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(
   jsonb_build_object('activity_kind','task','task_id',pg_temp.fixture(5),'minutes',120),
@@ -127,7 +153,7 @@ reset role;
 update public.studio_members set system_role='admin' where user_id=pg_temp.fixture(2) and studio_id=pg_temp.fixture(1);
 select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
   'activity_kind','internal','internal_activity_type','studio_work','minutes',60,
-  'time_blocks',jsonb_build_array(pg_temp.interval_block('12:00','13:00')))), '{}'::jsonb);
+  'time_blocks',jsonb_build_array(pg_temp.interval_block('13:00','14:00')))), '{}'::jsonb);
 insert into public.ai_integration_action_intents(id,grant_id,user_id,studio_id,idempotency_key,
   operation,request_hash,payload,status,decided_at,guarded_write_at,expires_at)
 select pg_temp.fixture(11),pg_temp.fixture(3),pg_temp.fixture(2),pg_temp.fixture(1),pg_temp.fixture(21),
@@ -144,7 +170,7 @@ select set_config('studioflow_ai.domain_intent_id',pg_temp.fixture(11)::text,tru
 select lives_ok($$select public.save_mcp_internal_work_log_entry()$$, 'approved internal minutes update succeeds for existing timed work');
 select results_eq($$select minutes,time_blocks from public.work_log_entries where user_id=pg_temp.fixture(2)
   and work_date=pg_temp.work_day() and internal_activity_type='studio_work'$$,
-  $$select 75,jsonb_build_array(pg_temp.interval_block('12:00','13:00'))$$,
+  $$select 75,jsonb_build_array(pg_temp.interval_block('13:00','14:00'))$$,
   'the minutes update preserves the internal interval');
 
 select * from finish();

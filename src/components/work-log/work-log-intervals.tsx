@@ -6,8 +6,8 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import { TimePicker } from "@/components/ui/time-picker";
 import { Tooltip } from "@/components/ui/tooltip";
 import { instantToDateOnly, instantToWallInput } from "@/lib/calendar";
-import { buildTaskTimeBlock, canPlaceTaskTimeBlock, taskBlockMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
-import { parseWorkLogDuration } from "@/lib/work-log";
+import { buildTaskTimeBlock, canPlaceTaskTimeBlock, taskBlockMinutes, taskBlocksMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
+import { isWithinLunchLimit, parseWorkLogDuration } from "@/lib/work-log";
 import styles from "./work-log-dialog.module.css";
 
 export type ChangeWorkLogInterval = (previous: TaskTimeBlock | undefined, next: TaskTimeBlock | undefined) => void;
@@ -15,7 +15,7 @@ export type SetWorkLogRangeValidity = (id: string, invalid: boolean) => void;
 
 export const workLogTimeControl = "h-9 min-w-0 gap-1 px-2 tabular-nums";
 
-export function WorkLogRangeFields({ date, title, block, blocks, busyBlocks, disabled, durationControl, editDuration, compact, onChange, onValidityChange }: {
+export function WorkLogRangeFields({ date, title, block, blocks, busyBlocks, disabled, durationControl, editDuration, lunchBlocks, compact, onChange, onValidityChange }: {
   date: string;
   title: string;
   block?: TaskTimeBlock;
@@ -24,6 +24,7 @@ export function WorkLogRangeFields({ date, title, block, blocks, busyBlocks, dis
   disabled: boolean;
   durationControl?: ReactNode;
   editDuration?: boolean;
+  lunchBlocks?: readonly TaskTimeBlock[];
   compact?: boolean;
   onChange: ChangeWorkLogInterval;
   onValidityChange: SetWorkLogRangeValidity;
@@ -43,10 +44,15 @@ export function WorkLogRangeFields({ date, title, block, blocks, busyBlocks, dis
 
   function commit(start: string, end: string, next = buildTaskTimeBlock(date, start, end), duration?: string) {
     const unchanged = block && next && Date.parse(block.startsAt) === Date.parse(next.startsAt) && Date.parse(block.endsAt) === Date.parse(next.endsAt);
+    const currentLimitBlocks = lunchBlocks ?? blocks;
+    const nextLimitBlocks = [...currentLimitBlocks.filter(other => other !== block), ...(next ? [next] : [])];
+    const exceedsLunchLimit = lunchBlocks !== undefined && !isWithinLunchLimit(nextLimitBlocks)
+      && taskBlocksMinutes(nextLimitBlocks) > taskBlocksMinutes(currentLimitBlocks);
     const error = !start && !end ? ""
       : !start || !end ? t("intervalIncomplete")
         : !next ? t("intervalInvalid")
           : unchanged ? ""
+              : exceedsLunchLimit ? t("lunchDurationExceeded")
             : !canPlaceTaskTimeBlock(next, busyBlocks) ? t("intervalCalendarConflict")
               : !canPlaceTaskTimeBlock(next, blocks.filter(other => other !== block)) ? t("intervalOverlap") : "";
     onValidityChange(id, Boolean(error));

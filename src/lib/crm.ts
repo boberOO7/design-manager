@@ -1,5 +1,7 @@
 import { addCalendarDays, instantToWallInput, zonedWallTimeToIso } from "@/lib/calendar";
+import { CRM_ACTIVE_LEAD_STATUSES, isCrmLeadStatus, type CRM_LEAD_STATUSES } from "@/lib/validation/crm";
 
+export type LeadStatusFilter = "active" | "all" | (typeof CRM_LEAD_STATUSES)[number];
 export type CandidateStatusFilter = "active" | "reserve" | "hired" | "rejected" | "all";
 export type CrmFollowUpQuickChoice = "today" | "tomorrow" | "after_lunch";
 type LeadFilterRecord = {
@@ -20,10 +22,17 @@ export function isCandidateStatusFilter(value: string): value is CandidateStatus
   return ["active", "reserve", "hired", "rejected", "all"].includes(value);
 }
 
-export function filterLeads<T extends LeadFilterRecord>(leads: T[], query: string, status: string): T[] {
+export function resolveCrmLeadStatusFilter(value: string | null): LeadStatusFilter {
+  return value === "all" || (value !== null && isCrmLeadStatus(value)) ? value : "active";
+}
+
+export function filterLeads<T extends LeadFilterRecord>(leads: T[], query: string, status: LeadStatusFilter): T[] {
   const needle = query.trim().toLocaleLowerCase();
   return leads.filter((lead) => {
-    if (status !== "all" && lead.status !== status) return false;
+    const matchesStatus = status === "active"
+      ? CRM_ACTIVE_LEAD_STATUSES.some((value) => value === lead.status)
+      : status === "all" || lead.status === status;
+    if (!matchesStatus) return false;
     if (!needle) return true;
     return [lead.client_name, lead.company, lead.email, lead.phone, lead.request_description]
       .some((value) => value?.toLocaleLowerCase().includes(needle));

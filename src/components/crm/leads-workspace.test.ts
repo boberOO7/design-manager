@@ -110,13 +110,14 @@ describe("CRM leads workspace contract", () => {
 
   it("offers an optional current-admin overdue filter using the shared attention rule", async () => {
     const workspace = await readFile(workspacePath, "utf8");
-    expect(workspace).toContain("filterCrmLeadsNeedingAttention(leads, currentUserId)");
-    expect(workspace).toContain("attentionOnly ? attentionLeads : leads");
+    expect(workspace).toContain("filterCrmLeadsNeedingAttention(matchingLeads, currentUserId)");
+    expect(workspace).toContain("attentionOnly ? attentionLeads : matchingLeads");
     const presentation = await readFile(presentationPath, "utf8");
     expect(presentation).toContain("aria-pressed={attentionOnly}");
+    expect(presentation).toContain("!attentionOnly && attentionCount === 0");
     expect(presentation).toContain('t("filters.needsAttention", { count: loading ? "—" : attentionCount })');
     expect(workspace).toContain("attentionCount={attentionLeads.length}");
-    expect(workspace).toContain("onAttentionChange={() => setAttentionOnly((current) => !current)}");
+    expect(workspace).toContain('updateCrmListFilter("attention", attentionOnly ? "" : "1")');
     expect(Object.keys(en.Crm.filters).sort()).toEqual(Object.keys(uk.Crm.filters).sort());
   });
 

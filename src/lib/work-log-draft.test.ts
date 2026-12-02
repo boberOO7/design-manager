@@ -27,9 +27,10 @@ function browserStorage(): Storage {
 
 it("restores a saved browser draft by account and date while merging later review timer minutes", () => {
   const storage = browserStorage();
-  const draft = buildWorkLogDraft(day, [{ ...day.rows[0], minutes: 60, time_blocks: [interval] }], [lunch], "timeline");
+  const draft = buildWorkLogDraft(day, [{ ...day.rows[0], minutes: 60, time_blocks: [interval] }], [lunch]);
   if (!draft) throw new Error("Expected changed intervals");
-  const raw = writeWorkLogDraft(storage, day.draftScope, day.date, draft);
+  const legacyDraft = { ...draft, view: "list" };
+  const raw = writeWorkLogDraft(storage, day.draftScope, day.date, legacyDraft);
   const stored = readWorkLogDraft(storage, day.draftScope, day.date);
   if (!stored) throw new Error("Expected an interval draft");
   expect(readWorkLogDraft(storage, "another-studio:reviewer", day.date)).toBeNull();
@@ -39,7 +40,7 @@ it("restores a saved browser draft by account and date while merging later revie
 
   const fresh = { ...day, rows: [{ ...day.rows[0], minutes: 25 }], timerSnapshot: { [round]: 25 } };
   expect(restoreWorkLogDraft(fresh, stored.draft)).toEqual({
-    rows: [{ ...fresh.rows[0], minutes: 65, time_blocks: [interval] }], lunchBreaks: [lunch], view: "timeline",
+    rows: [{ ...fresh.rows[0], minutes: 65, time_blocks: [interval] }], lunchBreaks: [lunch],
   });
   clearWorkLogDraft(storage, day.draftScope, day.date, raw);
   expect(readWorkLogDraft(storage, day.draftScope, day.date)).toBeNull();
@@ -48,9 +49,9 @@ it("restores a saved browser draft by account and date while merging later revie
 
 it("keeps only later timer minutes when a draft removes a timed review", () => {
   const baseline = { ...day, rows: [{ ...day.rows[0], minutes: 60, time_blocks: [interval] }] };
-  const draft = buildWorkLogDraft(baseline, [], [], "list");
+  const draft = buildWorkLogDraft(baseline, [], []);
   if (!draft) throw new Error("Expected removal draft");
   const fresh = { ...baseline, timerSnapshot: { [round]: 24 }, rows: [{ ...baseline.rows[0], minutes: 64 }] };
   expect(restoreWorkLogDraft(fresh, draft).rows).toEqual([{ ...fresh.rows[0], minutes: 4, time_blocks: [] }]);
-  expect(buildWorkLogDraft(baseline, baseline.rows, [], "timeline")).toBeNull();
+  expect(buildWorkLogDraft(baseline, baseline.rows, [])).toBeNull();
 });

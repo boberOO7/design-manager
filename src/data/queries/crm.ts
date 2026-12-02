@@ -2,7 +2,7 @@ import "server-only";
 
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { CRM_INACTIVE_FOLLOW_UP_LEAD_STATUS } from "@/lib/crm";
-import { CRM_LEAD_STATUSES } from "@/lib/validation/crm";
+import { CRM_ACTIVE_LEAD_STATUSES } from "@/lib/validation/crm";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database.types";
 
@@ -49,7 +49,8 @@ export async function getCrmLeads(pendingAdmins?: Promise<CrmAdmin[]>): Promise<
     .from("crm_leads")
     .select("*")
     .eq("studio_id", context.membership.studio_id)
-    .order("updated_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) {
     console.error("Unable to load CRM leads", error);
     return { currentUserId: context.membership.authenticatedUserId, error: true, leads: [] };
@@ -64,7 +65,7 @@ export async function getActiveCrmLeadCount(): Promise<number> {
   if (!context) return 0;
   const { count, error } = await context.supabase.from("crm_leads").select("id", { count: "exact", head: true })
     .eq("studio_id", context.membership.studio_id)
-    .in("status", CRM_LEAD_STATUSES.filter((status) => !["won", "lost", "invalid"].includes(status)));
+    .in("status", CRM_ACTIVE_LEAD_STATUSES);
   if (error) throw new Error("Unable to load active CRM leads.", { cause: error });
   return count ?? 0;
 }

@@ -18,7 +18,7 @@ describe("DatePicker navigation", () => {
     expect(source).toContain('setCalendarView("month")');
     expect(source).toContain('setCalendarView("year")');
     expect(source).toContain('setCalendarView("day")');
-    expect(source).toContain('grid grid-cols-3 gap-1');
+    expect(source).toContain('grid grid-cols-3');
     expect(source).toContain('offset * 12');
   });
 

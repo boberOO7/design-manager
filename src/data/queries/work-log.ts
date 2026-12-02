@@ -13,9 +13,9 @@ import { loadAllRows } from "@/data/queries/all-rows";
 import { suppressMissingWorkCalendarOverrides } from "./work-calendar-overrides";
 import { createClient } from "@/lib/supabase/server";
 import { addCalendarDays, instantToDateOnly, normalizeCalendarTime, startOfMondayWeek } from "@/lib/calendar";
-import { taskBlockFromWallTime } from "@/lib/task-work-timeline";
+import { taskBlockFromWallTime, taskTimeBlocksSchema } from "@/lib/task-work-timeline";
 import { TASK_CHOICE_PAGE_SIZE, taskChoiceSearchPattern } from "@/lib/task-choice-search";
-import { workLogTimerSnapshotSchema, buildWeeklyWorkLog, buildWorkLogReminders, completedReviewCredits, completedReviewSessions, dailyWorkLogSchema, getDailyCalendarContext, getSuggestedReviewRoundIds, getSuggestedTaskIds, isTaskWorkPlausible, getWorkLogReminderWindow, summarizeLoggedTime, workLogChoicePageSchema, workLogDayBounds, workLogRowKey, type WorkLogBusyBlock, type WorkLogRow } from "@/lib/work-log";
+import { workLogTimerSnapshotSchema, buildWeeklyWorkLog, buildWorkLogReminders, completedReviewCredits, completedReviewSessions, dailyWorkLogSchema, fixedLunchForDate, getDailyCalendarContext, getSuggestedReviewRoundIds, getSuggestedTaskIds, isTaskWorkPlausible, getWorkLogReminderWindow, summarizeLoggedTime, workLogChoicePageSchema, workLogDayBounds, workLogRowKey, type WorkLogBusyBlock, type WorkLogRow } from "@/lib/work-log";
 import type { TimeOffRequestType } from "@/types/calendar";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -167,11 +167,11 @@ export async function getDailyWorkLog(date: string, initialTaskId?: string) {
       .eq("studio_id", studioId).eq("entity_type", "task").gte("created_at", start).lt("created_at", end)
       .order("created_at", { ascending: false }).order("id").range(from, to)),
     loadWorkLogCalendar(client, studioId, { from: date, through: date }),
-    client.from("work_log_days").select("submitted_at,lunch:work_log_lunch_breaks(intervals)").eq("studio_id", studioId).eq("user_id", userId).eq("work_date", date).maybeSingle(),
+    client.from("work_log_days").select("submitted_at,lunch:work_log_lunch_breaks(intervals,is_fixed)").eq("studio_id", studioId).eq("user_id", userId).eq("work_date", date).maybeSingle(),
     loadAllRows((from, to) => client.from("task_status_periods").select("task_id,entered_at,exited_at")
       .eq("studio_id", studioId).eq("status", "in_progress").lt("entered_at", end)
       .or(`exited_at.is.null,exited_at.gt.${start}`).order("id").range(from, to)),
-    client.from("studios").select("workday_guide_start_minute,workday_guide_end_minute").eq("id", studioId).single(),
+    client.from("studios").select("workday_guide_start_minute,workday_guide_end_minute,fixed_lunch_start_minute,fixed_lunch_end_minute").eq("id", studioId).single(),
     date === today ? loadAllRows((from, to) => client.from("tasks")
       .select("id,project:projects!tasks_project_id_fkey!inner(),collaborators:task_collaborators()")
       .eq("project.studio_id", studioId).eq("status", "in_progress").eq("collaborators.user_id", userId)
@@ -181,7 +181,7 @@ export async function getDailyWorkLog(date: string, initialTaskId?: string) {
       .eq("task.project.studio_id", studioId).lt("created_at", end).or(`closed_at.is.null,closed_at.gte.${start}`).order("id").range(from, to)),
     getApprovedWorkLogTimeOff(client, studioId, userId, date).then(data => ({ data, error: null })),
   ]);
-  if (studio.error) throw new Error("Unable to load the workday guide.", { cause: studio.error });
+  if (studio.error || !studio.data) throw new Error("Unable to load the workday guide.", { cause: studio.error });
   if (submission.error) throw new Error("Unable to load work log submission.", { cause: submission.error });
   for (const result of [saved, activities, events, statusPeriods, currentWork, corrections, timeOff]) {
     if (result.error || !result.data) throw new Error("Unable to load daily work log.", { cause: result.error });
@@ -286,9 +286,17 @@ export async function getDailyWorkLog(date: string, initialTaskId?: string) {
   const calendar = getDailyCalendarContext(calendarEvents, calendarEvents.flatMap(row => row.invites),
     calendarEvents.flatMap(row => row.participants), userId, date, new Date().toISOString(), eligibility);
   const busyBlocks = buildWorkLogBusyBlocks(calendarEvents, timeOff.data ?? [], userId, date);
-  return dailyWorkLogSchema.parse({ date, draftScope: `${studioId}:${userId}`, workdayGuide: studio.data && {
+  const savedLunch = submission.data?.lunch;
+  const lunchBreaks = taskTimeBlocksSchema.parse(savedLunch?.intervals ?? []);
+  let fixedLunch = savedLunch?.is_fixed ? lunchBreaks[0] : null;
+  if (!submission.data && studio.data.fixed_lunch_start_minute != null && studio.data.fixed_lunch_end_minute != null) {
+    fixedLunch = fixedLunchForDate(date, studio.data.fixed_lunch_start_minute, studio.data.fixed_lunch_end_minute);
+  }
+  return dailyWorkLogSchema.parse({ date, draftScope: `${studioId}:${userId}`, workdayGuide: {
     startMinute: studio.data.workday_guide_start_minute, endMinute: studio.data.workday_guide_end_minute,
-  }, canLogInternalWork: access.membership.system_role === "admin", timerSnapshot: logSnapshot.timerSnapshot, submittedAt: submission.data?.submitted_at ?? null, lunchBreaks: submission.data?.lunch?.intervals ?? [], rows: uniqueRows.map(withStageName), calendar, busyBlocks });
+  }, canLogInternalWork: access.membership.system_role === "admin", timerSnapshot: logSnapshot.timerSnapshot,
+    submittedAt: submission.data?.submitted_at ?? null, fixedLunch, lunchBreaks: savedLunch?.is_fixed ? [] : lunchBreaks,
+    rows: uniqueRows.map(withStageName), calendar, busyBlocks });
 }
 
 export type DailyWorkLog = NonNullable<Awaited<ReturnType<typeof getDailyWorkLog>>>;

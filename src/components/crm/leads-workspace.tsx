@@ -37,7 +37,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import type { CrmAdmin, CrmLead, CrmLeadHistory } from "@/data/queries/crm";
 import type { ActiveStudioAssignee } from "@/data/queries/project-members";
 import { CRM_BUDGET_CURRENCIES, formatCrmBudget, getCrmBudgetInputValue, isCrmBudgetCurrency, type CrmBudgetCurrency } from "@/lib/crm-budget";
-import { filterCrmLeadsNeedingAttention, filterLeads, getCrmFollowUpFormValues, getCrmFollowUpQuickChoice, isCrmFollowUpOverdue, type CrmFollowUpQuickChoice } from "@/lib/crm";
+import { filterCrmLeadsNeedingAttention, filterLeads, getCrmFollowUpFormValues, getCrmFollowUpQuickChoice, isCrmFollowUpOverdue, resolveCrmLeadStatusFilter, type CrmFollowUpQuickChoice } from "@/lib/crm";
 import { formatCalendarDateTime } from "@/lib/calendar";
 import { getCountryName, isCountryCode } from "@/lib/countries";
 import { CRM_LEAD_INVALID_REASONS, CRM_LEAD_SOURCE_KEYS, CRM_LEAD_STATUSES, getCrmLeadSourceFormValues, isCrmLeadInvalidReason, isCrmLeadSourceKey, isCrmLeadStatus, type CrmActionState } from "@/lib/validation/crm";
@@ -60,8 +60,7 @@ export function LeadsWorkspace({ admins, currentUserId, defaultStartDate, initia
   const [proposalLead, setProposalLead] = useState<CrmLead | null>(null);
   const searchParams = useSearchParams();
   const query = searchParams.get("q") ?? "";
-  const statusParam = searchParams.get("status") ?? "";
-  const status = isCrmLeadStatus(statusParam) ? statusParam : "all";
+  const status = resolveCrmLeadStatusFilter(searchParams.get("status"));
   const attentionOnly = searchParams.get("attention") === "1";
   const [openLead, setOpenLead] = useState<CrmLead | "new" | null>(() => leads.find((item) => item.id === initialLeadId) ?? null);
   const [view, setView] = useState<"convert" | "detail" | "edit" | "history">("detail");
@@ -70,8 +69,9 @@ export function LeadsWorkspace({ admins, currentUserId, defaultStartDate, initia
   const [deleting, setDeleting] = useState(false);
   const [conversionPending, setConversionPending] = useState(false);
   const [followUpMode, setFollowUpMode] = useState<"schedule" | "reschedule" | null>(null);
-  const attentionLeads = useMemo(() => filterCrmLeadsNeedingAttention(leads, currentUserId), [currentUserId, leads]);
-  const visible = useMemo(() => filterLeads(attentionOnly ? attentionLeads : leads, query, status), [attentionLeads, attentionOnly, leads, query, status]);
+  const matchingLeads = useMemo(() => filterLeads(leads, query, status), [leads, query, status]);
+  const attentionLeads = useMemo(() => filterCrmLeadsNeedingAttention(matchingLeads, currentUserId), [currentUserId, matchingLeads]);
+  const visible = attentionOnly ? attentionLeads : matchingLeads;
   const lead = openLead === "new" ? null : openLead;
 
   function openRecord(item: CrmLead) {
@@ -143,7 +143,7 @@ export function LeadsWorkspace({ admins, currentUserId, defaultStartDate, initia
 
   return <CrmShell action={<CrmAddButton section="leads" onClick={openCreate} />}>
     <div className="rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
-      <LeadsToolbar query={query} onQueryChange={(value) => updateCrmListFilter("q", value)} status={status} onStatusChange={(value) => updateCrmListFilter("status", value === "all" ? "" : value)} attentionOnly={attentionOnly} attentionCount={attentionLeads.length} onAttentionChange={() => updateCrmListFilter("attention", attentionOnly ? "" : "1")} metaHref={`/crm/leads/meta${crmLeadFilterQuery((key) => searchParams.get(key))}`} />
+      <LeadsToolbar query={query} onQueryChange={(value) => updateCrmListFilter("q", value)} status={status} onStatusChange={(value) => updateCrmListFilter("status", value === "active" ? "" : value)} attentionOnly={attentionOnly} attentionCount={attentionLeads.length} onAttentionChange={() => updateCrmListFilter("attention", attentionOnly ? "" : "1")} metaHref={`/crm/leads/meta${crmLeadFilterQuery((key) => searchParams.get(key))}`} />
       {visible.length ? <div><table role="table" aria-label={t("leads.title")} className="block w-full text-left text-sm lg:table lg:table-fixed">
         <CrmTableHead section="leads" />
         <tbody role="rowgroup" className={`${motion.rows} block divide-y divide-[var(--ui-border)] lg:table-row-group`}>{visible.map((item) => <tr
@@ -170,7 +170,7 @@ export function LeadsWorkspace({ admins, currentUserId, defaultStartDate, initia
           </td>
           <td role="cell" className="col-start-2 row-start-1 -mr-2 -mt-1 text-right lg:m-0 lg:px-2 lg:py-4"><LeadProjectAction lead={item} onConvert={openConversion} /></td>
         </tr>)}</tbody>
-      </table></div> : <EmptyState title={query || status !== "all" || attentionOnly ? t("empty.filteredTitle") : t("leads.emptyTitle")} description={query || status !== "all" || attentionOnly ? t("empty.filteredDescription") : t("leads.emptyDescription")} />}
+      </table></div> : <EmptyState title={leads.length ? t("empty.filteredTitle") : t("leads.emptyTitle")} description={leads.length ? t("empty.filteredDescription") : t("leads.emptyDescription")} />}
     </div>
     <Dialog headerClassName={mobile.dialogHeader} className={view === "convert" ? "max-w-[62rem] max-sm:[&_input:not([type=checkbox])]:text-base max-sm:[&_textarea]:text-base" : undefined} isOpen={Boolean(openLead)} onRequestClose={closeDialog} closeDisabled={deleting || conversionPending} closeLabel={t("close")} title={lead ? (view === "convert" ? t("conversion.title") : lead.client_name) : t("leads.add")} description={lead ? (view === "history" ? t("history.description") : view === "convert" ? t("conversion.description", { name: lead.client_name }) : view === "detail" ? undefined : t("leads.formDescription")) : t("leads.formDescription")} headerActions={lead && view !== "edit" && view !== "convert" ? <LeadHeaderActions deleting={deleting} historyOpen={view === "history"} onProposal={() => setProposalLead(lead)} onDelete={() => void remove()} onEdit={() => setView("edit")} onHistory={() => { if (view === "history") setView("detail"); else void showHistory(); }} /> : undefined}>
       {lead && view === "detail" ? <LeadDetail lead={lead} locale={locale} onFollowUpAction={(action) => changeFollowUp(action)} onSchedule={() => setFollowUpMode(lead.next_contact_at ? "reschedule" : "schedule")} onStatusChange={changeStatus} /> : lead && view === "history" ? <LeadHistoryPanel history={history} error={historyError} locale={locale} /> : lead && view === "convert" ? <Suspense fallback={<p role="status" className="p-6 text-sm text-[var(--ui-text-muted)]">{common("loading")}</p>}><LeadConversionForm projectOptions={projectOptions} action={createProjectFromLead.bind(null, lead.id)} defaultValues={getLeadProjectDefaults(lead, defaultStartDate)} layout="modal" mode="create" onCancel={cancelConversion} onPendingChange={setConversionPending} onSuccess={(projectId) => { setConversionPending(false); router.push(`/projects/${projectId}`); }} /></Suspense> : <div className="min-h-0 overflow-y-auto p-4 max-sm:scroll-pb-20 sm:p-6"><CrmActionForm submitClassName={actionFeedback.primary} action={saveLead.bind(null, lead?.id ?? null)} cancelLabel={t("cancel")} onCancel={lead ? () => setView("detail") : closeDialog} submitLabel={t("save")} onSuccess={() => setOpenLead(null)}>{(state) => <LeadFormFields admins={admins} defaultStartDate={defaultStartDate} lead={lead} state={state} />}</CrmActionForm></div>}

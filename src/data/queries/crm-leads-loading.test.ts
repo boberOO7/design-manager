@@ -11,15 +11,17 @@ describe("CRM Leads loading dependencies", () => {
     vi.resetAllMocks();
     mocks.membership.mockResolvedValue({ studio_id: "studio", authenticatedUserId: "admin" });
     mocks.from.mockImplementation((table: string) => {
+      const response = Promise.resolve({ error: null, data: table === "studio_members"
+        ? [{ user_id: "admin", profile: { full_name: "Administrator", avatar_url: null } }]
+        : [{ id: "lead", responsible_admin_id: "admin" }] });
       const builder = {
         select: () => builder,
         eq: () => builder,
         order: (column: string, options?: { ascending: boolean }) => {
           mocks.order(column, options);
-          return Promise.resolve({ error: null, data: table === "studio_members"
-            ? [{ user_id: "admin", profile: { full_name: "Administrator", avatar_url: null } }]
-            : [{ id: "lead", responsible_admin_id: "admin" }] });
+          return builder;
         },
+        then: response.then.bind(response),
       };
       return builder;
     });
@@ -31,7 +33,10 @@ describe("CRM Leads loading dependencies", () => {
     expect(result.currentUserId).toBe("admin");
     expect(result.leads[0].responsibleAdmin).toEqual(admins[0]);
     expect(mocks.from.mock.calls.map(([table]) => table).sort()).toEqual(["crm_leads", "studio_members"]);
-    expect(mocks.order).toHaveBeenCalledWith("updated_at", { ascending: false });
+    expect(mocks.order.mock.calls.filter(([column]) => column !== "joined_at")).toEqual([
+      ["created_at", { ascending: false }],
+      ["id", { ascending: false }],
+    ]);
   });
 
   it("keeps standalone callers and missing-membership behavior", async () => {

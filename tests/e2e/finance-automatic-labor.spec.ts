@@ -51,6 +51,7 @@ test("submitted work log automatically reaches Project Profitability as attribut
     await remindersReady;
     await page.getByRole("button", { name: en.WorkLog.entry, exact: true }).click();
     const log = page.getByRole("dialog", { name: en.WorkLog.title });
+    await log.getByRole("button", { name: en.WorkLog.listView, exact: true }).click();
     await chooseWorkDate(log, date);
     const row = log.locator(`[data-work-log-row="task:${fixture.taskId}"]`);
     await expect(row).toBeVisible();
@@ -99,6 +100,7 @@ test("current-month work appears as provisional labor without recognized payroll
     await remindersReady;
     await page.getByRole("button", { name: en.WorkLog.entry, exact: true }).click();
     const log = page.getByRole("dialog", { name: en.WorkLog.title });
+    await log.getByRole("button", { name: en.WorkLog.listView, exact: true }).click();
     await chooseWorkDate(log, workDate);
     const row = log.locator(`[data-work-log-row="task:${fixture.taskId}"]`);
     await expect(row).toBeVisible();

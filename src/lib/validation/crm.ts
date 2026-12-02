@@ -5,6 +5,9 @@ import { CRM_BUDGET_CURRENCIES } from "@/lib/crm-budget";
 import { normalizeUkrainianPhone, shouldFormatAsUkrainianPhone } from "@/lib/ukrainian-phone";
 
 export const CRM_LEAD_STATUSES = ["new", "contacted", "discussion", "proposal", "won", "lost", "invalid"] as const;
+export const CRM_ACTIVE_LEAD_STATUSES = CRM_LEAD_STATUSES.filter(
+  (status) => status !== "won" && status !== "lost" && status !== "invalid",
+);
 export const CRM_LEAD_INVALID_REASONS = ["not_submitted", "wrong_number", "spam", "duplicate", "other"] as const;
 export const CRM_LEAD_SOURCE_KEYS = ["website", "instagram", "facebook", "referral", "partner"] as const;
 export const RECRUITING_STAGES = ["new", "interview_scheduled", "interview_completed", "test_task", "decision"] as const;

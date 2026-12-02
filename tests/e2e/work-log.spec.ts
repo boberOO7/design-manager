@@ -64,7 +64,8 @@ test("day timeline keeps calendar blocks fixed and places tasks in free time", a
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
   const dateControl = log.getByLabel(uk.WorkLog.date, { exact: true });
   if (await dateControl.getAttribute("data-work-log-date") !== date) await chooseWorkDate(log, date);
-  await log.getByRole("button", { name: uk.WorkLog.timelineView, exact: true }).click();
+  await expect(log.getByRole("button", { name: uk.WorkLog.timelineView, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(log.getByRole("group", { name: uk.WorkLog.internalWork, exact: true })).toHaveCount(0);
   const busy = log.getByRole("article", { name: /Timeline planning meeting, 10:00–11:00/ });
   await busy.scrollIntoViewIfNeeded();
   await expect(busy).toBeVisible();
@@ -94,6 +95,7 @@ test("manual work defaults to personal tasks, searches other studio tasks, and k
   await page.goto(`/projects/${projectId}`);
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   const add = log.getByRole("button", { name: uk.WorkLog.addWork, exact: true });
   const picker = log.getByRole("combobox", { name: uk.WorkLog.chooseWork, exact: true });
   await add.click();
@@ -151,6 +153,7 @@ test("manual work defaults to personal tasks, searches other studio tasks, and k
   await saveWorkLog(log, true);
   await expect(log).toHaveCount(0);
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(ownRow.locator("[data-work-log-duration]")).toHaveText("00:10");
   const saved = await reviewer.client.from("work_log_entries").select("minutes").eq("task_id", ownId).eq("user_id", reviewer.id).throwOnError();
   expect(saved.data).toEqual([{ minutes: 10 }]);
@@ -185,6 +188,7 @@ test("today's task/review interaction → suggested rows → save → reopen/edi
 
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   const taskRow = log.locator(`[data-work-log-row="task:${fallbackTaskId}"]`);
   const reviewRow = log.locator('[data-work-log-row^="review:"]');
   await expect(taskRow).toBeVisible();
@@ -205,6 +209,7 @@ test("today's task/review interaction → suggested rows → save → reopen/edi
   await saveWorkLog(log, true);
   await expect(log).toHaveCount(0);
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(taskRow.locator("[data-work-log-duration]")).toHaveText("01:30");
   await expect(reviewRow.locator("[data-work-log-duration]")).toHaveText("00:30");
   await expect(log.locator("[data-work-log-total]")).toHaveText(total);
@@ -212,6 +217,7 @@ test("today's task/review interaction → suggested rows → save → reopen/edi
   await saveWorkLog(log, true);
   await expect(log).toHaveCount(0);
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(taskRow.locator("[data-work-log-duration]")).toHaveText("02:00");
   await expect(reviewRow.locator("[data-work-log-duration]")).toHaveText("00:30");
   await expect(log.locator("[data-work-log-total]")).toHaveText("3 год 15 хв");
@@ -230,6 +236,7 @@ test("today's task/review interaction → suggested rows → save → reopen/edi
     { activity_kind: "review", task_id: taskId, review_round_id: reviewRoundId, minutes: 37 },
   ] }).throwOnError();
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(taskRow.locator("[data-work-log-duration]")).toHaveText("13:15");
   await expect(reviewRow.locator("[data-work-log-duration]")).toHaveText("00:37");
   await taskRow.locator("[data-work-log-duration]").click();
@@ -286,12 +293,14 @@ test("weekly editor → save → historical edit → next-day reminder → catch
   const log = page.getByRole("dialog");
   const row = log.locator(`[data-work-log-row="task:${taskId}"]`);
   await entry.click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await chooseWorkDate(log, monday);
   await expect(log.getByLabel(uk.WorkLog.date, { exact: true })).toHaveAttribute("data-work-log-date", monday);
   await chooseDuration(log, row, "01", "00");
   await saveWorkLog(log, true);
   await expect(log).toHaveCount(0);
   await entry.click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await chooseWorkDate(log, monday);
   await expect(row.locator("[data-work-log-duration]")).toHaveText("01:00");
   await expect(log.locator(`[data-work-log-day="${monday}"]`)).toHaveAccessibleName(new RegExp(uk.WorkLog.completed));
@@ -335,6 +344,7 @@ test("weekly editor → save → historical edit → next-day reminder → catch
   const toast = page.locator("[data-work-log-reminder]");
   await expect(toast).toContainText(uk.WorkLog.missingYesterday);
   await toast.getByRole("button", { name: uk.WorkLog.fill, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(log.getByLabel(uk.WorkLog.date, { exact: true })).toHaveAttribute("data-work-log-date", wednesday);
   await expect(row.locator("[data-work-log-duration]")).toHaveText("00:00");
   await log.getByRole("button", { name: uk.WorkLog.close, exact: true }).click();
@@ -349,6 +359,7 @@ test("weekly editor → save → historical edit → next-day reminder → catch
   await expect(page.locator("[data-work-log-missing-count]")).toHaveText("2 дні");
   await expect(toast).toContainText(uk.WorkLog.missingYesterday);
   await toast.getByRole("button", { name: uk.WorkLog.fill, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(log).toHaveAccessibleName(uk.WorkLog.title);
   // A response captured before saving must not resurrect an obsolete reminder after catch-up.
   holdNextReminder = true;
@@ -391,9 +402,14 @@ test("single weekly editor keeps date switches stable, carries reviews, and bloc
   await signInLocalTestUser(page, reviewer);
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
+  const weekNavigation = log.getByRole("navigation", { name: uk.WorkLog.week, exact: true });
+  await expect(weekNavigation.getByRole("combobox", { name: uk.WorkLog.date, exact: true })).toBeVisible();
+  await expect(log.locator("header [data-work-log-date]")).toHaveCount(0);
+  await expect(weekNavigation.locator("[data-work-log-day]")).toHaveCount(7);
   const review = log.locator('[data-work-log-row^="review:"]');
   await expect(review).toBeVisible();
-  await expect(log.getByRole("group")).toHaveCount(0);
+  await expect(log.locator("[data-work-log-group]")).toHaveCount(0);
   await expect(log.getByRole("heading", { name: uk.WorkLog.title })).toBeVisible();
   const heading = await log.getByRole("heading", { name: uk.WorkLog.title, exact: true }).boundingBox(), close = await log.getByRole("button", { name: uk.WorkLog.close, exact: true }).boundingBox();
   if (!heading || !close) throw new Error("Expected header controls");
@@ -514,6 +530,7 @@ test("direct review group time → manual edit → save/reopen, partial selectio
   const entry = page.getByRole("button", { name: uk.WorkLog.entry, exact: true });
   await entry.click();
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   const reviews = log.getByRole("region", { name: uk.WorkLog.reviews, exact: true });
   const group = reviews.locator("[data-work-log-group]");
   const row = (index: number) => log.locator(`[data-work-log-row="review:${roundIds[index]}"]`);
@@ -585,6 +602,7 @@ test("direct review group time → manual edit → save/reopen, partial selectio
   await saveWorkLog(log, true);
   await expect(log).toHaveCount(0);
   await entry.click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(total).toHaveText("03:07");
   await expect(singleton.locator("[data-work-log-duration]")).toHaveText("00:10");
@@ -630,6 +648,7 @@ test("direct review group time → manual edit → save/reopen, partial selectio
   await saveWorkLog(log, true);
   await expect(log).toHaveCount(0);
   await entry.click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(total).toHaveText("03:09");
   await expect(log.locator("[data-work-log-total]")).toHaveText("4 год 4 хв");
   await expect(log.locator("[data-work-log-week-total]")).toHaveText("4 год 4 хв");
@@ -656,6 +675,23 @@ test("admin internal work persists while historical project entry creates no tas
   const open = page.getByRole("button", { name: uk.WorkLog.entry, exact: true });
   await open.click();
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  await expect(log.getByRole("button", { name: uk.WorkLog.timelineView, exact: true })).toHaveAttribute("aria-pressed", "true");
+  const internal = log.getByRole("group", { name: uk.WorkLog.internalWork, exact: true });
+  const internalSlots = [[uk.WorkLog.internal_team_walkthrough, 9], [uk.WorkLog.internal_studio_work, 10]] as const;
+  for (const [title, hour] of internalSlots) {
+    const activity = internal.getByRole("button", { name: title, exact: true });
+    await activity.click();
+    await expect(activity).toHaveAttribute("aria-pressed", "true");
+    await log.locator(`[data-work-log-slot="${hour}"]`).press("Enter");
+    await expect(log.getByRole("button", { name: new RegExp(`^${title}, `) })).toBeVisible();
+  }
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.close, exact: true }).click();
+  await open.click();
+  await expect(log.getByRole("button", { name: uk.WorkLog.timelineView, exact: true })).toHaveAttribute("aria-pressed", "true");
+  for (const [title] of internalSlots) await expect(log.getByRole("button", { name: new RegExp(`^${title}, `) })).toBeVisible();
+  await log.getByRole("button", { name: uk.WorkLog.discardDraft, exact: true }).click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(log.locator(`[data-work-log-row="task:${taskId}"]`)).toHaveCount(0);
   await expect(log.locator(`[data-work-log-row="task:${fallbackTaskId}"]`)).toHaveCount(0);
   const add = log.getByRole("button", { name: uk.WorkLog.internalWork, exact: true });
@@ -670,6 +706,7 @@ test("admin internal work persists while historical project entry creates no tas
   await expect(log.locator("[data-work-log-week-total]")).toHaveText("0 год 45 хв");
   await saveWorkLog(log, true);
   await open.click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(row.locator("[data-work-log-duration]")).toHaveText("00:45");
   await chooseDuration(log, row, "01", "30");
   await saveWorkLog(log);
@@ -693,6 +730,7 @@ test("admin internal work persists while historical project entry creates no tas
   await signInLocalTestUser(page, assignee);
   await page.goto(`/projects/${projectId}`);
   await open.click();
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   await expect(log.getByRole("button", { name: uk.WorkLog.internalWork, exact: true })).toHaveCount(0);
   expect((await page.request.put("/api/work-log", { data: { date: today, entries: [
     { activity_kind: "internal", internal_activity_type: "team_walkthrough", task_id: null, review_round_id: null, minutes: 45 },

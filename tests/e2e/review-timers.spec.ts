@@ -419,6 +419,7 @@ for (const action of ["approved", "rework"] as const) {
     expect(submitted.data).toEqual([]);
     await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
     const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+    await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
     await expect(log.locator("[data-work-log-row]")).not.toHaveCount(0);
     await expect(log.locator(`[data-work-log-row="review:${waiting.id}"]`)).toHaveCount(0);
     await log.getByRole("button", { name: uk.WorkLog.close, exact: true }).click();
@@ -478,6 +479,7 @@ test("individual review timer survives refresh, accumulates into Work Log, and p
   // Work Log editing changes the visible total while its timer baseline remains separate.
   await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
   const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  await log.getByRole("button", { name: uk.WorkLog.listView, exact: true }).click();
   const workRow = log.locator(`[data-work-log-row="review:${round.id}"]`);
   await expect(workRow.locator("[data-work-log-duration]")).toHaveText("00:03");
   await workRow.locator("[data-work-log-duration]").click();

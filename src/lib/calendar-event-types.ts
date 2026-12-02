@@ -1,4 +1,4 @@
-import { CalendarDays, MapPin, Plane, Presentation, UserRoundSearch, Users } from "lucide-react";
+import { CalendarDays, MapPin, Plane, Presentation, UserRoundMinus, UserRoundSearch, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { CalendarEventType } from "@/types/calendar";
 
@@ -41,6 +41,7 @@ export const CALENDAR_EVENT_TYPE_CONFIG: Record<CalendarEventType, CalendarEvent
 };
 
 export const CALENDAR_TASK_TONE = "border-[var(--ui-calendar-task-border)] bg-[var(--ui-calendar-task-surface)] text-[var(--ui-calendar-task-text)]";
+export const CALENDAR_TIME_OFF_ICON = UserRoundMinus;
 export const CALENDAR_APPROVED_TIME_OFF_TONE = "border-l-[var(--ui-success-accent)] bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]";
 
 /**

@@ -116,7 +116,8 @@ does not attest that a human accepted the preview.
   controls require operation contracts covering their side effects. Timer control
   can synchronize elapsed time and close or pause a session after eligibility
   changes. The manual Work Log actions use the existing day saver with explicit
-  timer checks.
+  timer checks. Timed entries must also respect the day's lunch. Lunch settings
+  and manual breaks are managed in StudioFlow.
 - **Task review.** Review decisions from a round with an active timer remain in
   StudioFlow because the canonical checkpoint records elapsed Work Log time at
   execution. Cancelling an underlying task completion remains a separate browser

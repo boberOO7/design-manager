@@ -5,8 +5,8 @@ import { isActivityChange, isActivityChanges } from "@/lib/project-activity";
 import { materializeStatisticsEvents, calendarStatisticsAssignments, STATISTICS_CALENDAR_TYPES, type StatisticsCalendarEvent } from "@/lib/statistics-calendar";
 import { summarizeDailyCalendarWork } from "@/lib/calendar-work-time";
 import type { Database } from "@/types/database.types";
-import { isValidTaskTimeBlocks, taskBlocksMinutes, taskTimeBlocksSchema, type TaskTimeBlock } from "@/lib/task-work-timeline";
-import { DEFAULT_WORKDAY_GUIDE, workdayGuideSchema } from "@/lib/workday-guide";
+import { isValidTaskTimeBlocks, taskBlocksMinutes, taskTimeBlockSchema, taskTimeBlocksSchema, type TaskTimeBlock } from "@/lib/task-work-timeline";
+import { DEFAULT_WORKDAY_GUIDE, formatDayMinute, MAX_LUNCH_MINUTES, workdayGuideSchema } from "@/lib/workday-guide";
 import { taskStageSchema } from "@/lib/task-stages";
 import { CALENDAR_EVENT_TYPES, TIME_OFF_REQUEST_TYPES } from "@/types/calendar";
 
@@ -39,10 +39,28 @@ export const workLogTimerSnapshotSchema = z.object({ entries: z.array(entryField
 const entrySchema = entryFields.refine(row => row.activity_kind === "internal"
   ? row.internal_activity_type !== null && row.task_id === null && row.review_round_id === null && !row.correction_id
   : row.internal_activity_type === null && row.task_id !== null && (row.activity_kind === "review") === (row.review_round_id !== null));
+
+export function isWithinLunchLimit(blocks: readonly TaskTimeBlock[]) {
+  return taskBlocksMinutes(blocks) <= MAX_LUNCH_MINUTES;
+}
+
+export function fixedLunchForDate(date: string, startMinute: number, endMinute: number): TaskTimeBlock {
+  const time = formatDayMinute(startMinute);
+  let startsAt: string;
+  try {
+    startsAt = zonedWallTimeToIso(`${date}T${time}`);
+  } catch {
+    // PostgreSQL resolves a skipped Kyiv wall time using the offset before the spring clock change.
+    const previous = zonedWallTimeToIso(`${addCalendarDays(date, -1)}T${time}`);
+    startsAt = new Date(Date.parse(previous) + 86_400_000).toISOString();
+  }
+  return { startsAt, endsAt: new Date(Date.parse(startsAt) + (endMinute - startMinute) * 60_000).toISOString() };
+}
+
 export const workLogInputSchema = z.object({
   date: z.iso.date(), entries: z.array(entrySchema), lunchBreaks: taskTimeBlocksSchema.optional(), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).optional(),
 }).refine(({ entries }) => new Set(entries.map(workLogRowKey)).size === entries.length)
-  .refine(({ date, lunchBreaks }) => !lunchBreaks || isValidTaskTimeBlocks(lunchBreaks, date, Number.POSITIVE_INFINITY))
+  .refine(({ date, lunchBreaks }) => !lunchBreaks || isValidTaskTimeBlocks(lunchBreaks, date, MAX_LUNCH_MINUTES))
   .refine(({ date, entries }) => entries.every(row => !row.time_blocks?.length
     || isValidTaskTimeBlocks(row.time_blocks, date, row.minutes)));
 
@@ -59,6 +77,7 @@ export const dailyWorkLogSchema = z.object({
   canLogInternalWork: z.boolean().default(false),
   busyBlocks: workLogBusyBlocksSchema.default([]),
   lunchBreaks: taskTimeBlocksSchema.default([]),
+  fixedLunch: taskTimeBlockSchema.nullable().optional(),
   workdayGuide: workdayGuideSchema.default(DEFAULT_WORKDAY_GUIDE),
   date: z.iso.date(), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).default({}), submittedAt: z.string().nullable(), rows: z.array(dailyRowSchema),
   calendar: z.object({ minutes: z.number().nonnegative(), categories: z.array(z.object({ eventType: z.enum(STATISTICS_CALENDAR_TYPES), minutes: z.number().nonnegative(), allDayCount: z.number() })) }),
