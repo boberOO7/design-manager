@@ -517,45 +517,16 @@ body,
   background: transparent;
 }
 
-/* Reveal only arriving events; the calendar grid stays still. */
-.calendar-events [data-instaload-arrival] {
-  animation: calendar-event-enter 200ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .calendar-events [data-instaload-arrival]:nth-child(2 of [data-instaload-arrival]),
-  .calendar-events [data-week-segment]:nth-child(2 of [data-week-segment]) [data-instaload-arrival] {
-    animation-delay: 30ms;
-  }
-
-  .calendar-events [data-instaload-arrival]:nth-child(n + 3 of [data-instaload-arrival]),
-  .calendar-events [data-week-segment]:nth-child(n + 3 of [data-week-segment]) [data-instaload-arrival] {
-    animation-delay: 60ms;
+@media (hover: hover) and (pointer: fine) {
+  [data-calendar-item-trigger]:hover:not(:focus-visible) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 48%, transparent);
   }
 }
 
-@keyframes calendar-event-enter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes calendar-event-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .calendar-events [data-instaload-arrival] {
-    animation-name: calendar-event-fade;
-    animation-delay: 0ms;
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) [data-calendar-item-trigger]:not(:focus-visible) {
+    transition: box-shadow 160ms ease;
   }
-}
-
-:root[data-motion="off"] .calendar-events [data-instaload-arrival],
-.calendar-events [data-instaload-arrival]:focus,
-.calendar-events [data-instaload-arrival]:active,
-.calendar-events [data-editing] [data-instaload-arrival] {
-  animation: none;
 }
 
 /* Keep the native hit area while painting only a slim thumb, without arrow buttons. */

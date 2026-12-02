@@ -427,6 +427,27 @@ describe("Hourly Week layout", () => {
 
 describe("Calendar filtering and identity", () => {
   it("keeps task deadlines off by default", () => { expect(DEFAULT_CALENDAR_FILTERS.taskDeadlines).toBe(false); expect(filterCalendarItems([task()], DEFAULT_CALENDAR_FILTERS, "u1")).toEqual([]); });
+  it("filters task deadlines, plan slots, and logged work by their respective owners", () => {
+    const ownLog = loggedWork();
+    const otherPlan: Extract<CalendarItem, { source: "task_plan_slot" }> = {
+      source: "task_plan_slot", key: "task_plan_slot:s1", id: "s1", title: "Task", taskId: "t1",
+      startDate: "2026-07-28", endDate: "2026-07-28", allDay: false,
+      startsAt: "2026-07-28T12:00:00.000Z", endsAt: "2026-07-28T13:00:00.000Z",
+      projectId: "p1", projectName: "Project", personIds: ["u2"], userId: "u2", minutes: 60,
+    };
+    const otherDeadline = task();
+    const event = calendarEvent();
+    const items = [ownLog, otherPlan, otherDeadline, event];
+    const filters = { ...DEFAULT_CALENDAR_FILTERS, taskDeadlines: true };
+    const visible = (patch: Partial<typeof filters>, userId = "u1") => new Set(filterCalendarItems(items, { ...filters, ...patch }, userId));
+
+    expect(visible({})).toEqual(new Set(items));
+    expect(visible({ otherTasks: false })).toEqual(new Set([ownLog, event]));
+    expect(visible({ ownTasks: false })).toEqual(new Set([otherPlan, otherDeadline, event]));
+    expect(visible({ otherTasks: false }, "u2")).toEqual(new Set([otherPlan, otherDeadline, event]));
+    expect(visible({ ownTasks: false, otherTasks: false })).toEqual(new Set([event]));
+    expect(visible({ otherTasks: false, loggedWork: false })).toEqual(new Set([event]));
+  });
   it("shows logged duration by date, and filters it by source, project, person, and owner", () => {
     const entry = loggedWork();
     expect(DEFAULT_CALENDAR_FILTERS.loggedWork).toBe(true);

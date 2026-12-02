@@ -160,6 +160,8 @@ export type CalendarFilters = {
   taskDeadlines: boolean;
   loggedWork: boolean;
   plannedWork: boolean;
+  ownTasks: boolean;
+  otherTasks: boolean;
   timeOff: boolean;
   birthdays: boolean;
   teamAnniversaries: boolean;

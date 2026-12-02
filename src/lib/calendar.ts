@@ -6,6 +6,8 @@ export const DEFAULT_CALENDAR_FILTERS: CalendarFilters = {
   taskDeadlines: false,
   loggedWork: true,
   plannedWork: true,
+  ownTasks: true,
+  otherTasks: true,
   timeOff: true,
   birthdays: true,
   teamAnniversaries: true,
@@ -257,6 +259,10 @@ export function filterCalendarItems(items: CalendarItem[], filters: CalendarFilt
     if (item.source === "task_deadline" && !filters.taskDeadlines) return false;
     if (item.source === "work_log_entry" && !filters.loggedWork) return false;
     if (item.source === "task_plan_slot" && !filters.plannedWork) return false;
+    if (item.source === "task_deadline" || item.source === "work_log_entry" || item.source === "task_plan_slot") {
+      const own = isCalendarItemRelevantToUser(item, currentUserId);
+      if (!(own ? filters.ownTasks : filters.otherTasks)) return false;
+    }
     if ((item.source === "time_off" || item.source === "time_off_request_admin") && !filters.timeOff) return false;
     if (item.source === "birthday" && !filters.birthdays) return false;
     if (item.source === "team_anniversary" && !filters.teamAnniversaries) return false;

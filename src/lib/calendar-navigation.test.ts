@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addCalendarDays, getCalendarRange } from "./calendar";
-import { getCalendarPendingCount, getCalendarWorkspaceRange, resolveCalendarSelection } from "./calendar-navigation";
+import { addCalendarDays, DEFAULT_CALENDAR_FILTERS, getCalendarRange } from "./calendar";
+import { getCalendarPendingCount, getCalendarWorkspaceRange, resolveCalendarFilters, resolveCalendarSelection, writeCalendarFilterParams } from "./calendar-navigation";
 import type { CalendarItem } from "@/types/calendar";
 
 const request = (startDate: string, endDate = startDate, status: "pending" | "approved" = "pending"): CalendarItem => ({
@@ -11,6 +11,31 @@ const request = (startDate: string, endDate = startDate, status: "pending" | "ap
 });
 
 describe("Calendar navigation coverage", () => {
+  it("round-trips every filter for a reload and a new visit without filter parameters", () => {
+    const filters = {
+      events: false, projectDeadlines: false, taskDeadlines: true, loggedWork: false, plannedWork: false,
+      ownTasks: false, otherTasks: false, timeOff: false, birthdays: false, teamAnniversaries: false,
+      salaryPayments: false, studioDaysOff: false, projectId: "project-id", personId: "person-id", mine: true,
+    };
+    const saved = writeCalendarFilterParams(new URLSearchParams(), filters, true).toString();
+    const url = writeCalendarFilterParams(new URLSearchParams("view=week&event=event-id&events=1&events=1"), filters, true);
+    expect(resolveCalendarFilters(new URLSearchParams(), saved, true)).toEqual(filters);
+    expect(resolveCalendarFilters(new URLSearchParams(url.toString()), "", true)).toEqual(filters);
+    expect(url.get("view")).toBe("week");
+    expect(url.get("event")).toBe("event-id");
+    expect(url.getAll("events")).toEqual(["0"]);
+  });
+
+  it("lets explicit links override saved filters, and resets to defaults", () => {
+    const saved = "events=0&tasks=1&otherTasks=0&project=project-id";
+    expect(resolveCalendarFilters(new URLSearchParams("date=2026-11-30&mine=1"), saved, true))
+      .toEqual({ ...DEFAULT_CALENDAR_FILTERS, mine: true });
+    expect(resolveCalendarFilters(new URLSearchParams("payments=1"), saved, false).salaryPayments).toBe(false);
+    const reset = writeCalendarFilterParams(new URLSearchParams(saved), DEFAULT_CALENDAR_FILTERS, true);
+    expect(reset.toString()).toBe("");
+    expect(resolveCalendarFilters(new URLSearchParams(), reset.toString(), true)).toEqual(DEFAULT_CALENDAR_FILTERS);
+  });
+
   it("covers every view for every anchor, including leap days and year boundaries", () => {
     for (let anchor = "2024-01-01"; anchor <= "2024-12-31"; anchor = addCalendarDays(anchor, 1)) {
       const loaded = getCalendarWorkspaceRange(anchor);

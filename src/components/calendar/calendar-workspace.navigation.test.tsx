@@ -32,6 +32,7 @@ const data: CalendarCoreData = {
 };
 const streams: Pick<CalendarDataStreams, "projects" | "people"> = { projects: new Promise(() => {}), people: new Promise(() => {}) };
 const pushState = vi.fn((_state: unknown, _unused: string, href: string) => { mocks.href = new URL(href, mocks.href).href; });
+const filterStorage = new Map<string, string>();
 function render(loading = false) {
   return renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={messages}>
     {loading
@@ -42,15 +43,33 @@ function render(loading = false) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  filterStorage.clear();
   mocks.href = "http://localhost/calendar?view=week&date=2026-11-30&person=user&tasks=1";
   vi.stubGlobal("window", {
     get location() { return new URL(mocks.href); },
     history: { pushState },
+    localStorage: { getItem: (key: string) => filterStorage.get(key) ?? null },
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("Calendar local view navigation", () => {
+  it("restores this account's filters on a fresh entry and keeps them when changing views", () => {
+    filterStorage.set("studioflow:calendar-filters:another-user", "events=0");
+    filterStorage.set("studioflow:calendar-filters:user", "daysOff=0&otherTasks=0");
+    mocks.href = "http://localhost/calendar?view=agenda&date=2026-11-30";
+    expect(render()).not.toContain("Day off 2026-11-30");
+
+    mocks.selectView("month");
+    const params = new URL(mocks.href).searchParams;
+    expect(params.get("daysOff")).toBe("0");
+    expect(params.get("otherTasks")).toBe("0");
+    expect(params.has("events")).toBe(false);
+
+    mocks.href = "http://localhost/calendar?view=agenda&date=2026-11-30&tasks=1";
+    expect(render()).toContain("Day off 2026-11-30");
+  });
+
   it("switches all tabs from one snapshot without router requests and preserves URL filters", () => {
     expect(render()).toContain('class="calendar-week-view relative"');
     mocks.selectView("month");
