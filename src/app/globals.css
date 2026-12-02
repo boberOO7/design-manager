@@ -64,6 +64,9 @@
   --ui-calendar-presentation-surface: #ffedd5;
   --ui-calendar-presentation-border: #c2410c;
   --ui-calendar-presentation-text: #9a3412;
+  --ui-calendar-task-surface: #e5edf5;
+  --ui-calendar-task-border: #547290;
+  --ui-calendar-task-text: #334e65;
   --ui-success-surface: #d1fae5;
   --ui-success-border: #059669;
   --ui-success-accent: #059669;
@@ -181,6 +184,9 @@
   --ui-calendar-presentation-surface: #431407;
   --ui-calendar-presentation-border: #fb923c;
   --ui-calendar-presentation-text: #fed7aa;
+  --ui-calendar-task-surface: #29374b;
+  --ui-calendar-task-border: #89a4c0;
+  --ui-calendar-task-text: #d1e0f1;
   --ui-success-surface: #064e3b;
   --ui-success-border: #10b981;
   --ui-success-accent: #10b981;

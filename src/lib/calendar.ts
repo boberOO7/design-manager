@@ -523,13 +523,15 @@ export function getTimedWeekSegments(items: CalendarItem[], dates: string[], tim
   });
 }
 
-export function getTimedWeekLayout(segments: TimedWeekSegment[], preferences?: { columns: ReadonlyMap<string, number>; activeItemId?: string }): TimedWeekLayoutSegment[] {
-  const byDate = new Map<string, TimedWeekSegment[]>();
+export function getTimedWeekLayout<Segment extends Pick<TimedWeekSegment, "itemId" | "segmentId" | "date" | "startMinute" | "endMinute">>(
+  segments: Segment[], preferences?: { columns: ReadonlyMap<string, number>; activeItemId?: string },
+): (Segment & { column: number; columnCount: number })[] {
+  const byDate = new Map<string, Segment[]>();
   for (const segment of segments) byDate.set(segment.date, [...(byDate.get(segment.date) ?? []), segment]);
   return [...byDate.values()].flatMap((daySegments) => {
     const ordered = [...daySegments].sort((left, right) => left.startMinute - right.startMinute || (right.endMinute - right.startMinute) - (left.endMinute - left.startMinute) || left.itemId.localeCompare(right.itemId));
-    const clusters: TimedWeekSegment[][] = [];
-    let cluster: TimedWeekSegment[] = [];
+    const clusters: Segment[][] = [];
+    let cluster: Segment[] = [];
     let clusterEnd = -1;
     for (const segment of ordered) {
       if (cluster.length && segment.startMinute >= clusterEnd) { clusters.push(cluster); cluster = []; clusterEnd = -1; }

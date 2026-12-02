@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Phone, SlidersHorizontal, MoreHorizontal, Palette, Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, Check, CircleCheck, Clock, ExternalLink, MoreHorizontal, Palette, Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { deleteContractor, deleteContractorCategory, renameContractorCategory, setContractorRecommendation, updateContractorCategoryColor } from "@/app/(app)/contractors/actions";
+import { ContractorCompactRow, ContractorDirectoryContact, ContractorRatingLabel, directoryWebsite } from "./contractor-directory-contact";
+import { ContractorFilterPanel } from "./contractor-filter-panel";
 import { ContractorBlacklistBadge } from "./contractor-feedback";
 import { defaultContractorView, useContractorDirectoryControls } from "./contractor-directory-controls";
 import { ContractorFormDialog } from "./contractor-form";
@@ -18,8 +20,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormField, Input } from "@/components/ui/form-field";
 import { Select, SelectItem } from "@/components/ui/select";
-import { CONTRACTOR_KINDS, displayContractorPhone } from "@/lib/contractor-profile";
-import { getCountryName } from "@/lib/countries";
+import { CONTRACTOR_KINDS } from "@/lib/contractor-profile";
+import { countCountryUsage, getCountryName, getCountryOptions } from "@/lib/countries";
 import { changeContractorCategoryFilter, contractorSortColumns, filterContractors, getContractorSubcategories, sortContractors, type ContractorDirectorySort } from "@/lib/contractor-subcategory-presentation";
 import { contractorCategoryColorKeys, getContractorCategoryBadgeClassName, getContractorCategoryColorLabel, type ContractorCategoryColorKey } from "@/lib/contractor-category-colors";
 import { useLocale } from "next-intl";
@@ -28,6 +30,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 const contractorLinkHitArea = "after:absolute after:inset-0 after:cursor-pointer after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--ui-focus)]";
 
 const filterOptionClassName = "h-11 grid-cols-[minmax(0,1fr)_1rem] py-2.5 sm:h-9 sm:py-1.5 [&>span:first-child]:order-last [&>span:last-child]:truncate";
+const categoryBadgeClassName = "inline-flex max-w-full min-w-0 items-center rounded-md px-2 py-0.5 text-xs font-medium leading-4";
 
 type ContractorCategoryOverride = { colorKey?: ContractorCategoryColorKey; name?: string };
 
@@ -50,7 +53,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
     is_recommended: contractor.cooperation_status === "verified" && (recommendationOverrides[contractor.id]?.updatedAt === contractor.updated_at ? recommendationOverrides[contractor.id].value : contractor.is_recommended),
     category: { ...contractor.category, ...categoryOverrides[contractor.category.id] },
   })), [categoryOverrides, initialContractors, recommendationOverrides]);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   const [view, updateView] = useContractorDirectoryControls();
   const { query, country, kind, city, segment, tag, blacklist, categoryId, subcategoryId, status, recommendedOnly, sort } = view;
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
@@ -67,7 +70,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
   const [deletingCategory, setDeletingCategory] = useState<ContractorCategory | null>(null);
   const [deleteCategoryError, setDeleteCategoryError] = useState("");
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
-  const [copiedContractorId, setCopiedContractorId] = useState<string | null>(null);
+  const [copiedContractorPhone, setCopiedContractorPhone] = useState<{ contractorId: string; phone: string } | null>(null);
   const copiedPhoneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -190,20 +193,32 @@ export function ContractorDirectory({ categories: initialCategories, contractors
   async function copyContractorPhone(contractorId: string, phone: string) {
     try {
       await navigator.clipboard.writeText(phone);
-      setCopiedContractorId(contractorId);
+      setCopiedContractorPhone({ contractorId, phone });
       if (copiedPhoneTimeoutRef.current) clearTimeout(copiedPhoneTimeoutRef.current);
-      copiedPhoneTimeoutRef.current = setTimeout(() => setCopiedContractorId(null), 1800);
+      copiedPhoneTimeoutRef.current = setTimeout(() => setCopiedContractorPhone(null), 1800);
     } catch (error) {
       console.error("Unable to copy contractor phone", error);
     }
   }
 
-  const activeFilterCount = [categoryId, subcategoryId, isAdmin && status, recommendedOnly, kind, city, segment, tag, blacklist].filter(Boolean).length;
+  const activeKind = CONTRACTOR_KINDS.find(value => value === kind);
+  const activeFilters = [
+    { field: t("profile.country"), value: country && (country === "missing" ? t("profile.withoutCountry") : getCountryName(country, locale)), clear: () => updateView({ country: "" }) },
+    { field: t("columns.category"), value: categories.find(category => category.id === categoryId)?.name ?? "", clear: () => changeCategoryFilter("") },
+    { field: t("columns.subcategory"), value: selectedFilterSubcategories.find(item => item.id === subcategoryId)?.name ?? "", clear: () => updateView({ subcategoryId: "" }) },
+    { field: t("profile.kind"), value: activeKind ? t(`profile.kindLabels.${activeKind}`) : "", clear: () => updateView({ kind: "" }) },
+    { field: t("profile.city"), value: city, clear: () => updateView({ city: "" }) },
+    { field: t("profile.segment"), value: segment, clear: () => updateView({ segment: "" }) },
+    { field: t("profile.tags"), value: tag, clear: () => updateView({ tag: "" }) },
+    { field: t("cooperation.label"), value: isAdmin && status ? t(`cooperation.${status}`) : "", clear: () => updateView({ status: "" }) },
+    { field: t("profile.manageBlacklist"), value: blacklist && t(blacklist === "only" ? "profile.blacklisted" : "profile.notBlacklisted"), clear: () => updateView({ blacklist: "" }) },
+    { field: t("recommendation.label"), value: recommendedOnly ? t("recommendation.only") : "", clear: () => updateView({ recommendedOnly: false }) },
+  ].filter(filter => filter.value);
   function values(items: (string | null)[]) {
     return [...new Set(items.filter((item): item is string => Boolean(item)))].sort((a, b) => a.localeCompare(b, locale));
   }
-  const countries = values(contractors.map((item) => item.country_code)).map((code) => ({ code, name: getCountryName(code, locale) }))
-    .sort((a, b) => a.name.localeCompare(b.name, locale));
+  const countryUsage = useMemo(() => countCountryUsage(initialContractors), [initialContractors]);
+  const countries = useMemo(() => getCountryOptions(locale, countryUsage).filter(({ code }) => countryUsage[code]), [locale, countryUsage]);
   function clearFilters() {
     updateView({ ...defaultContractorView, query, sort });
   }
@@ -214,7 +229,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
         <SelectItem value="">{t("allCategories")}</SelectItem>
         {categories.map(item => <SelectItem className={filterOptionClassName} key={item.id} value={item.id} textValue={item.name}>
           <span className="block min-w-0"><Tooltip content={item.name} onlyWhenTruncated="span">
-            <span className={`inline-flex max-w-full min-w-0 items-center rounded-md px-2 py-0.5 text-xs font-medium leading-5 ${getContractorCategoryBadgeClassName(item.colorKey)}`}>
+            <span className={`${categoryBadgeClassName} ${getContractorCategoryBadgeClassName(item.colorKey)}`}>
               <span className="min-w-0 truncate whitespace-nowrap">{item.name}</span>
             </span>
           </Tooltip></span>
@@ -259,33 +274,48 @@ export function ContractorDirectory({ categories: initialCategories, contractors
         <SelectItem value="exclude">{t("profile.notBlacklisted")}</SelectItem>
       </Select>
     </FormField>
-    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--ui-text-secondary)] sm:col-span-2">
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--ui-text-secondary)] sm:col-span-2 md:min-h-8">
       <input type="checkbox" checked={recommendedOnly} onChange={event => updateView({ recommendedOnly: event.target.checked })} className="size-4 accent-[var(--ui-focus)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]" />
       {t("recommendation.only")}
     </label>
   </>;
 
+  const filterControls = <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 md:py-3 md:[&_button[role=combobox]]:h-9">
+    <div className="grid min-w-0 gap-x-3 gap-y-2.5 sm:grid-cols-2">{filterFields}</div>
+    <div className="border-t border-[var(--ui-border)] pt-3">
+      <p className="mb-2 text-sm font-medium text-[var(--ui-text-secondary)]">{t("mobile.sortBy")}</p>
+      <div className="flex min-w-0 gap-2">
+        <Select aria-label={t("mobile.sortBy")} value={sort.column} onValueChange={value => { const column = contractorSortColumns.find((item) => item === value); if (column) updateView({ sort: { column, direction: column === "updated" || column === "rating" ? "desc" : "asc" } }); }}>
+          {contractorSortColumns.map(column => <SelectItem className={filterOptionClassName} key={column} value={column}>{sortLabel(column)}</SelectItem>)}
+        </Select>
+        <Button type="button" variant="outline" className="size-11 shrink-0 p-0 md:size-9" aria-label={common(sort.direction === "asc" ? "sortDescending" : "sortAscending")} aria-description={common(sort.direction === "asc" ? "sortedAscending" : "sortedDescending")} onClick={() => updateView({ sort: { ...sort, direction: sort.direction === "asc" ? "desc" : "asc" } })}>
+          {sort.direction === "asc" ? <ArrowUp className="size-4" aria-hidden="true" /> : <ArrowDown className="size-4" aria-hidden="true" />}
+        </Button>
+      </div>
+    </div>
+  </div>;
+
   return <>
     <div className="@container min-w-0 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
-      <div className="flex flex-wrap items-start gap-3 border-b border-[var(--ui-border-subtle)] p-4">
-        <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3 xl:w-auto xl:flex-1">
-          <label className={`${listToolbarSearchClassName} col-span-2 sm:w-72`}>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-[var(--ui-border-subtle)] p-3 @min-[22rem]:gap-2 sm:gap-3">
+        <div className="contents @min-[49rem]:flex @min-[49rem]:min-w-0 @min-[49rem]:flex-1 @min-[49rem]:items-center @min-[49rem]:gap-3">
+          <label className={`${listToolbarSearchClassName} max-w-none basis-full @min-[49rem]:w-56 @min-[49rem]:basis-auto @min-[60rem]:w-72`}>
             <span className="sr-only">{t("searchLabel")}</span>
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-text-muted)]" />
             <Input value={query} onChange={(event) => updateView({ query: event.target.value })} className="pl-9" placeholder={t("searchPlaceholder")} type="search" />
           </label>
-          <Select aria-label={t("profile.country")} className="w-full sm:w-48" value={country}
+          <Select aria-label={t("profile.country")} popoverClassName="min-w-52" className="w-auto min-w-0 flex-1 @max-[32rem]:grid-cols-[minmax(0,1fr)_1.25rem] @max-[32rem]:[&>span:first-child]:px-2 @max-[32rem]:[&>span:last-child]:w-5 @max-[32rem]:[&>span:last-child]:border-0 @min-[49rem]:w-40 @min-[49rem]:flex-none @min-[60rem]:w-48" value={country}
             onValueChange={country => updateView({ country })} searchPlaceholder={t("profile.searchOptions")}>
             <SelectItem className={filterOptionClassName} value="">{t("profile.allCountries")}</SelectItem>
-            {countries.map(({ code, name }) => <SelectItem className={filterOptionClassName} key={code} value={code}>{name}</SelectItem>)}
+            {countries.map(({ code, label }) => <SelectItem className={filterOptionClassName} key={code} value={code}>{label}</SelectItem>)}
             {contractors.some((item) => !item.country_code) ? <SelectItem className={filterOptionClassName} value="missing">{t("profile.withoutCountry")}</SelectItem> : null}
           </Select>
-          <Button type="button" variant="outline" aria-label={t("mobile.filters")} onClick={() => setFiltersOpen(true)} className="h-11 gap-2 px-3">
-            <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />{t("mobile.filtersShort")}{activeFilterCount ? <span className="ui-numeric text-xs">{activeFilterCount}</span> : null}
-          </Button>
+          <ContractorFilterPanel triggerRef={filterTrigger} activeCount={activeFilters.length} resultCount={visible.length} onReset={clearFilters}>
+            {filterControls}
+          </ContractorFilterPanel>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {canEdit ? <Button type="button" onClick={openCreate} className="h-11 gap-2"><Plus className="size-4 shrink-0" aria-hidden="true" />{t("add")}</Button> : null}
+        <div className="contents @min-[49rem]:flex @min-[49rem]:shrink-0 @min-[49rem]:items-center @min-[49rem]:gap-2">
+          {canEdit ? <Button type="button" onClick={openCreate} aria-label={t("add")} title={t("add")} className="size-11 gap-2 p-0 @min-[32rem]:w-auto @min-[32rem]:px-4"><Plus className="size-4 shrink-0" aria-hidden="true" /><span className="hidden @min-[32rem]:inline">{t("add")}</span></Button> : null}
           {isAdmin ? <Popover.Root open={categoryMenuOpen} onOpenChange={setCategoryMenuOpen}>
             <Popover.Trigger asChild>
               <Button type="button" variant="outline" className="size-11 shrink-0 border-[var(--ui-border)] p-0 data-[state=open]:bg-[var(--ui-surface-muted)]" aria-label={manageCategoriesLabel}>
@@ -302,98 +332,79 @@ export function ContractorDirectory({ categories: initialCategories, contractors
           </Popover.Root> : null}
         </div>
       </div>
+      {activeFilters.length > 0 ? <div role="group" aria-label={t("activeFilters")} className="flex min-w-0 flex-wrap gap-1.5 border-b border-[var(--ui-border-subtle)] px-3 py-2">
+        {activeFilters.map(({ field, value, clear }) => <button key={field} type="button"
+          aria-label={t("removeFilter", { field, value })} title={t("removeFilter", { field, value })}
+          className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-md bg-[var(--ui-surface-muted)] px-2 text-xs font-medium text-[var(--ui-text-secondary)] transition-colors hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none sm:min-h-7"
+          onClick={event => {
+            const next = event.currentTarget.nextElementSibling ?? event.currentTarget.previousElementSibling;
+            clear();
+            (next instanceof HTMLButtonElement ? next : filterTrigger.current)?.focus();
+          }}>
+          <span className="truncate">{value}</span><X className="size-3 shrink-0" aria-hidden="true" />
+        </button>)}
+      </div> : null}
       {recommendationError ? <p role="alert" className="px-4 py-2 text-sm text-[var(--ui-danger-text)]">{recommendationError}</p> : null}
 
       {visible.length ? <>
-        <ul className="grid min-w-0 grid-cols-1 gap-3 rounded-b-[var(--ui-radius-panel)] bg-[var(--ui-surface-subtle)] p-3 @min-[49rem]:hidden">
-          {visible.map(contractor => <li key={contractor.id} className="relative isolate min-w-0 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 transition-colors duration-150 focus-within:border-[var(--ui-border-strong)] hover:border-[var(--ui-border-strong)] motion-reduce:transition-none">
-            <ContractorMobileCard contractor={contractor} />
-          </li>)}
+        <ul className="min-w-0 divide-y divide-[var(--ui-border-subtle)] @min-[49rem]:hidden">
+          {visible.map(contractor => <ContractorCompactRow key={contractor.id} contractor={contractor} query={query} />)}
         </ul>
-        <div className="hidden overflow-x-auto rounded-b-[var(--ui-radius-panel)] @min-[49rem]:block">
-        <table className="w-full min-w-[48rem] table-fixed text-left text-sm">
+        <div className="hidden @min-[49rem]:block">
+        <table className="w-full table-fixed text-left text-sm">
           <colgroup>
-            <col className="w-11" />
-            <col className="w-[26%]" />
-            <col className="w-[24%]" />
-            <col className="w-[17%]" />
+            <col className="w-10" />
+            <col className="w-[20%]" />
+            <col className="w-[20%] @min-[68rem]:w-[24%]" />
+            <col className="w-[11%] @min-[68rem]:w-[12%]" />
             <col />
-            {canEdit ? <col className="w-24" /> : null}
+            <col className="w-14 @min-[68rem]:w-[15%]" />
+            {canEdit ? <col className={isAdmin ? "w-[4.75rem]" : "w-11"} /> : null}
           </colgroup>
           <thead className="border-b border-[var(--ui-border-subtle)] bg-[var(--ui-surface-subtle)] text-xs font-medium text-[var(--ui-text-muted)] [&_th]:font-medium">
-            <tr><th scope="col" className="px-2 py-1"><span className="sr-only">{t("recommendation.label")}</span></th>{sortHeader("name")}{sortHeader("category")}{sortHeader("country")}<th scope="col" className="px-3 py-1">{t("profile.contacts")}</th>{canEdit ? <th scope="col" className="px-2 py-1 text-right"><span className="sr-only">{t("actions")}</span></th> : null}</tr>
+            <tr><th scope="col" className="px-2 py-1"><span className="sr-only">{t("recommendation.label")}</span></th>{sortHeader("name")}{sortHeader("category")}{sortHeader("country")}<th scope="col" className="px-3 py-1">{t("profile.contacts")}</th><th scope="col" className="px-3 py-1">{t("form.website")}</th>{canEdit ? <th scope="col" className="px-2 py-1 text-right"><span className="sr-only">{t("actions")}</span></th> : null}</tr>
           </thead>
           <tbody>
-            {visible.map((contractor) => <tr key={contractor.id} className="relative isolate h-14 border-b border-[var(--ui-border-subtle)] align-middle transition-[background-color] duration-200 last:border-b-0 hover:bg-[var(--ui-surface-subtle)] focus-within:bg-[var(--ui-surface-subtle)] motion-reduce:transition-none">
-              <td className="w-12 align-middle px-2 py-2"><Tooltip content={contractor.cooperation_status === "prospective" ? t("recommendation.prospective") : isAdmin ? t(contractor.is_recommended ? "recommendation.remove" : "recommendation.add", { name: contractor.name }) : t(contractor.is_recommended ? "recommendation.yes" : "recommendation.no")}>
+            {visible.map((contractor) => <tr key={contractor.id} data-contractor-row className="group/row relative isolate h-11 border-b border-[var(--ui-border-subtle)] align-middle transition-[background-color] duration-200 last:border-b-0 hover:bg-[var(--ui-surface-subtle)] focus-within:bg-[var(--ui-surface-subtle)] motion-reduce:transition-none">
+              <td className="align-middle pl-2 pr-0 py-0"><Tooltip content={contractor.cooperation_status === "prospective" ? t("recommendation.prospective") : isAdmin ? t(contractor.is_recommended ? "recommendation.remove" : "recommendation.add", { name: contractor.name }) : t(contractor.is_recommended ? "recommendation.yes" : "recommendation.no")}>
                 {isAdmin ? <button type="button" aria-label={t(contractor.is_recommended ? "recommendation.remove" : "recommendation.add", { name: contractor.name })} aria-pressed={contractor.is_recommended} aria-disabled={contractor.cooperation_status === "prospective" || savingRecommendations.has(contractor.id)} aria-busy={savingRecommendations.has(contractor.id)} className={`relative z-10 flex size-8 items-center justify-center rounded-[var(--ui-radius-control)] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none ${contractor.cooperation_status === "prospective" ? "cursor-not-allowed text-[var(--ui-text-muted)]" : contractor.is_recommended ? "text-[var(--ui-warning-text)] hover:bg-[var(--ui-surface-muted)]" : "text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)]"}`} onClick={(event) => { event.stopPropagation(); void toggleRecommendation(contractor); }}>
                   <Star aria-hidden="true" className="size-4" fill={contractor.is_recommended ? "currentColor" : "none"} />
                   {savingRecommendations.has(contractor.id) ? <span role="status" className="sr-only">{t("recommendation.saving", { name: contractor.name })}</span> : null}
                 </button> : <span tabIndex={0} role="img" aria-label={t(contractor.is_recommended ? "recommendation.yes" : "recommendation.no")} className={`relative z-10 flex size-8 items-center justify-center rounded-[var(--ui-radius-control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${contractor.is_recommended ? "text-[var(--ui-warning-text)]" : "text-[var(--ui-text-muted)]"}`}><Star aria-hidden="true" className="size-4" fill={contractor.is_recommended ? "currentColor" : "none"} /></span>}
               </Tooltip></td>
-              <td className="align-middle px-3 py-2 font-semibold text-[var(--ui-text)]">
-                <Link href={`/contractors/${contractor.id}`} className={`inline-flex max-w-full items-center gap-1.5 rounded-sm [overflow-wrap:anywhere] ${contractorLinkHitArea}`}>
-                  <span className="min-w-0">{contractor.name}</span>
-                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-[var(--ui-text-muted)]" />
-                </Link>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-normal text-[var(--ui-text-muted)]">{t(`cooperation.${contractor.cooperation_status}`)}</span>
-                  <ContractorRatingLabel contractor={contractor} />
-                  {contractor.blacklist_reason ? <ContractorBlacklistBadge>{t("profile.blacklisted")}</ContractorBlacklistBadge> : null}
+              <td className="min-w-0 px-3 py-0 align-middle">
+                <DirectoryIdentity contractor={contractor} />
+              </td>
+              <td className="min-w-0 px-3 py-0 align-middle">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span title={contractor.category.name} className={`${categoryBadgeClassName} ${getContractorCategoryBadgeClassName(contractor.category.colorKey)}`}>
+                    <span className="min-w-0 truncate">{contractor.category.name}</span>
+                  </span>
+                  {contractor.subcategory ? <span className="min-w-0 truncate text-xs text-[var(--ui-text-muted)]" title={contractor.subcategory.name}>{contractor.subcategory.name}</span> : null}
                 </div>
               </td>
-              <td className="align-middle px-3 py-2"><div className="flex flex-wrap gap-1 text-xs">
-                <span className={`max-w-full rounded-md px-2 py-0.5 font-medium leading-5 [overflow-wrap:anywhere] ${getContractorCategoryBadgeClassName(contractor.category.colorKey)}`}>{contractor.category.name}</span>
-                {contractor.subcategory ? <span className="max-w-full rounded-md bg-[var(--ui-surface-muted)] px-2 py-0.5 leading-5 text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{contractor.subcategory.name}</span> : null}
-              </div></td>
-              <td className="align-middle px-3 py-2 text-sm">
-                {contractor.country_code ? <span className="block">{getCountryName(contractor.country_code, locale)}</span> : null}
-                {contractor.city || contractor.kind ? <span className="block text-xs text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{[contractor.city, contractor.kind ? t(`profile.kindLabels.${contractor.kind}`) : null].filter(Boolean).join(" · ")}</span> : null}
-                {!contractor.country_code && !contractor.city && !contractor.kind ? "—" : null}
+              <td className="min-w-0 px-3 py-0 align-middle">
+                <span className="block truncate text-[13px] leading-[18px] text-[var(--ui-text-secondary)]">
+                  {contractor.country_code ? getCountryName(contractor.country_code, locale) : contractor.city || <span className="text-[var(--ui-text-muted)]">—</span>}
+                </span>
+                {((contractor.city && contractor.country_code) || contractor.kind) && <span className="block truncate text-xs leading-4 text-[var(--ui-text-muted)]">
+                  {[contractor.country_code && contractor.city, contractor.kind && t(`profile.kindLabels.${contractor.kind}`)].filter(Boolean).join(" · ")}
+                </span>}
               </td>
-              <td className="align-middle px-3 py-2 text-[var(--ui-text-secondary)]">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-                  {contractor.phone ? <><span className="ui-numeric text-sm">{displayContractorPhone(contractor.phone)}</span>
-                    <button type="button" aria-label={copiedContractorId === contractor.id ? t("phoneCopied") : t("copyPhone", { phone: displayContractorPhone(contractor.phone) })}
-                      className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-control)] text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
-                      onClick={() => { if (contractor.phone) void copyContractorPhone(contractor.id, contractor.phone); }}>{copiedContractorId === contractor.id ? <Check aria-hidden="true" className="size-4 text-[var(--ui-success-text)]" /> : <Copy aria-hidden="true" className="size-4" />}</button>
-                    <span role="status" className="sr-only">{copiedContractorId === contractor.id ? t("phoneCopied") : ""}</span></> : null}
-                {contractor.website_url ? <a href={contractor.website_url} target="_blank" rel="noopener noreferrer" aria-label={t("openLink", { name: contractor.name })}
-                  className="relative z-10 inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-[var(--ui-radius-control)] px-2 text-xs text-[var(--ui-text-secondary)] transition-colors hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none">
-                  <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{contractorWebsiteLabel(contractor.website_url)}</span>
-                </a> : null}
-                </div>
-                {contractor.emails[0] ? <a href={`mailto:${contractor.emails[0]}`} className="relative z-10 block w-fit max-w-full rounded-sm text-xs text-[var(--ui-text-secondary)] [overflow-wrap:anywhere] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none">{contractor.emails[0]}</a> : null}
-                {!contractor.phone && !contractor.website_url && !contractor.emails.length ? "—" : null}
+              <td className="min-w-0 px-3 py-0 align-middle">
+                <ContractorDirectoryContact contractor={contractor} query={query}
+                  copiedPhone={copiedContractorPhone?.contractorId === contractor.id ? copiedContractorPhone.phone : null}
+                  onCopy={phone => void copyContractorPhone(contractor.id, phone)} />
               </td>
-              {canEdit ? <td className="align-middle px-2 py-2"><div className="flex justify-end gap-1"><Tooltip content={t("edit")}><Button type="button" variant="ghost" size="sm" className="relative z-10 size-9 shrink-0 p-0 text-[var(--ui-text-muted)] transition-colors duration-150 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:bg-[var(--ui-surface-muted)] focus-visible:text-[var(--ui-text)] motion-reduce:transition-none" aria-label={t("editAria", { name: contractor.name })} onClick={() => openEdit(contractor)}><Pencil className="size-4" aria-hidden="true" /></Button></Tooltip>{isAdmin ? <Tooltip content={t("delete")}><Button type="button" variant="ghost" size="sm" aria-label={t("deleteAria", { name: contractor.name })} className="relative z-10 size-9 shrink-0 p-0 text-[var(--ui-text-muted)] transition-colors duration-150 hover:bg-[var(--ui-danger-surface)] hover:text-[var(--ui-danger-text)] focus-visible:bg-[var(--ui-danger-surface)] focus-visible:text-[var(--ui-danger-text)] motion-reduce:transition-none" onClick={() => { setDeleteError(""); setDeleting(contractor); }}><Trash2 className="size-4" aria-hidden="true" /></Button></Tooltip> : null}</div></td> : null}
+              <td className="min-w-0 px-3 py-0 align-middle"><DirectoryWebsite contractor={contractor} /></td>
+              {canEdit ? <td className="align-middle pl-0 pr-2 py-0"><div className="flex justify-end pointer-fine:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 transition-opacity duration-150 motion-reduce:transition-none"><Tooltip content={t("edit")}><Button type="button" variant="ghost" size="sm" className="relative z-10 size-8 shrink-0 p-0 text-[var(--ui-text-muted)] transition-colors duration-150 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:bg-[var(--ui-surface-muted)] focus-visible:text-[var(--ui-text)] motion-reduce:transition-none" aria-label={t("editAria", { name: contractor.name })} onClick={() => openEdit(contractor)}><Pencil className="size-4" aria-hidden="true" /></Button></Tooltip>{isAdmin ? <Tooltip content={t("delete")}><Button type="button" variant="ghost" size="sm" aria-label={t("deleteAria", { name: contractor.name })} className="relative z-10 size-8 shrink-0 p-0 text-[var(--ui-text-muted)] transition-colors duration-150 hover:bg-[var(--ui-danger-surface)] hover:text-[var(--ui-danger-text)] focus-visible:bg-[var(--ui-danger-surface)] focus-visible:text-[var(--ui-danger-text)] motion-reduce:transition-none" onClick={() => { setDeleteError(""); setDeleting(contractor); }}><Trash2 className="size-4" aria-hidden="true" /></Button></Tooltip> : null}</div></td> : null}
             </tr>)}
           </tbody>
         </table>
       </div></> : <EmptyState title={contractors.length ? t("empty.filteredTitle") : t("empty.title")} description={contractors.length ? t("empty.filteredDescription") : t("empty.description")} className="m-4" action={contractors.length ? <Button type="button" size="sm" variant="outline" onClick={() => updateView({ ...defaultContractorView, sort })}>{t("profile.clearSearch")}</Button> : undefined} />}
     </div>
 
-    <Dialog compact className="h-auto sm:max-w-[36rem]" isOpen={filtersOpen} onRequestClose={() => setFiltersOpen(false)} closeLabel={t("close")} title={t("mobile.filters")}>
-      <div className="min-h-0 space-y-4 overflow-y-auto p-4">
-        <div className="grid min-w-0 gap-x-3 gap-y-2.5 sm:grid-cols-2">{filterFields}</div>
-        <div className="border-t border-[var(--ui-border)] pt-4">
-          <p className="mb-2 text-sm font-medium text-[var(--ui-text-secondary)]">{t("mobile.sortBy")}</p>
-          <div className="flex min-w-0 gap-2">
-            <Select aria-label={t("mobile.sortBy")} value={sort.column} onValueChange={value => { const column = contractorSortColumns.find((item) => item === value); if (column) updateView({ sort: { column, direction: column === "updated" || column === "rating" ? "desc" : "asc" } }); }}>
-              {contractorSortColumns.map(column => <SelectItem className={filterOptionClassName} key={column} value={column}>{sortLabel(column)}</SelectItem>)}
-            </Select>
-            <Button type="button" variant="outline" className="size-11 shrink-0 p-0" aria-label={common(sort.direction === "asc" ? "sortDescending" : "sortAscending")} aria-description={common(sort.direction === "asc" ? "sortedAscending" : "sortedDescending")} onClick={() => updateView({ sort: { ...sort, direction: sort.direction === "asc" ? "desc" : "asc" } })}>
-              {sort.direction === "asc" ? <ArrowUp className="size-4" aria-hidden="true" /> : <ArrowDown className="size-4" aria-hidden="true" />}
-            </Button>
-          </div>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--ui-border)] px-4 py-1.5">
-        <Button type="button" size="compact" variant="ghost" disabled={!activeFilterCount && !country} onClick={clearFilters}>{t("profile.clearFilters")}</Button>
-        <Button type="button" size="compact" onClick={() => setFiltersOpen(false)}>{t("mobile.showResults", { count: visible.length })}</Button>
-      </div>
-    </Dialog>
-    <ContractorFormDialog key={`${formMode}-${selected?.id ?? "new"}`} categories={categories} contractor={formMode === "edit" ? selected : null} isAdmin={isAdmin} isOpen={formMode !== null} mode={formMode ?? "create"} onClose={() => setFormMode(null)} onSuccess={(id) => { setFormMode(null); if (formMode === "create") router.push(`/contractors/${id}`); else router.refresh(); }} />
+    <ContractorFormDialog countryUsage={countryUsage} key={`${formMode}-${selected?.id ?? "new"}`} categories={categories} contractor={formMode === "edit" ? selected : null} isAdmin={isAdmin} isOpen={formMode !== null} mode={formMode ?? "create"} onClose={() => setFormMode(null)} onSuccess={(id) => { setFormMode(null); if (formMode === "create") router.push(`/contractors/${id}`); else router.refresh(); }} />
     <Dialog compact className="sm:max-w-md" closeDisabled={isDeleting} closeLabel={t("close")} description={deleting ? t("deleteDialog.description", { name: deleting.name }) : undefined} isOpen={Boolean(deleting)} onRequestClose={(reason) => { if (reason !== "outside" && !isDeleting) setDeleting(null); }} title={t("deleteDialog.title")}>
       <div className="p-4"><p className="text-sm text-[var(--ui-text-secondary)]">{t("deleteDialog.notice")}</p>{deleteError ? <p role="alert" className="mt-3 text-sm text-[var(--ui-danger-text)]">{deleteError}</p> : null}<div className="mt-4 flex justify-end gap-2"><Button type="button" variant="outline" disabled={isDeleting} onClick={() => setDeleting(null)}>{t("cancel")}</Button><Button type="button" className="bg-[var(--ui-danger-text)] text-white hover:bg-[var(--ui-danger-text)]/90" disabled={isDeleting} onClick={confirmDelete}>{isDeleting ? t("deleting") : t("delete")}</Button></div></div>
     </Dialog>
@@ -424,56 +435,31 @@ export function ContractorDirectory({ categories: initialCategories, contractors
   </>;
 }
 
-function ContractorMobileMetadata({ contractor }: { contractor: Contractor }) {
+function DirectoryIdentity({ contractor }: { contractor: Contractor }) {
   const t = useTranslations("Contractors");
-  return <div className="space-y-2">
-    <div className="flex min-w-0 flex-wrap items-start gap-1.5 text-xs leading-5">
-      <span className={`max-w-full break-words rounded-md px-2 py-0.5 ${getContractorCategoryBadgeClassName(contractor.category.colorKey)}`}>{contractor.category.name}</span>
-      {contractor.subcategory ? <span className="max-w-full break-words rounded-md bg-[var(--ui-surface-muted)] px-2 py-0.5 text-[var(--ui-text-secondary)]">{contractor.subcategory.name}</span> : null}
-    </div>
-    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--ui-text-muted)]">
-      <span className="inline-flex items-center gap-1.5">{contractor.cooperation_status === "verified" ? <CircleCheck className="size-3.5 text-[var(--ui-success-text)]" aria-hidden="true" /> : <Clock className="size-3.5" aria-hidden="true" />}{t(`cooperation.${contractor.cooperation_status}`)}</span>
-      <ContractorRatingLabel contractor={contractor} />
-      {contractor.is_recommended ? <span className="inline-flex items-center gap-1.5 text-[var(--ui-warning-text)]"><Star className="size-3.5" fill="currentColor" aria-hidden="true" />{t("recommendation.label")}</span> : null}
-    </div>
+  const status = t(`cooperation.${contractor.cooperation_status}`);
+  return <div className="flex min-w-0 items-center gap-1.5">
+    <Link href={`/contractors/${contractor.id}`} title={contractor.name}
+      className={`min-w-0 truncate text-sm font-semibold leading-[18px] text-[var(--ui-text)] ${contractorLinkHitArea}`}>{contractor.name}</Link>
+    <span role="img" aria-label={status} title={status} className="shrink-0">
+      {contractor.cooperation_status === "verified" ? <CircleCheck className="size-3 text-[var(--ui-text-muted)]" aria-hidden="true" />
+        : <Clock className="size-3 text-[var(--ui-warning-text)]" aria-hidden="true" />}
+    </span>
+    {contractor.blacklist_reason ? <span className="shrink-0 whitespace-nowrap" title={t("profile.blacklisted")}><ContractorBlacklistBadge>
+      <Ban aria-hidden="true" className="size-3 @min-[80rem]:hidden" />
+      <span className="sr-only @min-[80rem]:not-sr-only">{t("profile.blacklisted")}</span>
+    </ContractorBlacklistBadge></span> : null}
+    <ContractorRatingLabel contractor={contractor} />
   </div>;
 }
 
-function ContractorMobileCard({ contractor }: { contractor: Contractor }) {
+function DirectoryWebsite({ contractor }: { contractor: Contractor }) {
   const t = useTranslations("Contractors");
-  const locale = useLocale();
-  return <article className="min-w-0 space-y-2">
-    <Link href={`/contractors/${contractor.id}`} className={`flex min-h-8 w-full items-start justify-between gap-3 py-1 text-left after:rounded-[var(--ui-radius-control)] ${contractorLinkHitArea}`}>
-      <h2 className="min-w-0 break-words text-sm font-semibold leading-5 text-[var(--ui-text)]">{contractor.name}</h2><ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
-    </Link>
-    {contractor.blacklist_reason ? <ContractorBlacklistBadge>{t("profile.blacklisted")}</ContractorBlacklistBadge> : null}
-    <ContractorMobileMetadata contractor={contractor} />
-    {contractor.country_code || contractor.city || contractor.kind ? <p className="text-xs text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">
-      {[contractor.city, contractor.country_code ? getCountryName(contractor.country_code, locale) : null, contractor.kind ? t(`profile.kindLabels.${contractor.kind}`) : null].filter(Boolean).join(" · ")}
-    </p> : null}
-    {contractor.phone || contractor.website_url ? <div className="flex min-w-0 items-center gap-2">
-      {contractor.phone ? <a href={`tel:${contractor.phone}`} className="relative z-10 flex min-h-11 w-fit min-w-0 items-center gap-2 rounded-[var(--ui-radius-control)] px-1 text-sm font-medium text-[var(--ui-text-secondary)] transition-colors duration-200 hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><Phone className="size-4 shrink-0" aria-hidden="true" /><span className="ui-numeric break-words">{displayContractorPhone(contractor.phone)}</span></a> : null}
-      {contractor.website_url ? <a href={contractor.website_url} target="_blank" rel="noopener noreferrer" aria-label={t("openLink", { name: contractor.name })} className="relative z-10 flex min-h-11 min-w-0 items-center gap-2 rounded-[var(--ui-radius-control)] px-2 text-sm text-[var(--ui-text-secondary)] transition-colors duration-200 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none"><ExternalLink className="size-4 shrink-0" aria-hidden="true" /><span className="max-w-[14rem] truncate">{contractorWebsiteLabel(contractor.website_url)}</span></a> : null}
-    </div> : null}
-    {contractor.emails[0] ? <a className="relative z-10 block w-fit max-w-full rounded-sm text-sm text-[var(--ui-text-secondary)] [overflow-wrap:anywhere] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none" href={`mailto:${contractor.emails[0]}`}>{contractor.emails[0]}</a> : null}
-  </article>;
-}
-
-function contractorWebsiteLabel(value: string) {
-  try {
-    return new URL(value).hostname.replace(/^www\./u, "");
-  } catch {
-    return value;
-  }
-}
-
-function ContractorRatingLabel({ contractor }: { contractor: Contractor }) {
-  const locale = useLocale();
-  const t = useTranslations("Contractors.profile");
-  if (!contractor.rating) return null;
-  const score = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(contractor.rating.average_score);
-  return <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ui-text-secondary)]">
-    <Star aria-hidden="true" className="size-3 text-[var(--ui-warning-text)]" />
-    <span className="ui-numeric">{score}</span><span className="ui-numeric text-[var(--ui-text-muted)]" aria-hidden="true">({contractor.rating.rating_count})</span><span className="sr-only">{t("ratingCount", { count: contractor.rating.rating_count })}</span>
-  </span>;
+  const website = directoryWebsite(contractor.website_url);
+  if (!website) return <span className="text-xs text-[var(--ui-text-muted)]">—</span>;
+  return <a href={website.href} title={website.label} target="_blank" rel="noopener noreferrer" aria-label={t("openLink", { name: contractor.name })}
+    className="relative z-10 inline-flex h-8 min-w-8 max-w-full items-center justify-center gap-1.5 rounded px-1.5 align-middle text-[13px] text-[var(--ui-text-secondary)] transition-colors duration-150 hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none @min-[68rem]:-ml-1.5">
+    <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+    <span className="hidden truncate @min-[68rem]:inline">{website.label}</span>
+  </a>;
 }

@@ -70,11 +70,20 @@ export type SelectProps = Omit<
   children: React.ReactNode;
   contentMinWidth?: "default" | "natural";
   defaultValue?: string;
+  displayValue?: React.ReactNode;
   endAdornment?: React.ReactNode;
   name?: string;
   onValueChange?: (value: string) => void;
   placeholder?: React.ReactNode;
+  popoverClassName?: string;
   required?: boolean;
+  remoteSearch?: {
+    maxLength: number;
+    onOpenChange: (open: boolean) => void;
+    onQueryChange: (query: string) => void;
+    status?: React.ReactNode;
+    footer?: React.ReactNode;
+  };
   searchEmptyMessage?: string;
   searchPlaceholder?: string;
   size?: "compact" | "default";
@@ -83,7 +92,7 @@ export type SelectProps = Omit<
   width?: "content" | "full";
 };
 
-const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select({ "aria-invalid": ariaInvalid, children, className, contentMinWidth = "default", defaultValue, disabled, endAdornment, name, onClick, onKeyDown, onValueChange, placeholder, required, searchEmptyMessage, searchPlaceholder, size = "default", value, variant = "default", width = "full", ...triggerProps }, forwardedRef) {
+const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select({ "aria-invalid": ariaInvalid, children, className, contentMinWidth = "default", defaultValue, disabled, displayValue, endAdornment, name, onClick, onKeyDown, onValueChange, placeholder, popoverClassName, remoteSearch, required, searchEmptyMessage, searchPlaceholder, size = "default", value, variant = "default", width = "full", ...triggerProps }, forwardedRef) {
   const items = collectSelectItems(children);
   const [internalValue, setInternalValue] = React.useState(defaultValue);
   const [open, setOpen] = React.useState(false);
@@ -98,14 +107,16 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
   const typeaheadTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectedValue = value !== undefined ? value : internalValue;
   const selectedItem = items.find((item) => item.props.value === selectedValue);
-  const selectedLabel = selectedItem?.props.children;
+  const selectedLabel = selectedItem?.props.children ?? displayValue;
   const selectedText = selectedItem?.props.textValue ?? getNodeText(selectedLabel);
   const portalContainer = triggerNode?.closest("dialog, [role='dialog']") ?? undefined;
   const matchesSearch = (text: string) => {
-    return text.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase());
+    return Boolean(remoteSearch) || text.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase());
   };
+  const activeValue = items.some(item => item.props.value === highlightedValue) ? highlightedValue : undefined;
   const visibleItems = items.filter((item) => matchesSearch(item.props.textValue ?? getNodeText(item.props.children)));
   const itemModels = visibleItems.map((item) => ({ disabled: item.props.disabled, value: item.props.value }));
+  const emptyStatus = remoteSearch?.status ?? searchEmptyMessage;
 
   const setTriggerRef = (node: HTMLButtonElement | null) => {
     triggerRef.current = node;
@@ -114,14 +125,19 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
     else if (forwardedRef) forwardedRef.current = node;
   };
 
+  function changeOpen(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (!nextOpen) setSearchQuery("");
+    remoteSearch?.onOpenChange(nextOpen);
+  }
+
   const choose = (nextValue: string) => {
     const item = items.find((candidate) => candidate.props.value === nextValue);
     if (!item || item.props.disabled) return;
     if (value === undefined) setInternalValue(nextValue);
     setRequiredInvalid(false);
     onValueChange?.(nextValue);
-    setOpen(false);
-    setSearchQuery("");
+    changeOpen(false);
   };
 
   React.useEffect(() => {
@@ -148,7 +164,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
   function openWith(direction: "first" | "last") {
     const selectedIsEnabled = items.some((item) => item.props.value === selectedValue && !item.props.disabled);
     setHighlightedValue(selectedIsEnabled ? selectedValue : getNextSelectValue(itemModels, undefined, direction));
-    setOpen(true);
+    changeOpen(true);
   }
 
   function typeahead(key: string) {
@@ -159,7 +175,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
     const match = items.find((item) => !item.props.disabled && (item.props.textValue ?? getNodeText(item.props.children)).toLocaleLowerCase().startsWith(search));
     if (match) {
       setHighlightedValue(match.props.value);
-      if (!open) setOpen(true);
+      if (!open) changeOpen(true);
     }
   }
 
@@ -167,12 +183,12 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
     if (event.key === "Tab") {
-      setOpen(false);
+      changeOpen(false);
       return;
     }
     if (event.key === "Escape" && open) {
       event.preventDefault();
-      setOpen(false);
+      changeOpen(false);
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -190,10 +206,10 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       if (!open) openWith("first");
-      else if (highlightedValue !== undefined) choose(highlightedValue);
+      else if (activeValue !== undefined) choose(activeValue);
       return;
     }
-    if (event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) typeahead(event.key);
+    if (!remoteSearch && event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) typeahead(event.key);
   }
 
   const contextValue: SelectContextValue = {
@@ -209,21 +225,19 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       highlight(event.key === "ArrowDown" ? "next" : "previous");
-    } else if (event.key === "Enter" && highlightedValue !== undefined) {
+    } else if (event.key === "Enter" && (activeValue !== undefined || remoteSearch)) {
       event.preventDefault();
-      choose(highlightedValue);
+      if (activeValue !== undefined) choose(activeValue);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setOpen(false);
-      setSearchQuery("");
+      changeOpen(false);
       triggerRef.current?.focus({ preventScroll: true });
     }
   }
 
   return <SelectContext.Provider value={contextValue}>
     <PopoverPrimitive.Root modal={false} open={open} onOpenChange={(nextOpen) => {
-      setOpen(nextOpen);
-      if (!nextOpen) setSearchQuery("");
+      changeOpen(nextOpen);
       if (nextOpen) {
         const selectedIsEnabled = items.some((item) => item.props.value === selectedValue && !item.props.disabled);
         setHighlightedValue(selectedIsEnabled ? selectedValue : getNextSelectValue(itemModels, undefined, "first"));
@@ -235,7 +249,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
           type="button"
           {...triggerProps}
           role="combobox"
-          aria-activedescendant={open && highlightedValue !== undefined ? contextValue.getItemId(highlightedValue) : undefined}
+          aria-activedescendant={open && activeValue !== undefined ? contextValue.getItemId(activeValue) : undefined}
           aria-autocomplete="none"
           aria-controls={listboxId}
           aria-expanded={open}
@@ -251,14 +265,14 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
             className,
           )}
           disabled={disabled}
-          data-placeholder={selectedItem ? undefined : ""}
+          data-placeholder={selectedLabel != null ? undefined : ""}
           onClick={(event) => {
             onClick?.(event);
           }}
           onKeyDown={handleKeyDown}
         >
           <span className={cn("grid min-w-0", variant === "secondary" ? "" : "pl-3 pr-2")}>
-            <span data-select-label className="col-start-1 row-start-1 min-w-0 truncate">{selectedItem ? selectedLabel : placeholder}</span>
+            <span data-select-label className="col-start-1 row-start-1 min-w-0 truncate">{selectedLabel ?? placeholder}</span>
             {width === "content" ? <span aria-hidden="true" className="invisible col-start-1 row-start-1 grid max-w-64">
               {items.map((item) => <span key={item.props.value} className="col-start-1 row-start-1 whitespace-nowrap">{item.props.textValue ?? getNodeText(item.props.children)}</span>)}
             </span> : null}
@@ -274,7 +288,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] box-border flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] min-w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]"
+          className={cn("z-[70] box-border flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] min-w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]", popoverClassName)}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             if (searchPlaceholder) requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
@@ -286,7 +300,26 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
         >
           {searchPlaceholder ? <div className="relative shrink-0 border-b border-[var(--ui-border-subtle)] p-2">
             <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-text-muted)]" />
-            <input ref={searchRef} role="combobox" aria-activedescendant={highlightedValue !== undefined ? contextValue.getItemId(highlightedValue) : undefined} aria-autocomplete="list" aria-controls={listboxId} aria-expanded="true" aria-label={searchPlaceholder} autoComplete="off" className="ui-form-control h-9 w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] pl-9 pr-3 text-sm text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)]" placeholder={searchPlaceholder} value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setHighlightedValue(undefined); }} onKeyDown={handleSearchKeyDown} />
+            <input
+              ref={searchRef}
+              role="combobox"
+              aria-activedescendant={activeValue !== undefined ? contextValue.getItemId(activeValue) : undefined}
+              aria-autocomplete="list"
+              aria-controls={listboxId}
+              aria-expanded="true"
+              aria-label={searchPlaceholder}
+              autoComplete="off"
+              className="ui-form-control h-9 w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] pl-9 pr-3 text-sm text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)]"
+              placeholder={searchPlaceholder}
+              maxLength={remoteSearch?.maxLength}
+              value={searchQuery}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                setHighlightedValue(undefined);
+                remoteSearch?.onQueryChange(event.target.value);
+              }}
+              onKeyDown={handleSearchKeyDown}
+            />
           </div> : null}
           <div
             id={listboxId}
@@ -295,8 +328,9 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
             className="min-h-0 max-h-80 overflow-y-auto overscroll-contain p-1"
           >
             {children}
-            {searchPlaceholder && !visibleItems.length ? <p role="status" className="px-3 py-4 text-sm text-[var(--ui-text-muted)]">{searchEmptyMessage}</p> : null}
+            {searchPlaceholder && !visibleItems.length && emptyStatus ? <p role="status" className="px-3 py-4 text-sm text-[var(--ui-text-muted)]">{emptyStatus}</p> : null}
           </div>
+          {remoteSearch?.footer}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
       {name ? <select

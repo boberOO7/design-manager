@@ -54,6 +54,7 @@ describe("Calendar supporting streams", () => {
       expect(await streams.people).toEqual([]);
       expect(queries.filter((url) => url.pathname.endsWith("/projects") && url.searchParams.get("select")?.includes("project_code"))).toHaveLength(1);
       expect(queries.filter((url) => url.pathname.endsWith("/studio_members") && url.searchParams.get("select")?.includes("assignments"))).toHaveLength(1);
+      expect(queries.some((url) => url.pathname.endsWith("/work_log_entries") || url.pathname.endsWith("/task_plan_slots"))).toBe(false);
       expect(queries.some((url) => url.pathname.includes("finance_"))).toBe(false);
     } finally {
       finishProjects(json([])); finishPeople(json([]));

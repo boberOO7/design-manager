@@ -180,6 +180,6 @@ async function ProjectContractorsOverview({ project }: { project: NonNullable<Aw
   ]);
   return <div className="mt-5 border-t border-[var(--ui-border)] pt-5">
     <h3 className="mb-3 text-sm font-semibold">{t("title")}</h3>
-    <DomainMessages scope="contractors"><ContractorProjectLinks owner={{ projectId: project.id }} {...data} /></DomainMessages>
+    <DomainMessages scope="contractors"><ContractorProjectLinks projectId={project.id} {...data} /></DomainMessages>
   </div>;
 }

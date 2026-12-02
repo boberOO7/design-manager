@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { Clock3, GripVertical, Utensils } from "lucide-react";
+import { Clock3, GripVertical, LockKeyhole, Utensils } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Select, SelectItem } from "@/components/ui/select";
 import { APPLICATION_TIME_ZONE, formatCalendarTime, getTimedWeekLayout, getTimedWeekSegments, instantToDateOnly } from "@/lib/calendar";
 import { getWeekEventBounds } from "@/lib/calendar-week-edit";
+import { CALENDAR_APPROVED_TIME_OFF_TONE, getCalendarEventTypeConfig } from "@/lib/calendar-event-types";
 import { canStartWeekPointerGesture, getWeekPointerMinute, getWeekSelectionMinutes, isWeekSelectionDrag } from "@/lib/calendar-week-selection";
 import { buildTaskTimeBlock, canPlaceTaskTimeBlock, isTaskBlockOnDay, taskBlockMinutes, taskBlocksMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
 import { formatDayMinute, type WorkdayGuide } from "@/lib/workday-guide";
-import { workLogRowKey, type WorkLogRow } from "@/lib/work-log";
+import { INTERNAL_WORK_TYPES, workLogRowKey, type WorkLogBusyBlock, type WorkLogRow } from "@/lib/work-log";
 import type { CalendarItem } from "@/types/calendar";
+import { WeekEventContent } from "@/components/calendar/calendar-week-event-content";
+import { WorkLogChoiceSelect } from "./work-log-choice-select";
 import { WorkLogRangeFields, type ChangeWorkLogInterval, type SetWorkLogRangeValidity } from "./work-log-intervals";
 import styles from "./work-log-dialog.module.css";
 
@@ -24,7 +26,7 @@ type Activity = { key: string; title: string; blocks: TaskTimeBlock[]; row: Work
 type Placement = { activity: Activity; block?: TaskTimeBlock };
 type Mode = "select" | "place" | "move" | "resize";
 type Gesture = Placement & { mode: Mode; pointerId: number; minute: number; x: number; y: number; moved: boolean };
-type Preview = MinuteRange & Placement & { label: string; valid: boolean; next: TaskTimeBlock | null };
+type Preview = MinuteRange & Placement & { label: string; valid: boolean; calendarConflict: boolean; next: TaskTimeBlock | null };
 
 function boundaryMinute(value: string, date: string) {
   if (instantToDateOnly(value) !== date) return 1440;
@@ -38,14 +40,19 @@ function rangeForTrayDrop(activity: Activity, minute: number): MinuteRange {
   return { startMinute, endMinute: Math.min(1440, startMinute + (remaining > 0 ? remaining : 60)) };
 }
 
-function taskActivity(row: WorkLogRow, fallback: string): Activity {
-  return { key: workLogRowKey(row), title: row.title ?? fallback, blocks: row.time_blocks ?? [], row };
+function workActivity(row: WorkLogRow, fallback: string, reviewRound: string): Activity {
+  const title = row.review_round_id ? `${reviewRound} · ${row.title ?? fallback}` : row.title ?? fallback;
+  return { key: workLogRowKey(row), title, blocks: row.time_blocks ?? [], row };
 }
 
 function timelineCardTone(activity: Activity) {
   return activity.key === LUNCH_KEY
     ? styles.lunchCard
     : styles.taskCard;
+}
+
+function busyBlockTone(block: WorkLogBusyBlock) {
+  return block.source === "calendar_event" ? getCalendarEventTypeConfig(block.eventType).tone : CALENDAR_APPROVED_TIME_OFF_TONE;
 }
 
 function TimelineCardContent({ activity, label, minutes }: { activity: Activity; label: string; minutes: number }) {
@@ -60,12 +67,14 @@ function TimelineCardContent({ activity, label, minutes }: { activity: Activity;
   </>;
 }
 
-export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide, disabled, invalid, onIntervalChange, onLunchChange, onRangeValidityChange }: {
+export function WorkLogTimeline({ date, rows, lunchBreaks, dayBlocks, busyBlocks, workdayGuide, canLogInternalWork, disabled, invalid, onIntervalChange, onLunchChange, onRangeValidityChange }: {
   date: string;
   rows: WorkLogRow[];
-  choices: WorkLogRow[];
   lunchBreaks: TaskTimeBlock[];
+  dayBlocks: readonly TaskTimeBlock[];
+  busyBlocks: readonly WorkLogBusyBlock[];
   workdayGuide: WorkdayGuide;
+  canLogInternalWork: boolean;
   disabled: boolean;
   invalid: boolean;
   onIntervalChange: (row: WorkLogRow, previous: TaskTimeBlock | undefined, next: TaskTimeBlock | undefined) => void;
@@ -74,6 +83,7 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
 }) {
   const t = useTranslations("WorkLog");
   const [selectedKey, setSelectedKey] = useState("");
+  const [chosenActivity, setChosenActivity] = useState<WorkLogRow>();
   const [editing, setEditing] = useState<{ key: string; start: string } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [notice, setNotice] = useState<{ text: string; invalid?: boolean } | null>(null);
@@ -84,22 +94,45 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
   const blockButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const lunch = useMemo<Activity>(() => ({ key: LUNCH_KEY, title: t("lunchBreak"), blocks: lunchBreaks, row: null }), [lunchBreaks, t]);
-  const taskActivities = useMemo(() => rows.filter(row => row.activity_kind === "task").map(row => taskActivity(row, t("unavailableTask"))), [rows, t]);
-  const tasks = choices.filter(row => row.activity_kind === "task").map(row => taskActivity(row, t("unavailableTask")));
-  const choicesByKey = new Map(tasks.map(activity => [activity.key, activity]));
-  const byKey = new Map([...taskActivities, ...tasks, lunch].map(activity => [activity.key, activity]));
-  const selected = selectedKey === LUNCH_KEY ? lunch : choicesByKey.get(selectedKey) ?? (tasks.length === 1 ? tasks[0] : undefined);
-  const tray = taskActivities.filter(activity => choicesByKey.has(activity.key));
+  const localizedRows = useMemo(() => rows.map(row => row.internal_activity_type
+    ? { ...row, title: t(`internal_${row.internal_activity_type}`), isParticipating: canLogInternalWork }
+    : row), [canLogInternalWork, rows, t]);
+  const internalChoices = useMemo(() => canLogInternalWork ? INTERNAL_WORK_TYPES.map(type => ({
+    correction_id: null, internal_activity_type: type, activity_kind: "internal" as const, task_id: null, review_round_id: null,
+    minutes: 0, projectId: null, stage: null, stageName: null, title: t(`internal_${type}`), projectName: null, roundNumber: null,
+    isParticipating: true,
+  })) : [], [canLogInternalWork, t]);
+  const newInternalChoices = useMemo(() => internalChoices.filter(choice =>
+    !localizedRows.some(row => workLogRowKey(row) === workLogRowKey(choice))), [localizedRows, internalChoices]);
+  const selectableRows = useMemo(() => [...localizedRows, ...newInternalChoices], [localizedRows, newInternalChoices]);
+  const workActivities = useMemo(() => localizedRows.map(row => workActivity(row, t("unavailableTask"),
+    t("reviewRound", { number: row.roundNumber ?? "?" }))), [localizedRows, t]);
+  const internalActivities = useMemo(() => newInternalChoices.map(row => workActivity(row, t("unavailableTask"),
+    t("reviewRound", { number: row.roundNumber ?? "?" }))), [newInternalChoices, t]);
+  const byKey = new Map([...workActivities, ...internalActivities, lunch].map(activity => [activity.key, activity]));
+  const tray = workActivities.filter(activity => activity.row?.isParticipating || activity.row?.correction_id);
+  const selected = byKey.get(selectedKey) ?? (chosenActivity && workLogRowKey(chosenActivity) === selectedKey
+    ? workActivity(chosenActivity, t("unavailableTask"), t("reviewRound", { number: chosenActivity.roundNumber ?? "?" })) : tray.length === 1 ? tray[0] : undefined);
   if (selected?.row && !tray.some(activity => activity.key === selected.key)) tray.unshift(selected);
   const editActivity = editing ? byKey.get(editing.key) : undefined;
   const editBlock = editActivity?.blocks.find(block => block.startsAt === editing?.start);
-  const segments = useMemo(() => getTimedWeekLayout(getTimedWeekSegments([...taskActivities, lunch].flatMap(activity =>
+  const allDayBlocks = busyBlocks.filter(block => block.allDay);
+  const segments = useMemo(() => getTimedWeekLayout([
+    ...getTimedWeekSegments([...workActivities, lunch].flatMap(activity =>
     activity.blocks.map((block): CalendarItem => ({
       ...block, source: "work_log_entry", allDay: false, key: `${activity.key}/${block.startsAt}`, id: activity.key,
       title: activity.title, startDate: date, endDate: date, projectId: activity.row?.projectId ?? null,
       personIds: [], userId: "", activityKind: "task", minutes: taskBlockMinutes(block), taskId: activity.row?.task_id ?? "",
       projectName: activity.row?.projectName ?? "",
-    }))), [date])), [date, lunch, taskActivities]);
+    }))), [date]).map(segment => ({ ...segment, kind: "work" as const })),
+    ...busyBlocks.flatMap(block => {
+      if (block.allDay) return [];
+      const startMinute = boundaryMinute(block.startsAt, date);
+      const endMinute = Math.min(1440, Math.max(startMinute + 1, boundaryMinute(block.endsAt, date)));
+      const itemId = `${block.source}:${block.id}`;
+      return [{ kind: "busy" as const, block, itemId, segmentId: itemId, date, startMinute, endMinute }];
+    }),
+  ]), [busyBlocks, date, lunch, workActivities]);
   const initialHour = useRef(Math.min(Math.max(0, Math.floor(workdayGuide.startMinute / 60) - 1),
     ...segments.map(segment => Math.floor(segment.startMinute / 60))));
 
@@ -112,14 +145,32 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
   }
 
   function makePreview(placement: Placement, range: MinuteRange, next: TaskTimeBlock | null): Preview {
+    const calendarConflict = Boolean(next && !canPlaceTaskTimeBlock(next, busyBlocks));
     return {
-      ...placement, ...range, label: `${formatDayMinute(range.startMinute)}–${formatDayMinute(range.endMinute)}`, next,
-      valid: !!next && isTaskBlockOnDay(next, date) && canPlaceTaskTimeBlock(next, placement.activity.blocks.filter(block => block !== placement.block)),
+      ...placement, ...range, label: `${formatDayMinute(range.startMinute)}–${formatDayMinute(range.endMinute)}`, next, calendarConflict,
+      valid: !!next && !calendarConflict && isTaskBlockOnDay(next, date) && canPlaceTaskTimeBlock(next, dayBlocks.filter(block => block !== placement.block)),
     };
   }
 
   function previewRange(placement: Placement, range: MinuteRange) {
     return makePreview(placement, range, buildTaskTimeBlock(date, formatDayMinute(range.startMinute), formatDayMinute(range.endMinute)));
+  }
+
+  function previewHour(placement: Placement, range: MinuteRange, pointer?: number) {
+    const hour = previewRange(placement, range);
+    if (hour.valid) return hour;
+    if (pointer !== undefined) {
+      const minute = Math.max(range.startMinute, Math.min(range.endMinute - 1, pointer));
+      return previewRange(placement, getWeekSelectionMinutes(minute, minute));
+    }
+    // Keyboard activation uses the first free slot when the whole hour is busy.
+    for (let minute = range.startMinute; minute < range.endMinute;) {
+      const slot = getWeekSelectionMinutes(minute, minute);
+      const candidate = previewRange(placement, slot);
+      if (candidate.valid) return candidate;
+      minute = slot.endMinute;
+    }
+    return hour;
   }
 
   function previewBlock(placement: Placement & { block: TaskTimeBlock }, mode: "move" | "resize", delta: number) {
@@ -136,7 +187,7 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
   function place(placement: Placement, candidate: Preview | null) {
     setPreview(null);
     if (!candidate?.valid || !candidate.next) {
-      setNotice({ text: t(candidate?.next ? "intervalOverlap" : "intervalInvalid"), invalid: true });
+      setNotice({ text: t(candidate?.calendarConflict ? "intervalCalendarConflict" : candidate?.next ? "intervalOverlap" : "intervalInvalid"), invalid: true });
       return;
     }
     updateInterval(placement.activity, placement.block, candidate.next);
@@ -147,6 +198,7 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
 
   function selectActivity(activity: Activity) {
     if (invalid) return;
+    if (activity.row) setChosenActivity({ ...activity.row, minutes: 0, time_blocks: [] });
     setSelectedKey(activity.key);
     setEditing(null);
     setNotice(null);
@@ -216,6 +268,7 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
   }
 
   const newPreview = preview && !preview.block && preview.endMinute > preview.startMinute ? preview : null;
+  const busyTitle = (block: WorkLogBusyBlock) => block.source === "calendar_event" ? block.title : t(`busyTimeOff.${block.requestType}`);
   const guideMarkers = [
     { minute: workdayGuide.startMinute, label: t("workdayGuideStart"), boundary: "start" },
     { minute: workdayGuide.endMinute, label: t("workdayGuideEnd"), boundary: "end" },
@@ -234,20 +287,20 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
               blockButtons.current.get(`${editActivity.key}/${editBlock.startsAt}`)?.focus({ preventScroll: true });
             }}>{t("timelineDone")}</button>
         </div>
-        <WorkLogRangeFields date={date} title={editActivity.title} block={editBlock} blocks={editActivity.blocks} disabled={disabled} compact
+        <WorkLogRangeFields date={date} title={editActivity.title} block={editBlock} blocks={dayBlocks} busyBlocks={busyBlocks} disabled={disabled} compact
           onChange={(previous, next) => {
             updateInterval(editActivity, previous, next);
             setEditing(next ? { key: editActivity.key, start: next.startsAt } : null);
           }}
           onValidityChange={onRangeValidityChange} />
       </div> : <>
-        <Select size="compact" aria-label={t("timelineTask")} placeholder={t("timelineTask")} searchPlaceholder={t("searchWork")} searchEmptyMessage={t("noSearchResults")}
-          value={selected?.row ? selected.key : ""} disabled={disabled || !tasks.length}
-          onValueChange={key => { const activity = choicesByKey.get(key); if (activity) selectActivity(activity); }}>
-          {tasks.map(activity => <SelectItem key={activity.key} value={activity.key}>{activity.title}{activity.row?.projectName ? ` · ${activity.row.projectName}` : ""}</SelectItem>)}
-        </Select>
+        <WorkLogChoiceSelect date={date} scope="timeline" selected={selected?.row ?? undefined}
+          fixedChoices={selectableRows.filter(row => row.isParticipating || row.correction_id)}
+          disabled={disabled || invalid} onSelect={row => selectActivity(byKey.get(workLogRowKey(row)) ?? workActivity(row, t("unavailableTask"),
+            t("reviewRound", { number: row.roundNumber ?? "?" })))} />
         {renderActivity(lunch)}
-        {selected ? <p className="text-xs leading-relaxed text-[var(--ui-text-secondary)]"><span className="hidden [@media(hover:hover)_and_(pointer:fine)]:inline">{t("timelineHintMouse")}</span><span className="[@media(hover:hover)_and_(pointer:fine)]:hidden">{t("timelineHintTouch")}</span></p>
+        {allDayBlocks.length ? <p className="text-xs leading-relaxed text-[var(--ui-text-secondary)]">{t("timelineBusyAllDay")}</p>
+          : selected ? <p className="text-xs leading-relaxed text-[var(--ui-text-secondary)]"><span className="hidden [@media(hover:hover)_and_(pointer:fine)]:inline">{t("timelineHintMouse")}</span><span className="[@media(hover:hover)_and_(pointer:fine)]:hidden">{t("timelineHintTouch")}</span></p>
           : <p className="text-xs leading-relaxed text-[var(--ui-text-secondary)]">{t("timelineChooseActivity")}</p>}
         {tray.length ? <ul className="hidden divide-y divide-[var(--ui-border-subtle)] border-y border-[var(--ui-border-subtle)] md:block">
           {tray.map(activity => <li key={activity.key}>{renderActivity(activity)}</li>)}
@@ -256,15 +309,22 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
       <p aria-live="polite" className={`text-xs ${notice?.invalid ? "text-[var(--ui-danger-text)]" : "sr-only"}`}>{notice?.text}</p>
     </aside>
     <div ref={scroll} data-work-log-timeline-scroll className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+      {allDayBlocks.length ? <ul aria-label={t("timelineBusyAllDay")} className="sticky top-0 z-30 flex flex-wrap gap-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1.5">
+        {allDayBlocks.map(block => <li key={`${block.source}:${block.id}`} data-work-log-busy-block data-source={block.source}
+          className={`flex min-w-0 items-center gap-1 rounded-sm border-l-2 px-2 text-xs font-medium leading-5 ${busyBlockTone(block)}`}>
+          <LockKeyhole aria-hidden className="size-3 shrink-0" /><span className="truncate">{busyTitle(block)}</span>
+        </li>)}
+      </ul> : null}
       <div className="grid grid-cols-[var(--work-log-hour-gutter)_minmax(0,1fr)] bg-[var(--ui-surface)] [--work-log-hour-gutter:3.25rem]">
         <div aria-hidden="true" className="border-r border-[var(--ui-border-subtle)]">
           {hours.map(hour => <div key={hour} className="border-b border-[var(--ui-border-subtle)] pr-2 pt-1.5 text-right text-[11px] tabular-nums text-[var(--ui-text-secondary)]" style={{ height: HOUR_HEIGHT }}>{formatDayMinute(hour * 60)}</div>)}
         </div>
-        <div ref={grid} className={`${styles.timelineGrid} relative`} data-lunch={selected?.key === LUNCH_KEY || undefined} data-gesture-preview={preview ? "" : undefined}>
+        <div ref={grid} className={`${styles.timelineGrid} relative`} data-lunch={selected?.key === LUNCH_KEY || undefined}
+          data-busy-all-day={allDayBlocks.length ? "" : undefined} data-gesture-preview={preview ? "" : undefined}>
           {hours.map(hour => {
             const range = { startMinute: hour * 60, endMinute: (hour + 1) * 60 };
             const label = `${formatDayMinute(range.startMinute)}–${formatDayMinute(range.endMinute)}`;
-            return <button key={hour} type="button" data-work-log-slot={hour} disabled={disabled || invalid || !selected}
+            return <button key={hour} type="button" data-work-log-slot={hour} disabled={disabled || invalid || !selected || allDayBlocks.length > 0}
               aria-label={selected ? t("timelineSlot", { activity: selected.title, range: label }) : label}
               className={styles.timelineSlot}
               style={{ height: HOUR_HEIGHT }}
@@ -272,7 +332,7 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
               onClick={event => {
                 if (consumeClick(event) || !selected || invalid) return;
                 const placement = { activity: selected };
-                place(placement, previewRange(placement, range));
+                place(placement, previewHour(placement, range, event.detail ? minuteAt(event.clientY) : undefined));
               }}>
               <span aria-hidden="true" className={styles.slotLabel}>
                 <span>{selected?.title}</span>
@@ -288,6 +348,18 @@ export function WorkLogTimeline({ date, rows, choices, lunchBreaks, workdayGuide
             </span>
           </div>)}
           {segments.map(segment => {
+            if (segment.kind === "busy") {
+              const { block, startMinute, endMinute, column, columnCount } = segment;
+              const title = busyTitle(block);
+              const label = `${formatDayMinute(startMinute)}–${formatDayMinute(endMinute)}`;
+              return <article key={segment.itemId} aria-label={t("timelineBusyBlock", { title, range: label })}
+                data-work-log-busy-block data-source={block.source} title={`${title} · ${label}`}
+                className={`calendar-week-event absolute z-[1] overflow-hidden border-l-2 text-xs font-medium ${busyBlockTone(block)}`}
+                style={{ top: startMinute * PIXELS_PER_MINUTE + 1, height: Math.max(12, (endMinute - startMinute) * PIXELS_PER_MINUTE - 2),
+                  left: `calc(${column / columnCount * 100}% + 3px)`, width: `calc(${100 / columnCount}% - 6px)` }}>
+                <WeekEventContent title={title} timeLabel={label} icon={<LockKeyhole aria-hidden className="size-3" />} />
+              </article>;
+            }
             const item = segment.item;
             if (item.source !== "work_log_entry" || item.allDay) return null;
             const activity = byKey.get(item.id);

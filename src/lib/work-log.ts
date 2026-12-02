@@ -5,15 +5,21 @@ import { isActivityChange, isActivityChanges } from "@/lib/project-activity";
 import { materializeStatisticsEvents, calendarStatisticsAssignments, STATISTICS_CALENDAR_TYPES, type StatisticsCalendarEvent } from "@/lib/statistics-calendar";
 import { summarizeDailyCalendarWork } from "@/lib/calendar-work-time";
 import type { Database } from "@/types/database.types";
-import { isValidTaskTimeBlocks, taskTimeBlocksSchema, type TaskTimeBlock } from "@/lib/task-work-timeline";
+import { isValidTaskTimeBlocks, taskBlocksMinutes, taskTimeBlocksSchema, type TaskTimeBlock } from "@/lib/task-work-timeline";
 import { DEFAULT_WORKDAY_GUIDE, workdayGuideSchema } from "@/lib/workday-guide";
 import { taskStageSchema } from "@/lib/task-stages";
+import { CALENDAR_EVENT_TYPES, TIME_OFF_REQUEST_TYPES } from "@/types/calendar";
 
 type Tables = Database["public"]["Tables"];
 export const INTERNAL_WORK_TYPES = ["team_walkthrough", "studio_work"] as const;
 export type WorkLogEntry = Pick<Tables["work_log_entries"]["Row"], "activity_kind" | "task_id" | "review_round_id" | "minutes">
   & Partial<Pick<Tables["work_log_entries"]["Row"], "internal_activity_type" | "correction_id">>
   & { time_blocks?: TaskTimeBlock[] };
+export const workLogBusyBlocksSchema = z.array(z.discriminatedUnion("source", [
+  z.object({ id: z.string(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), allDay: z.boolean(), source: z.literal("calendar_event"), title: z.string(), eventType: z.enum(CALENDAR_EVENT_TYPES) }),
+  z.object({ id: z.string(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), allDay: z.boolean(), source: z.literal("time_off"), requestType: z.enum(TIME_OFF_REQUEST_TYPES) }),
+]));
+export type WorkLogBusyBlock = z.infer<typeof workLogBusyBlocksSchema>[number];
 export type ReviewStatisticsRound = Pick<Tables["task_review_rounds"]["Row"], "id" | "reviewer_id" | "completed_at" | "result"> & {
   reviewers: Array<Pick<Tables["task_review_round_reviewers"]["Row"], "reviewer_id" | "approved_at">>;
 };
@@ -38,23 +44,26 @@ export const workLogInputSchema = z.object({
 }).refine(({ entries }) => new Set(entries.map(workLogRowKey)).size === entries.length)
   .refine(({ date, lunchBreaks }) => !lunchBreaks || isValidTaskTimeBlocks(lunchBreaks, date, Number.POSITIVE_INFINITY))
   .refine(({ date, entries }) => entries.every(row => !row.time_blocks?.length
-    || (row.activity_kind === "task" && isValidTaskTimeBlocks(row.time_blocks, date, row.minutes))));
+    || isValidTaskTimeBlocks(row.time_blocks, date, row.minutes)));
 
 const workLogProjectFields = {
   projectId: z.uuid().nullable(), stage: taskStageSchema.nullable(), stageName: z.string().nullable(),
 };
-const dailyRowSchema = entryFields.extend({
+export const dailyRowSchema = entryFields.extend({
   ...workLogProjectFields,
+  isParticipating: z.boolean().optional(),
   minutes: z.number().int().nonnegative(), title: z.string().nullable(), projectName: z.string().nullable(), roundNumber: z.number().nullable(),
 });
 export const dailyWorkLogSchema = z.object({
+  draftScope: z.string(),
   canLogInternalWork: z.boolean().default(false),
+  busyBlocks: workLogBusyBlocksSchema.default([]),
   lunchBreaks: taskTimeBlocksSchema.default([]),
   workdayGuide: workdayGuideSchema.default(DEFAULT_WORKDAY_GUIDE),
-  date: z.iso.date(), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).default({}), submittedAt: z.string().nullable(), rows: z.array(dailyRowSchema), additionalReviews: z.array(dailyRowSchema), additionalCorrections: z.array(dailyRowSchema).default([]),
-  activeTasks: z.array(z.object({ ...workLogProjectFields, id: z.uuid(), title: z.string(), projectName: z.string(), isParticipating: z.boolean() })),
+  date: z.iso.date(), timerSnapshot: z.record(z.uuid(), z.number().int().nonnegative()).default({}), submittedAt: z.string().nullable(), rows: z.array(dailyRowSchema),
   calendar: z.object({ minutes: z.number().nonnegative(), categories: z.array(z.object({ eventType: z.enum(STATISTICS_CALENDAR_TYPES), minutes: z.number().nonnegative(), allDayCount: z.number() })) }),
 });
+export const workLogChoicePageSchema = z.object({ choices: z.array(dailyRowSchema), hasMore: z.boolean(), nextCursor: z.string().nullable() });
 
 const timeSummarySchema = z.object({ internalMinutes: z.number().nonnegative().default(0), taskMinutes: z.number().nonnegative(), reviewMinutes: z.number().nonnegative(),
   calendarMinutes: z.number().nonnegative(), totalMinutes: z.number().nonnegative() });
@@ -96,9 +105,12 @@ export function allocateReviewMinutes<T extends WorkLogEntry>(rows: T[], selecte
   if (!selected.length || !Number.isSafeInteger(totalMinutes) || totalMinutes < 0 || totalMinutes > 2147483647) {
     return { status: "invalid" as const };
   }
-  if (!confirmOverwrite && selected.some(row => row.minutes > 0)) return { status: "confirmationRequired" as const };
   const minutes = Math.floor(totalMinutes / selected.length), remainder = totalMinutes % selected.length;
   // Give remaining whole minutes to the first selected rows in their displayed order.
+  if (selected.some((row, index) => taskBlocksMinutes(row.time_blocks) > minutes + (index < remainder ? 1 : 0))) {
+    return { status: "intervalMinimum" as const };
+  }
+  if (!confirmOverwrite && selected.some(row => row.minutes > 0)) return { status: "confirmationRequired" as const };
   const allocation = new Map(selected.map((row, index) => [workLogRowKey(row), minutes + (index < remainder ? 1 : 0)]));
   return { status: "applied" as const, rows: rows.map(row => {
     const allocated = allocation.get(workLogRowKey(row));

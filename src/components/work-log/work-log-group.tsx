@@ -13,8 +13,9 @@ import { WorkLogRangeFields, workLogTimeControl, type SetWorkLogRangeValidity } 
 import { Tooltip } from "@/components/ui/tooltip";
 import styles from "./work-log-dialog.module.css";
 
-export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onIntervalChange, onRangeValidityChange, onRemove, onAllocate }: {
+export function WorkLogGroup({ group, date, focusTaskId, disabled, dayBlocks, busyBlocks, onChange, onIntervalChange, onRangeValidityChange, onRemove, onAllocate }: {
   group: ReturnType<typeof groupWorkLogRows>[number]; date: string; focusTaskId?: string; disabled: boolean;
+  dayBlocks: readonly TaskTimeBlock[]; busyBlocks: readonly TaskTimeBlock[];
   onChange: (key: string, minutes: number) => void; onRemove: (key: string) => void;
   onAllocate: (rows: WorkLogRow[]) => void;
   onIntervalChange: (row: WorkLogRow, previous?: TaskTimeBlock, next?: TaskTimeBlock) => void;
@@ -27,7 +28,7 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
   const [expanded, setExpanded] = useState(() => !!focusTaskId && group.rows.some(row => row.task_id === focusTaskId));
   const [partial, setPartial] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState<"format" | "interval" | false>(false);
   const isReview = group.rows[0]?.activity_kind === "review";
   const selected = partial ? group.rows.filter(row => selectedKeys.includes(workLogRowKey(row))) : group.rows;
   const selectedMinutes = selected.reduce((sum, row) => sum + row.minutes, 0);
@@ -37,7 +38,7 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
   function commit(value: string) {
     if (disabled) return;
     const minutes = parseWorkLogDuration(value);
-    if (minutes === null) { setInvalid(true); return; }
+    if (minutes === null) { setInvalid("format"); return; }
     setInvalid(false);
     if (minutes === selectedMinutes) return;
     const keys = selected.map(workLogRowKey);
@@ -46,6 +47,7 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
       if (!window.confirm(t("confirmRedistribute", { count: selected.filter(row => row.minutes > 0).length, duration: formatTime(minutes) }))) return;
       result = allocateReviewMinutes(group.rows, keys, minutes, true);
     }
+    if (result.status === "intervalMinimum") setInvalid("interval");
     if (result.status === "applied") onAllocate(result.rows);
   }
 
@@ -55,8 +57,8 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
     const key = workLogRowKey(row);
     const title = row.internal_activity_type ? t(`internal_${row.internal_activity_type}`) : row.title ?? t("unavailableTask");
     const activity = `${isReview ? t("reviewRound", { number: row.roundNumber ?? "?" }) + ": " : ""}${title}`;
-    const isTask = row.activity_kind === "task";
     const blocks = row.time_blocks ?? [];
+    const showIntervals = row.activity_kind === "task" || blocks.length > 0;
     const durationControl = <div className={styles.timeField}>
       {t("durationLabel")}
       <TimePicker mode="duration" locale={locale} className={`${workLogTimeControl} ${row.minutes === 0 ? "text-[var(--ui-text-muted)] [&>span]:font-normal" : ""}`} disabled={disabled} data-work-log-duration
@@ -64,7 +66,7 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
         onValueChange={value => { const [hours, minutes] = value.split(":").map(Number); setInvalid(false); onChange(key, Math.max(taskBlocksMinutes(row.time_blocks), hours * 60 + minutes)); }} />
     </div>;
     const removeLabel = t("remove", { activity });
-    return <li key={key} data-work-log-row={key} className={styles.entry} data-duration-only={isTask ? undefined : true}>
+    return <li key={key} data-work-log-row={key} className={styles.entry} data-duration-only={showIntervals ? undefined : true}>
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {isReview && partial && group.rows.length > 1 ? <input type="checkbox" aria-label={t("selectReview", { activity })} className="size-4 shrink-0 accent-[var(--ui-action-primary)]"
           disabled={disabled} checked={selectedKeys.includes(key)} onChange={event => select(event.target.checked ? [...selectedKeys, key] : selectedKeys.filter(value => value !== key))} /> : null}
@@ -77,8 +79,8 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
         </div>
       </div>
       <div className={styles.entryFields}>
-        {isTask ? (blocks.length ? blocks : [undefined]).map((block, index) => <WorkLogRangeFields key={index}
-          date={date} title={title} block={block} blocks={blocks} disabled={disabled} durationControl={index === 0 ? durationControl : undefined}
+        {showIntervals ? (blocks.length ? blocks : [undefined]).map((block, index) => <WorkLogRangeFields key={index}
+          date={date} title={activity} block={block} blocks={dayBlocks} busyBlocks={busyBlocks} disabled={disabled} durationControl={index === 0 ? durationControl : undefined}
           onChange={(previous, next) => onIntervalChange(row, previous, next)} onValidityChange={onRangeValidityChange} />)
           : <div className={styles.rangeFields}><div className={styles.standaloneDuration}>{durationControl}</div></div>}
       </div>
@@ -107,12 +109,12 @@ export function WorkLogGroup({ group, date, focusTaskId, disabled, onChange, onI
         className={`w-28 shrink-0 gap-2 tabular-nums ${selectedMinutes === 0 ? "text-[var(--ui-text-muted)] [&>span]:font-normal" : ""} ${invalid ? "border-[var(--ui-danger-text)]" : ""}`}
         data-work-log-group-duration
         aria-label={t(partial ? "selectedGroupDuration" : "groupDuration", { project: group.projectName ?? t("unavailableProject"), stage: stageName ?? "" })}
-        aria-describedby={partial ? `${contentId}-scope` : undefined} aria-invalid={invalid || undefined}
+        aria-describedby={partial ? `${contentId}-scope` : undefined} aria-invalid={Boolean(invalid) || undefined}
         tooltip={!isReview ? t("taskGroupDuration") : undefined} />
       <span aria-hidden className="size-8" />
     </div>
     {partial ? <p id={`${contentId}-scope`} className="pb-2 text-right text-xs text-[var(--ui-text-muted)]">{t("selectionScope", { count: selected.length, total: group.rows.length })} · {t("groupTotal", { duration: formatTime(group.minutes) })}</p> : null}
-    {invalid ? <p role="alert" className="pb-2 text-xs text-[var(--ui-danger-text)]">{t("groupDurationInvalid")}</p> : null}
+    {invalid ? <p role="alert" className="pb-2 text-xs text-[var(--ui-danger-text)]">{t(invalid === "interval" ? "groupDurationBelowIntervals" : "groupDurationInvalid")}</p> : null}
     <div id={contentId} aria-hidden={!expanded} inert={!expanded}
       className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
       <div className="min-h-0 overflow-hidden">

@@ -4,13 +4,12 @@ import type { ReactNode } from "react";
 import { ArrowLeft, CircleCheck, Clock, ExternalLink, Mail, MapPin, Phone, FolderClosed, Star } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
-import { ContractorAdminActions, ContractorBlacklistBadge, ContractorRatingForm, ContractorReviewForm } from "@/components/contractors/contractor-feedback";
+import { ContractorAdminActions, ContractorBlacklistBadge, ContractorRatingForm, ContractorReviews } from "@/components/contractors/contractor-feedback";
 import { ContractorProjectLinks } from "@/components/contractors/contractor-project-links";
 import { ContractorPrivateTerms, EditContractorProfile } from "@/components/contractors/contractor-profile-actions";
 import { Button } from "@/components/ui/button";
 import { getActiveStudioMembership } from "@/data/queries/active-studio-membership";
-import { getContractorCategories, getContractorRatingSummaries, getContractorRecord, getContractorReviews, getOwnContractorRating, getPrivateContractorTerms, getProjectsForContractor } from "@/data/queries/contractors";
-import { ContractorDisclosure } from "@/components/contractors/contractor-disclosure";
+import { getContractorCategories, getContractorCountryUsage, getContractorRatingSummaries, getContractorRecord, getContractorReviews, getOwnContractorRating, getPrivateContractorTerms, getProjectsForContractor } from "@/data/queries/contractors";
 import { ContractorDescription } from "@/components/contractors/contractor-description";
 import { getContractorCategoryBadgeClassName } from "@/lib/contractor-category-colors";
 import { getCountryName } from "@/lib/countries";
@@ -22,13 +21,14 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
   const contractor = await getContractorRecord(contractorId, membership.studio_id);
   if (!contractor) notFound();
   const isAdmin = membership.system_role === "admin";
-  const [classification, connections, privateTerms, ratings, ownRating, reviews] = await Promise.all([
+  const [classification, connections, privateTerms, ratings, ownRating, reviews, countryUsage] = await Promise.all([
     getContractorCategories(membership.studio_id),
     getProjectsForContractor(contractorId, membership.studio_id),
     isAdmin ? getPrivateContractorTerms(contractorId) : null,
     getContractorRatingSummaries(membership.studio_id, contractorId),
     isAdmin ? getOwnContractorRating(contractorId, membership.authenticatedUserId) : null,
     getContractorReviews(contractorId),
+    getContractorCountryUsage(membership.studio_id),
   ]);
   const rating = ratings.summaries.get(contractorId);
   const formatRating = (score: number) => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(score);
@@ -38,8 +38,10 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
   const website = contractorUrl.safeParse(contractor.website_url);
   const contactChannels = Boolean(contractor.phone || contractor.emails.length || website.success);
   const hasAbout = Boolean(contractor.description || contractor.contact_source || contractor.price_segment || contractor.brands.length || contractor.tags.length);
+  const showProjects = Boolean(connections.linked.length || connections.error);
+  const hasDetails = Boolean(contractor.contacts.length || hasAbout || contractor.external_links.length || showProjects);
 
-  return <div className="mx-auto w-full max-w-6xl space-y-4">
+  return <div className="@container mx-auto w-full max-w-6xl space-y-4">
     <Button asChild variant="ghost" size="sm" className="-ml-2 min-h-10 gap-2 text-[var(--ui-text-secondary)]">
       <Link href="/contractors"><ArrowLeft aria-hidden="true" className="size-4" />{t("title")}</Link>
     </Button>
@@ -63,7 +65,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
           </div>
         </div>
         {classification.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p>
-          : <EditContractorProfile contractor={contractor} categories={classification.categories} isAdmin={isAdmin} />}
+          : <EditContractorProfile contractor={contractor} categories={classification.categories} countryUsage={countryUsage} isAdmin={isAdmin} />}
       </div>
       {contractor.blacklist_reason ? <p className="mt-3 whitespace-pre-wrap rounded-[var(--ui-radius-control)] border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] p-3 text-sm text-[var(--ui-danger-text)] [overflow-wrap:anywhere]">
         <span className="mr-1 font-semibold">{t("profile.blacklistReason")}</span>{" "}{contractor.blacklist_reason}
@@ -75,8 +77,22 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
       </div> : null}
     </header>
 
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(19rem,1fr)] lg:gap-5">
-      <div className="min-w-0 divide-y divide-[var(--ui-border-subtle)] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+    <div className={`grid items-start gap-4 @min-[56rem]:gap-5 ${hasDetails ? "@min-[56rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" : "max-w-3xl"}`}>
+      {hasDetails ? <div className="min-w-0 divide-y divide-[var(--ui-border-subtle)] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+        {contractor.contacts.length ? <ProfileSection title={t("profile.people")}>
+          <ul className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
+            {contractor.contacts.map((contact, index) => <li className="min-w-0" key={`${contact.name}-${index}`}>
+              <div className="flex flex-wrap items-baseline gap-x-2 text-sm [overflow-wrap:anywhere]">
+                <span className="font-semibold">{contact.name}</span>
+                {contact.position ? <span className="text-[var(--ui-text-muted)]">{contact.position}</span> : null}
+              </div>
+              <div className="-ml-1.5 flex flex-wrap items-center gap-x-2 text-sm">
+                {contact.phone ? <ContactPhone phone={contact.phone} /> : null}
+                {contact.email ? <a href={`mailto:${contact.email}`} className={contactClass}><Mail aria-hidden="true" className="size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{contact.email}</span></a> : null}
+              </div>
+            </li>)}
+          </ul>
+        </ProfileSection> : null}
         {hasAbout ? <ProfileSection title={t("profile.about")}>
           {contractor.description ? <ContractorDescription text={contractor.description} /> : null}
           {contractor.contact_source || contractor.price_segment || contractor.brands.length || contractor.tags.length ? <dl className="mt-2 space-y-2 text-sm">
@@ -86,51 +102,6 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
             {contractor.tags.length ? <ProfileFact label={t("profile.tags")}>{contractor.tags.join(", ")}</ProfileFact> : null}
           </dl> : null}
         </ProfileSection> : null}
-        <ProfileSection title={t("profile.rating")}>
-          {rating ? <>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Star aria-hidden="true" className="size-5 fill-current text-[var(--ui-warning-text)]" />
-              <strong className="ui-numeric text-xl">{formatRating(rating.average_score)} / 5</strong>
-              <span className="text-sm text-[var(--ui-text-muted)]">{t("profile.ratingCount", { count: rating.rating_count })}</span>
-            </div>
-            <ContractorDisclosure className="mt-2" title={t("profile.ratingBreakdown")}>
-              <dl className="divide-y divide-[var(--ui-border-subtle)] px-3 text-sm">
-                {CONTRACTOR_RATING_CRITERIA.map((criterion) => <div className="flex items-baseline justify-between gap-3 py-2" key={criterion}>
-                  <dt className="text-[var(--ui-text-secondary)]">{t(`profile.criteria.${criterion}`)}</dt>
-                  <dd className="ui-numeric shrink-0 font-medium">{rating[criterion] == null ? t("profile.unscored") : formatRating(rating[criterion])}</dd>
-                </div>)}
-              </dl>
-            </ContractorDisclosure>
-          </> : !ratings.error ? <p className="text-sm text-[var(--ui-text-muted)]">{t("profile.noRatings")}</p> : null}
-          {ratings.error || ownRating?.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p> : null}
-          {ownRating && !ownRating.error ? <ContractorRatingForm contractorId={contractorId} ownScores={ownRating.data} /> : null}
-        </ProfileSection>
-        <ProfileSection title={t("profile.reviews")}>
-          {reviews.reviews.length ? <ul className="divide-y divide-[var(--ui-border-subtle)]">
-            {reviews.reviews.map(({ id, author, project, created_at, body }) => <li key={id} className="space-y-1 py-3 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-[var(--ui-text-muted)]">
-                <span className="text-sm font-medium text-[var(--ui-text)]">{author?.full_name ?? t("profile.authorUnavailable")}</span>
-                <time dateTime={created_at}>{formatReviewDate.format(new Date(created_at))}</time>
-                {project ? <Link href={`/projects/${project.id}?view=overview`} className={contactClass}><FolderClosed aria-hidden="true" className="size-3.5 shrink-0" />{project.name}</Link> : null}
-              </div>
-              <p className="max-w-[70ch] whitespace-pre-wrap text-sm leading-6 text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{body}</p>
-            </li>)}
-          </ul> : !reviews.error ? <p className="text-sm text-[var(--ui-text-muted)]">{t("profile.noReviews")}</p> : null}
-          {reviews.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p> : null}
-          <ContractorReviewForm contractorId={contractorId} projects={reviewProjects} />
-        </ProfileSection>
-      </div>
-      <div className="min-w-0 divide-y divide-[var(--ui-border-subtle)] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
-        {contractor.contacts.length ? <ProfileSection title={t("profile.contacts")}>
-          <ul className="divide-y divide-[var(--ui-border-subtle)]">
-            {contractor.contacts.map((contact, index) => <li className="py-3 first:pt-0 last:pb-0" key={`${contact.name}-${index}`}>
-              <p className="text-sm font-medium [overflow-wrap:anywhere]">{contact.name}</p>
-              {contact.position ? <p className="mt-1 text-sm text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{contact.position}</p> : null}
-              {contact.phone ? <div className="text-sm"><ContactPhone phone={contact.phone} /></div> : null}
-              {contact.email ? <a href={`mailto:${contact.email}`} className={`${contactClass} text-sm`}>{contact.email}</a> : null}
-            </li>)}
-          </ul>
-        </ProfileSection> : null}
         {contractor.external_links.length ? <ProfileSection title={t("profile.links")}>
           <ul className="divide-y divide-[var(--ui-border-subtle)]">
             {contractor.external_links.map(({ label, url, kind }, index) => <li key={`${url}-${index}`} className="py-2 first:pt-0 last:pb-0">
@@ -139,9 +110,42 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
             </li>)}
           </ul>
         </ProfileSection> : null}
-        <ProfileSection title={t("profile.projectTitle")}>
-          <ContractorProjectLinks owner={{ contractorId }} {...connections} />
+        {showProjects ? <ProfileSection title={t("profile.projectTitle")}>
+          <ContractorProjectLinks linked={connections.linked} error={connections.error} />
+        </ProfileSection> : null}
+      </div> : null}
+      <div className="min-w-0 divide-y divide-[var(--ui-border-subtle)] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+        <ProfileSection title={t("profile.rating")} action={rating ? <div className="inline-flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="text-[var(--ui-text-secondary)]">{t("profile.averageRating")}</span>
+          <span className="inline-flex items-center gap-1.5"><Star aria-hidden="true" className="size-4 fill-amber-400 text-[var(--ui-warning-border)]" />
+            <strong className="ui-numeric">{formatRating(rating.average_score)} / 5</strong></span>
+          <span className="text-[var(--ui-text-muted)]">{t("profile.ratingCount", { count: rating.rating_count })}</span>
+        </div> : null}>
+          {ownRating && !ownRating.error ? <ContractorRatingForm contractorId={contractorId} ownScores={ownRating.data} studioAverages={rating ?? null} />
+            : rating ? <dl aria-label={t("profile.ratingBreakdown")} className="max-w-lg divide-y divide-[var(--ui-border-subtle)] text-sm">
+              {CONTRACTOR_RATING_CRITERIA.map(criterion => {
+                const average = rating[criterion];
+                return average === null ? null : <div key={criterion} className="flex items-baseline justify-between gap-4 py-2">
+                  <dt className="min-w-0 text-[var(--ui-text-secondary)]">{t(`profile.criteria.${criterion}`)}</dt>
+                  <dd className="ui-numeric shrink-0 font-medium">{formatRating(average)}</dd>
+                </div>;
+              })}
+            </dl> : !ratings.error && !ownRating ? <p className="text-sm text-[var(--ui-text-muted)]">{t("profile.noRatings")}</p> : null}
+          {ratings.error || ownRating?.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p> : null}
         </ProfileSection>
+        <ContractorReviews contractorId={contractorId} projects={reviewProjects} count={reviews.reviews.length}>
+          {reviews.reviews.length ? <ul className="mt-3 divide-y divide-[var(--ui-border-subtle)]">
+            {reviews.reviews.map(({ id, author, project, created_at, body }) => <li key={id} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-[var(--ui-text-muted)]">
+                <span className="min-w-0 text-sm font-medium text-[var(--ui-text)] [overflow-wrap:anywhere]">{author?.full_name ?? t("profile.authorUnavailable")}</span>
+                <time dateTime={created_at}>{formatReviewDate.format(new Date(created_at))}</time>
+                {project ? <Link href={`/projects/${project.id}?view=overview`} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"><FolderClosed aria-hidden="true" className="size-3.5 shrink-0" /><span className="[overflow-wrap:anywhere]">{project.name}</span></Link> : null}
+              </div>
+              <ContractorDescription text={body} />
+            </li>)}
+          </ul> : null}
+          {reviews.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p> : null}
+        </ContractorReviews>
         {isAdmin ? <div className="space-y-1 p-2">
           {privateTerms ? privateTerms.error ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p>
             : <ContractorPrivateTerms contractorId={contractorId} terms={privateTerms.data} /> : null}
@@ -167,9 +171,11 @@ function ProfileFact({ label, children }: { label: string; children: ReactNode }
   </div>;
 }
 
-function ProfileSection({ title, children }: { title: string; children: ReactNode }) {
+function ProfileSection({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return <section className="min-w-0 p-4 sm:p-5">
-    <h2 className="mb-3 text-base font-semibold">{title}</h2>
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 className="text-base font-semibold">{title}</h2>{action}
+    </div>
     {children}
   </section>;
 }

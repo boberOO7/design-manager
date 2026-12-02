@@ -1,8 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { loadAllRows } from "@/data/queries/all-rows";
 import { resolveActiveStudioMembership } from "@/data/queries/active-studio-membership";
+import { TASK_CHOICE_PAGE_SIZE, taskChoiceSearchParams, taskChoiceSearchPattern } from "@/lib/task-choice-search";
 import { taskBlockMinutes, taskTimeBlockSchema } from "@/lib/task-work-timeline";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,17 +13,26 @@ const planRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remove"), id: z.uuid(), previous: taskTimeBlockSchema }),
 ]);
 
-export async function GET() {
+export async function GET(request: Request) {
+  const input = taskChoiceSearchParams(new URL(request.url).searchParams);
+  if (!input.success) return NextResponse.json({ success: false }, { status: 400 });
   const access = await resolveActiveStudioMembership();
   if (access.status !== "ACTIVE_STUDIO") return NextResponse.json({ success: false }, { status: 403 });
+  const { offset, q } = input.data;
   const client = await createClient();
-  const { data, error } = await loadAllRows((from, to) => client.from("tasks")
-    .select("id,title,project_id,project:projects!tasks_project_id_fkey!inner(name,studio_id,status,archived_at)")
+  const query = client.from("tasks")
+    .select("id,title,project_id,project:projects!tasks_project_id_fkey!inner(name),matching_project:projects!tasks_project_id_fkey()")
     .eq("project.studio_id", access.membership.studio_id).is("project.archived_at", null).neq("project.status", "archived")
     .neq("status", "completed").neq("status", "cancelled")
-    .order("title").order("id").range(from, to));
-  if (error) return NextResponse.json({ success: false }, { status: 500 });
-  return NextResponse.json({ tasks: (data ?? []).map(task => ({ id: task.id, projectId: task.project_id, title: task.title, projectName: task.project.name })) });
+    .order("title").order("id").range(offset, offset + TASK_CHOICE_PAGE_SIZE);
+  if (q) {
+    const pattern = taskChoiceSearchPattern(q);
+    query.ilike("matching_project.name", pattern).or(`title.ilike.${JSON.stringify(pattern)},matching_project.not.is.null`);
+  }
+  const { data, error } = await query;
+  if (error || !data) return NextResponse.json({ success: false }, { status: 500 });
+  return NextResponse.json({ hasMore: data.length > TASK_CHOICE_PAGE_SIZE,
+    choices: data.slice(0, TASK_CHOICE_PAGE_SIZE).map(task => ({ id: task.id, projectId: task.project_id, title: task.title, projectName: task.project.name })) });
 }
 
 export async function POST(request: Request) {

@@ -354,11 +354,15 @@
 }
 
 .timelineGrid {
-  --slot-color: var(--ui-success-text);
+  --slot-color: var(--ui-calendar-task-text);
 }
 
 .timelineGrid[data-lunch] {
   --slot-color: var(--ui-warning-text);
+}
+
+.timelineGrid[data-busy-all-day] {
+  background: var(--ui-surface-subtle);
 }
 
 .timelineSlot {
@@ -477,9 +481,14 @@
 }
 
 .taskCard {
-  color: var(--ui-success-text);
-  background-color: color-mix(in srgb, var(--ui-success-surface) 66%, var(--ui-surface));
-  border-color: color-mix(in srgb, var(--ui-success-accent) 62%, var(--ui-border));
+  color: var(--ui-calendar-task-text);
+  background-color: var(--ui-calendar-task-surface);
+  border-color: var(--ui-calendar-task-border);
+}
+
+.timeBlock.taskCard:not([data-work-log-drag-preview]) {
+  border-width: 0 0 0 1px;
+  border-radius: var(--radius-sm);
 }
 
 .lunchCard {
@@ -503,11 +512,13 @@
 }
 
 .trayActivity[aria-pressed="true"] {
-  border-color: var(--ui-border-strong);
-  background-color: var(--ui-surface-muted);
+  color: var(--ui-calendar-task-text);
+  border-color: var(--ui-calendar-task-border);
+  background-color: var(--ui-calendar-task-surface);
 }
 
 .trayActivity[data-lunch][aria-pressed="true"] {
+  color: var(--ui-warning-text);
   border-color: color-mix(in srgb, var(--ui-warning-border) 62%, var(--ui-border));
   background-color: var(--ui-warning-surface);
 }

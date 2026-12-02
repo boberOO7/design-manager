@@ -52,6 +52,34 @@ test.afterEach(async () => {
   await fixture.dispose();
 });
 
+test("day timeline keeps calendar blocks fixed and places tasks in free time", async ({ page }) => {
+  const { assignee, studioId, taskId } = fixture;
+  const date = instantToDateOnly(new Date().toISOString());
+  await assignee.client.rpc("create_calendar_event_with_invites", { p_studio_id: studioId,
+    p_title: "Timeline planning meeting", p_event_type: "meeting", p_starts_at: zonedWallTimeToIso(`${date}T10:00`),
+    p_ends_at: zonedWallTimeToIso(`${date}T11:00`), p_all_day: false, p_meeting_mode: "online" }).throwOnError();
+  await page.context().addCookies([{ name: "studioflow-locale", value: "uk", url: test.info().project.use.baseURL ?? "http://localhost:3000" }]);
+  await signInLocalTestUser(page, assignee);
+  await page.getByRole("button", { name: uk.WorkLog.entry, exact: true }).click();
+  const log = page.getByRole("dialog", { name: uk.WorkLog.title });
+  const dateControl = log.getByLabel(uk.WorkLog.date, { exact: true });
+  if (await dateControl.getAttribute("data-work-log-date") !== date) await chooseWorkDate(log, date);
+  await log.getByRole("button", { name: uk.WorkLog.timelineView, exact: true }).click();
+  const busy = log.getByRole("article", { name: /Timeline planning meeting, 10:00–11:00/ });
+  await busy.scrollIntoViewIfNeeded();
+  await expect(busy).toBeVisible();
+  await expect(busy.getByRole("button")).toHaveCount(0);
+  await log.getByRole("combobox", { name: uk.WorkLog.timelineTask, exact: true }).click();
+  await log.getByRole("option", { name: /Review lifecycle task/ }).click();
+  await log.locator('[data-work-log-slot="10"]').press("Enter");
+  await expect(log.getByText(uk.WorkLog.intervalCalendarConflict, { exact: true })).toBeVisible();
+  await log.locator('[data-work-log-slot="11"]').press("Enter");
+  await expect(log.getByRole("button", { name: /Review lifecycle task, 11:00–12:00/ })).toBeVisible();
+  await saveWorkLog(log);
+  const saved = await assignee.client.from("work_log_entries").select("time_blocks").eq("task_id", taskId).eq("work_date", date).single().throwOnError();
+  expect(saved.data.time_blocks).toEqual([{ startsAt: zonedWallTimeToIso(`${date}T11:00`), endsAt: zonedWallTimeToIso(`${date}T12:00`) }]);
+});
+
 test("manual work defaults to personal tasks, searches other studio tasks, and keeps the date visible", async ({ page }) => {
   const { admin, assignee, reviewer, projectId } = fixture;
   const ownId = randomUUID(), collaboratorId = randomUUID(), otherId = randomUUID();
@@ -376,16 +404,13 @@ test("single weekly editor keeps date switches stable, carries reviews, and bloc
   const pending = new Promise<void>(resolve => { started = resolve; });
   let holdDate = true;
   await page.route(`**/api/work-log?date=${yesterday}`, async route => {
-    const response = await route.fetch();
+    const url = new URL(route.request().url());
+    url.searchParams.set("taskId", fallbackTaskId);
+    const response = await route.fetch({ url: url.toString() });
     if (holdDate) { holdDate = false; started(); await hold; }
     const loaded = dailyWorkLogSchema.parse(await response.json());
-    const extraTask = loaded.activeTasks.find(task => task.id === fallbackTaskId);
-    if (!extraTask) throw new Error("Expected a visible task for the layout regression");
-    await route.fulfill({ response, json: { ...loaded, rows: [...loaded.rows, {
-      activity_kind: "task", task_id: extraTask.id, review_round_id: null, minutes: 0,
-      title: extraTask.title, projectName: extraTask.projectName, projectId: extraTask.projectId,
-      stage: extraTask.stage, stageName: extraTask.stageName, roundNumber: null,
-    }] } });
+    expect(loaded.rows.some(row => row.task_id === fallbackTaskId)).toBe(true);
+    await route.fulfill({ response, json: loaded });
   });
   const originalDialog = await log.elementHandle();
   const height = (await log.boundingBox())?.height;

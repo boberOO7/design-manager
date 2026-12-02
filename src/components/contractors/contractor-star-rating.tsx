@@ -1,20 +1,23 @@
 "use client";
 
 import { Star, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import type { ContractorRatingCriterion } from "@/lib/contractor-profile";
 
 const scores = [1, 2, 3, 4, 5];
 
-export function ContractorStarRating({ criterion, value, onChange, disabled }: {
+export function ContractorStarRating({ criterion, value, average, onChange, disabled }: {
   criterion: ContractorRatingCriterion;
   value: number | null;
+  average: number | null;
   onChange: (score: number | null) => void;
   disabled: boolean;
 }) {
   const t = useTranslations("Contractors.profile");
+  const format = useFormatter();
   const labelId = useId();
+  const averageId = useId();
   const firstStar = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const label = t(`criteria.${criterion}`);
@@ -22,9 +25,15 @@ export function ContractorStarRating({ criterion, value, onChange, disabled }: {
   const displayedScore = (disabled ? null : preview) ?? value ?? 0;
 
   return <div className="grid min-w-0 gap-y-0.5 py-2 @min-[21rem]:grid-cols-[minmax(0,1fr)_auto] @min-[21rem]:items-center @min-[21rem]:gap-x-2">
-    <span id={labelId} className="min-w-0 text-sm font-medium leading-snug text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{label}</span>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span id={labelId} className="text-sm font-medium leading-snug text-[var(--ui-text-secondary)] [overflow-wrap:anywhere]">{label}</span>
+      {average !== null ? <span id={averageId} className="ui-numeric text-xs text-[var(--ui-text-muted)]">
+        {t("criterionAverage", { score: format.number(average, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}
+      </span> : null}
+    </div>
     <div className="flex min-w-0 items-center gap-1">
-      <div role="radiogroup" aria-labelledby={labelId} className="inline-flex min-w-0" onPointerLeave={() => setPreview(null)} onKeyDown={() => setPreview(null)}>
+      <div role="radiogroup" aria-labelledby={labelId} aria-describedby={average === null ? undefined : averageId}
+        className="inline-flex min-w-0" onPointerLeave={() => setPreview(null)} onKeyDown={() => setPreview(null)}>
         {scores.map(score => <label key={score}
           className="relative flex h-10 w-9 pointer-coarse:size-11 min-w-0 items-center justify-center"
           onPointerEnter={(event) => { if (!disabled && event.pointerType !== "touch") setPreview(score); }}>

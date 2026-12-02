@@ -3,7 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, use, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Suspense, use, createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import * as Popover from "@radix-ui/react-popover";
 import { Banknote, CakeSlice, CalendarHeart, CalendarOff, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Ellipsis, Filter, Info, LoaderCircle, MapPin, Pencil, PhoneCall, Repeat2, RotateCcw, Settings2, Trash2, TreePalm, Cross, UserRoundMinus, Video, X, type LucideIcon } from "lucide-react";
@@ -25,15 +25,16 @@ import {
   getCurrentWeekTimePosition, getInitialWeekScrollTop, getMonthDateLaneLayout, getMonthItemGeometry, getMonthLaneLayout, getMonthLayoutSegments, getMonthSegmentGeometry,
   getTimedEventHeight, getTimedWeekLayout, getTimedWeekSegments, getWeekAllDaySegments, getMonthMobileDayItems,
   getMonthItemTop, getCalendarItemDisplayTitle, itemOccursOn, mergeCalendarItem, MONTH_EVENT_GEOMETRY, MONTH_LANE_GAP, MONTH_LANE_HEIGHT, parseDateOnly,
-  reconcileCalendarItems, removeCalendarItem, startOfMondayWeek, toDateOnly, instantToDateOnly, instantToWallInput, zonedWallTimeToIso, isKyivTimeZone, WEEK_PIXELS_PER_MINUTE, type TimedWeekLayoutSegment,
+  deduplicateCalendarItems, reconcileCalendarItems, removeCalendarItem, startOfMondayWeek, toDateOnly, instantToDateOnly, instantToWallInput, zonedWallTimeToIso, isKyivTimeZone, WEEK_PIXELS_PER_MINUTE, type TimedWeekLayoutSegment,
 } from "@/lib/calendar";
+import { calendarWorkResponseSchema } from "@/lib/validation/calendar-work";
 import { canEditCalendarEvent, getCalendarEventTypeAttendees, createCalendarEventFormValues, getBusinessTripTitle, getSiteVisitTitle, getWorkMakeupTitle, groupCalendarEventProjects, isCalendarEventInviteeSelectable, toCalendarEventMutationPayload, updateEventStartDate, updateEventStartTime, type CalendarEventFormRange } from "@/lib/calendar-event-form";
 import { getCalendarPendingCount, resolveCalendarSelection } from "@/lib/calendar-navigation";
 import { canStartWeekPointerGesture, getWeekCreationRange, getWeekPointerMinute, getWeekSelectionMinutes, isWeekSelectionDrag } from "@/lib/calendar-week-selection";
 import { canEditWeekEvent, getWeekEventBounds, getWeekEventEditLayout, getWeekEventUpdate, weekEventBoundsChanged, type WeekEventBounds, type WeekEventEditMode, type WeekEventPreview } from "@/lib/calendar-week-edit";
 import { WeekEditPreview, type WeekEditPreviewHandle } from "./calendar-week-edit-preview";
 import { WeekCreationPreview, type WeekCreationPreviewHandle } from "./calendar-week-creation-preview";
-import { CalendarWorkToolbar, TaskPlanDialog, getPlanDraft, type PlanDraft, type PlanSelection } from "./calendar-task-planning";
+import { CalendarWorkStatus, CalendarWorkToolbar, TaskPlanDialog, getPlanDraft, type PlanDraft, type PlanSelection } from "./calendar-task-planning";
 import { taskBlockMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
 import { WeekEventContent } from "./calendar-week-event-content";
 import { CalendarEventCancelAction } from "./calendar-event-cancel-action";
@@ -48,7 +49,7 @@ import { isTimeOffMutationResult, updateTimeOffRequest } from "@/lib/time-off-re
 import { getTimeOffStatusBadgeStyle } from "@/lib/semantic-styles";
 import { getRequiredDayOffMinutes, getWorkMakeupMinutes } from "@/lib/time-off-compensation";
 import { getTimeOffRequestPresentation, timeOffRequestTypeKey, timeOffStatusKey } from "@/lib/time-off-labels";
-import { getCalendarEventDetailConfig, getCalendarEventTypeConfig } from "@/lib/calendar-event-types";
+import { CALENDAR_APPROVED_TIME_OFF_TONE, CALENDAR_TASK_TONE, getCalendarEventDetailConfig, getCalendarEventTypeConfig } from "@/lib/calendar-event-types";
 import { getCalendarInvitationErrorKey } from "@/lib/calendar-invitation-error";
 import type { CalendarCoreData, CalendarDataStreams, CalendarEventInvitationStatus, CalendarEventType, CalendarFilters, CalendarItem, CalendarPageData, CalendarPerson, CalendarProject, CalendarTimeFormat, CalendarView, MeetingMode, TimeOffRequestType } from "@/types/calendar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -100,9 +101,8 @@ function itemTone(item: CalendarItem) {
   if (item.source === "crm_interview") return getCalendarEventTypeConfig("interview").tone;
   if (item.source === "crm_follow_up") return "border-l-[var(--ui-info-accent)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
   if (item.source === "project_deadline") return "border-l-[var(--ui-warning-accent)] bg-[var(--ui-warning-surface)] text-[var(--ui-warning-text)]";
-  if (item.source === "task_deadline") return "border-l-[var(--ui-info-accent)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
-  if (item.source === "task_plan_slot") return "border-[var(--ui-info-border)] bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]";
-  if (item.source === "work_log_entry") return "border-l-[var(--ui-success-accent)] bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]";
+  if (item.source === "task_plan_slot") return `${CALENDAR_TASK_TONE} border-dashed`;
+  if (item.source === "task_deadline" || item.source === "work_log_entry") return CALENDAR_TASK_TONE;
   if (item.source === "birthday") return "border-l-[var(--ui-birthday-border)] bg-[var(--ui-birthday-surface)] text-[var(--ui-birthday-text)]";
   if (item.source === "team_anniversary") return "border-l-[var(--ui-anniversary-border)] bg-[var(--ui-anniversary-surface)] text-[var(--ui-anniversary-text)]";
   if (item.source === "salary_payment") return "border-l-[var(--ui-payment-border)] bg-[var(--ui-payment-surface)] text-[var(--ui-payment-text)]";
@@ -113,7 +113,7 @@ function itemTone(item: CalendarItem) {
     if (status === "danger") return "border-l-[var(--ui-danger-solid)] bg-[var(--ui-danger-surface)] text-[var(--ui-danger-text)]";
     if (status === "muted") return "border-l-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] text-[var(--ui-text-secondary)]";
   }
-  return "border-l-[var(--ui-success-accent)] bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]";
+  return CALENDAR_APPROVED_TIME_OFF_TONE;
 }
 function dateLabel(date: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }, locale = "en") { return new Intl.DateTimeFormat(locale, options).format(parseDateOnly(date)); }
 
@@ -237,6 +237,9 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
   const param = (key: string) => searchParams.getAll(key).length === 1 ? searchParams.get(key) ?? "" : "";
   const { view, date, mobile } = useCalendarSelection(initialView, initialDate);
   const [itemState, setItemState] = useState<{ snapshot: CalendarItem[]; items: CalendarItem[]; refreshBase: CalendarItem[] | null }>(() => ({ snapshot: initialData.items, items: initialData.items, refreshBase: null }));
+  const [workLoad, setWorkLoad] = useState<{ snapshot: CalendarItem[]; ranges?: { start: string; end: string }[]; failedRange?: string }>();
+  const [workRetry, setWorkRetry] = useState(0);
+  const getWorkRequestBase = useEffectEvent(() => itemState.items);
   const weekSaveInFlight = useRef(new Set<string>());
   const [weekPending, setWeekPending] = useState(new Map<string, CalendarItem>());
   const items = itemState.items.map((item) => weekPending.get(item.key) ?? item);
@@ -323,6 +326,7 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
     studioDaysOff: param("daysOff") !== "0",
     projectId: param("project"), personId: param("person"), mine: param("mine") === "1",
   };
+  const workNeeded = filters.loggedWork || filters.plannedWork;
 
 
   const pendingCount = initialData.isAdmin ? getCalendarPendingCount(items, getCalendarRange(view, date)) : 0;
@@ -335,6 +339,41 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
   }), filters, initialData.currentUserId);
   const timedView = view === "day" || view === "week";
   const range = getCalendarRange(view, date);
+  const { start: rangeStart, end: rangeEnd } = range;
+  const workRangeKey = `${rangeStart}:${rangeEnd}`;
+  const currentWorkLoad = workLoad?.snapshot === initialData.items ? workLoad : undefined;
+  const loadedRanges = currentWorkLoad?.ranges;
+  const workRangeReady = loadedRanges?.some(loaded => rangeStart >= loaded.start && rangeEnd <= loaded.end) ?? false;
+  const workStatus = !workNeeded || workRangeReady ? null : currentWorkLoad?.failedRange === workRangeKey ? "error" : "loading";
+  useEffect(() => {
+    if (!workNeeded || workRangeReady) return;
+    const controller = new AbortController();
+    const snapshot = initialData.items;
+    const requestBase = getWorkRequestBase();
+    void fetch(`/api/calendar/work?start=${rangeStart}&end=${rangeEnd}`, { cache: "no-store", signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error("Unable to load Calendar work items");
+      const payload = calendarWorkResponseSchema.parse(await response.json());
+      if (payload.range.start !== rangeStart || payload.range.end !== rangeEnd) throw new Error("Invalid Calendar work range");
+      if (controller.signal.aborted) return;
+      const fetchedStart = addCalendarDays(rangeStart, -2);
+      const fetchedEnd = addCalendarDays(rangeEnd, 2);
+      setItemState(current => {
+        if (current.snapshot !== snapshot) return current;
+        const preserved = current.items.filter(item => (item.source !== "work_log_entry" && item.source !== "task_plan_slot")
+          || item.startDate < fetchedStart || item.startDate > fetchedEnd);
+        const incoming = deduplicateCalendarItems([...preserved, ...payload.items]);
+        return { ...current, items: reconcileCalendarItems(incoming, requestBase, current.items) };
+      });
+      setWorkLoad({ snapshot, ranges: [...(loadedRanges ?? []), payload.range] });
+    }).catch(() => {
+      if (!controller.signal.aborted) setWorkLoad({ snapshot, ranges: loadedRanges, failedRange: workRangeKey });
+    });
+    return () => controller.abort();
+  }, [rangeStart, rangeEnd, workRangeKey, initialData.items, loadedRanges, workRangeReady, workRetry, workNeeded]);
+  function retryWork() {
+    setWorkLoad(current => current ? { ...current, failedRange: undefined } : current);
+    setWorkRetry(value => value + 1);
+  }
   const totals = { planned: 0, actual: 0 };
   if (timedView) {
     const start = Date.parse(zonedWallTimeToIso(`${range.start}T00:00`, timeZone));
@@ -371,10 +410,11 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
         projectId: selection.slot?.projectId ?? selection.task?.projectId ?? null, userId: initialData.currentUserId, personIds: [initialData.currentUserId],
         minutes: taskBlockMinutes(block), startDate: instantToDateOnly(block.startsAt), endDate: instantToDateOnly(new Date(Date.parse(block.endsAt) - 1).toISOString()),
       };
-      setItems(current => mergeCalendarItem(current, item), true);
-    } else if (!block) setItems(current => removeCalendarItem(current, key), true);
+      setItems(current => mergeCalendarItem(current, item));
+    } else if (!block) setItems(current => removeCalendarItem(current, key));
     setPlanDraft(null);
-    router.refresh();
+    setWorkLoad(undefined);
+    setWorkRetry(value => value + 1);
   }
 
   function openItem(item: CalendarItem) {
@@ -455,10 +495,12 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
     {planDraft ? <TaskPlanDialog draft={planDraft} timeZone={timeZone} onClose={() => setPlanDraft(null)} onSaved={onPlanSaved} /> : null}
     {logDraft ? <WorkLogDialog initialDate={logDraft.date} initialTaskId={logDraft.taskId} onClose={() => setLogDraft(null)} /> : null}
   </>}>
-    {timedView ? <CalendarWorkToolbar planned={duration(totals.planned)} actual={duration(totals.actual)}
+    {timedView ? <CalendarWorkToolbar planned={workRangeReady || !workNeeded ? duration(totals.planned) : "—"} actual={workRangeReady || !workNeeded ? duration(totals.actual) : "—"}
       canLog={date <= instantToDateOnly(new Date().toISOString())} onLog={() => setLogDraft({ date })}
+      workStatus={workStatus} onRetryWork={retryWork}
       onPlan={task => setPlanDraft(getPlanDraft({ task }, date, 8 * 60, timeZone))}
-      onDrag={beginPlanDrag} onDragEnd={() => { draggedPlan.current = null; }} /> : null}
+      onDrag={beginPlanDrag} onDragEnd={() => { draggedPlan.current = null; }} />
+      : workStatus ? <div className="shrink-0 border-b border-[var(--ui-border-subtle)] px-3 py-2"><CalendarWorkStatus status={workStatus} onRetry={retryWork} /></div> : null}
     <div data-instaload-ready="calendar-events" className="contents calendar-events">
       {view === "month" ? <MonthView anchor={date} today={today} items={visibleItems} timeFormat={timeFormat} onDay={(date) => openDrawer({ kind: "day", date })} onItem={openItem} /> : null}
       {timedView ? <WeekView day={view === "day"} anchor={date} items={visibleItems} timeFormat={timeFormat} onItem={openItem}
@@ -931,7 +973,7 @@ function WeekView({ day = false, anchor, items, onItem, onCreate, onEventChange,
           if (suppressClickRef.current) { suppressClickRef.current = false; return; }
           onCreate(getWeekCreationRange(date, getWeekPointerMinute(event.clientY - event.currentTarget.getBoundingClientRect().top)));
         }}>
-          {planTarget?.date === date ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-20 h-px bg-[var(--ui-info-accent)]" style={{ top: planTarget.minute * pixelsPerMinute }}><span className="rounded-sm bg-[var(--ui-info-surface)] px-1 text-xs font-medium tabular-nums text-[var(--ui-info-text)]">{formatCalendarClockTime(Math.floor(planTarget.minute / 60), planTarget.minute % 60, timeFormat)}</span></div> : null}
+          {planTarget?.date === date ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-20 h-px bg-[var(--ui-calendar-task-border)]" style={{ top: planTarget.minute * pixelsPerMinute }}><span className={`rounded-sm px-1 text-xs font-medium tabular-nums ${CALENDAR_TASK_TONE}`}>{formatCalendarClockTime(Math.floor(planTarget.minute / 60), planTarget.minute % 60, timeFormat)}</span></div> : null}
           {(timedByDate.get(date) ?? []).map((segment) => {
             const title = itemTitle(segment.item);
             const placement = previewColumns?.get(segment.segmentId) ?? segment;

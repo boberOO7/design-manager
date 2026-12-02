@@ -16,6 +16,7 @@ export function WorkLogTrigger() {
   const t = useTranslations("WorkLog");
   const [open, setOpen] = useState(false);
   const [initialDate, setInitialDate] = useState<string>();
+  const [resumeDraft, setResumeDraft] = useState(false);
   const [data, setData] = useState<WorkLogReminders | null>(null);
   const [reminder, setReminder] = useState<WorkLogReminder | null>(null);
   const seen = useRef(new Map<string, string>());
@@ -59,19 +60,19 @@ export function WorkLogTrigger() {
     return () => window.clearTimeout(timer);
   }, [refresh, data?.today]);
 
-  function launch(date?: string) {
+  function launch(date?: string, resume = false) {
     modalOpen.current = true;
-    setInitialDate(date); setReminder(null); setOpen(true);
+    setInitialDate(date); setResumeDraft(resume); setReminder(null); setOpen(true);
   }
   const missingCount = data?.missingDates.length ?? 0;
   return <>
     <Button type="button" variant="ghost" size="compact" className="relative size-11 shrink-0 px-0 lg:h-9 lg:w-auto lg:px-3" aria-label={t("entry")} aria-describedby={missingCount ? "work-log-missing-count" : undefined}
-      onClick={() => launch(missingCount ? data?.missingDates[missingCount - 1] : undefined)}>
+      onClick={() => launch(missingCount ? data?.missingDates[missingCount - 1] : undefined, true)}>
       <Clock3 aria-hidden="true" className="size-4" /><span className="hidden lg:inline">{t("entry")}</span>
       {missingCount ? <span id="work-log-missing-count" data-work-log-missing-count className="absolute -right-1 -top-1 min-w-4 rounded bg-[var(--ui-surface-muted)] px-1 text-center text-[10px] font-medium text-[var(--ui-text-muted)] lg:static lg:px-1.5 lg:py-0.5"><span aria-hidden="true" className="lg:hidden">{missingCount}</span><span className="sr-only lg:not-sr-only">{t("missingCount", { count: missingCount })}</span></span> : null}
     </Button>
     {reminder && !open ? <WorkLogReminderToast key={`${reminder.kind}:${reminder.date}`} reminder={reminder} onDismiss={() => setReminder(null)}
       onOpen={() => launch(reminder.date)} /> : null}
-    {open ? <WorkLogDialog initialDate={initialDate} onSaved={() => { setReminder(null); void refresh(false); }} onClose={() => { modalOpen.current = false; setOpen(false); }} /> : null}
+    {open ? <WorkLogDialog initialDate={initialDate} resumeDraft={resumeDraft} onSaved={() => { setReminder(null); void refresh(false); }} onClose={() => { modalOpen.current = false; setOpen(false); }} /> : null}
   </>;
 }

@@ -3,6 +3,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveStudioMembership } from "@/data/queries/active-studio-membership";
 import { readContractorContacts, readContractorLinks, type ContractorContact, type ContractorLink, type ContractorRatingSummary } from "@/lib/contractor-profile";
+import { countCountryUsage } from "@/lib/countries";
 import type { Database } from "@/types/database.types";
 
 export type ContractorSubcategory = { id: string; name: string };
@@ -100,6 +101,18 @@ export async function getContractors(): Promise<{ categories: ContractorCategory
     categories, contractors: contractors.map((contractor) => ({ ...contractor, rating: summaries.get(contractor.id) ?? null })),
     error: contractorError || Boolean(categoryError || ratingError),
   };
+}
+
+export async function getContractorCountryUsage(studioId: string) {
+  const db = await createClient();
+  const counts: Record<string, number> = {};
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await db.from("contractors").select("country_code, category:contractor_categories!inner(studio_id)")
+      .eq("category.studio_id", studioId).not("country_code", "is", null).order("id").range(offset, offset + 499);
+    if (error) return {};
+    countCountryUsage(data, counts);
+    if (data.length < 500) return counts;
+  }
 }
 
 export async function getContractorRecord(contractorId: string, studioId: string) {

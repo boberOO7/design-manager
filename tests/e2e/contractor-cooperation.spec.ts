@@ -60,13 +60,15 @@ test.beforeAll(async () => {
     (gen_random_uuid(),${sqlId(categoryId)},'${localName}','UA','+380635692681',null,'Київ','manufacturer',array['factory@example.test'],${sqlId(accounts[0].id)});
     insert into public.contractors(id,category_id,name,website_url,description,emails,created_by)
     values (${sqlId(showroomId)},${sqlId(categoryId)},'Forma Studio','https://forma.example.test','Меблі для житлових просторів. Каталог моделей доступний на сайті.',array['office@forma.example.test'],${sqlId(accounts[0].id)});
+    update public.contractors set country_code='UA' where id=${sqlId(showroomId)};
+    update public.contractors set contacts='[{"name":"Ірена Новак","position":"Менеджерка","phone":"+48509876543","email":"irena@example.test"},{"name":"Марта Ковальська","email":"design-studio.warszawa.partners@example.test"}]', website_url='https://warsaw.example.test' where id=${sqlId(polishId)};
     insert into public.projects(id,studio_id,name,total_area_m2,status,start_date,created_by)
     values (${sqlId(projectId)},${sqlId(studioId)},'${projectName}',100,'active',current_date,${sqlId(accounts[0].id)});
     insert into public.project_members(project_id,user_id,project_role,assigned_area_m2,assigned_at)
     values (${sqlId(projectId)},${sqlId(accounts[1].id)},'designer',0,current_date);
     select set_config('request.jwt.claim.sub',${sqlId(accounts[0].id)},false);
-    insert into public.contractors(id,category_id,name,cooperation_status,emails,created_by)
-    values (${sqlId(adminOnlyId)},${sqlId(categoryId)},'Контакт лише для адміністратора','prospective',array['future@example.test'],${sqlId(accounts[0].id)});
+    insert into public.contractors(id,category_id,name,country_code,cooperation_status,emails,created_by)
+    values (${sqlId(adminOnlyId)},${sqlId(categoryId)},'Контакт лише для адміністратора','DE','prospective',array['future@example.test'],${sqlId(accounts[0].id)});
   `);
 });
 
@@ -104,8 +106,15 @@ test("catalogue, project links, ratings and private fields respect the member ro
   await choose(page, main, p.country, "Польща");
   await expect(polish).toBeVisible();
   await expect(localContact).toHaveCount(0);
+  const richRow = main.getByRole("row").filter({ has: page.getByRole("link", { name: polishName, exact: true }) });
+  await expect(richRow.getByText("Ірена Новак")).toBeVisible();
+  await expect(richRow.locator('a[href="tel:+48509876543"]')).toBeVisible();
+  await expect(richRow.locator('a[href="mailto:irena@example.test"]')).toBeVisible();
+  await page.getByRole("searchbox").fill("Ковальська");
+  await expect(richRow.getByText("Марта Ковальська")).toBeVisible();
+  await expect(richRow.locator('a[href="mailto:design-studio.warszawa.partners@example.test"]')).toBeVisible();
   await page.getByRole("searchbox").fill("help@example.test");
-  await expect(polish).toBeVisible();
+  await expect(richRow.locator('a[href="mailto:help@example.test"]')).toBeVisible();
   await page.getByRole("searchbox").clear();
   const categoryCell = main.getByRole("row").filter({ has: page.getByRole("link", { name: polishName, exact: true }) }).getByRole("cell", { name: "Контрольна категорія" });
   const categoryBounds = await categoryCell.boundingBox();
@@ -115,26 +124,26 @@ test("catalogue, project links, ratings and private fields respect the member ro
   await expect(page.getByRole("heading", { name: polishName })).toBeVisible();
   await expect(page.getByText("Останній рядок опису.", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "+48 600 123 456", exact: true })).toHaveAttribute("href", "tel:+48600123456");
-  await expect(page.getByText(p.noRatings, { exact: true }).first()).toBeVisible();
+  await expect(main.getByRole("radiogroup")).toHaveCount(6);
   await expect(page.getByRole("link", { name: "sales@example.test" })).toBeVisible();
 
   await main.getByRole("link", { name: t.title, exact: true }).click();
   await expect(main.getByRole("combobox", { name: p.country, exact: true })).toContainText("Польща");
   await expect(localContact).toHaveCount(0);
   await polish.click();
-  await choose(page, main, p.chooseProject, projectName);
-  await page.getByRole("button", { name: p.linkProject, exact: true }).click();
-  await page.getByRole("link", { name: projectName, exact: true }).click();
+  await expect(main.getByRole("heading", { name: p.projectTitle, exact: true })).toHaveCount(0);
+  await page.goto(`/projects/${projectId}?view=overview`);
+  await choose(page, main, p.linkContractor, polishName);
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}`));
   await expect(page.getByRole("link", { name: polishName, exact: true })).toBeVisible();
-  await choose(page, main, p.chooseContractor, localName);
-  await page.getByRole("button", { name: p.linkContractor, exact: true }).click();
+  await choose(page, main, p.linkContractor, localName);
   await expect(page.getByRole("link", { name: localName, exact: true })).toBeVisible();
   await page.getByRole("button", { name: p.unlinkProject.replace("{name}", localName), exact: true }).click();
   await expect(page.getByRole("link", { name: localName, exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: polishName, exact: true }).click();
 
   const rating = page.locator("section").filter({ has: page.getByRole("heading", { name: p.rating, exact: true }) }).last();
+  await expect(main.getByRole("link", { name: projectName, exact: true })).toBeVisible();
   const quality = rating.getByRole("radiogroup", { name: p.criteria.quality, exact: true });
   const service = rating.getByRole("radiogroup", { name: p.criteria.service, exact: true });
   const stars = quality.getByRole("radio");
@@ -148,12 +157,12 @@ test("catalogue, project links, ratings and private fields respect the member ro
   await expect(stars.nth(1)).not.toBeChecked();
   await stars.last().hover();
   await expect(lit()).toHaveCount(5);
-  await rating.getByRole("heading").hover();
+  await rating.getByRole("heading", { name: p.rating, exact: true }).hover();
   await expect(lit()).toHaveCount(0);
   await stars.last().check();
   await stars.nth(1).hover();
   await expect(lit()).toHaveCount(2);
-  await rating.getByRole("heading").hover();
+  await rating.getByRole("heading", { name: p.rating, exact: true }).hover();
   await expect(lit()).toHaveCount(5);
   await rating.getByRole("button", { name: p.clearCriterion.replace("{criterion}", p.criteria.quality) }).click();
   await expect(stars.first()).toBeFocused();
@@ -188,6 +197,9 @@ test("catalogue, project links, ratings and private fields respect the member ro
   await signIn(page, accounts[1]);
   await page.goto("/contractors");
   await expect(page.getByRole("link", { name: "Контакт лише для адміністратора" })).toHaveCount(0);
+  await main.getByRole("combobox", { name: p.country, exact: true }).click();
+  await expect(page.getByRole("option", { name: "Німеччина" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("searchbox").fill(polishName);
   await expect(page.getByText(p.blacklisted, { exact: true }).filter({ visible: true })).toBeVisible();
   await polish.click();
@@ -247,7 +259,12 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
       id: 756135, name: "Warszawa", displayName: "Warszawa, Polska", region: "Mazowieckie", countryName: "Польща",
     }] } });
   });
-  await choose(page, dialog, p.country, "Польща");
+  await dialog.getByRole("combobox", { name: p.country, exact: true }).click();
+  const countryOptions = page.getByRole("listbox").getByRole("option");
+  await expect(countryOptions.first()).toHaveText("Україна");
+  await expect(countryOptions.nth(3)).toHaveText(p.unspecified);
+  await page.screenshot({ style: captureStyle, path: testInfo.outputPath("country-priorities.png") });
+  await page.getByRole("option", { name: "Польща", exact: true }).click();
   const citySearch = dialog.getByRole("combobox", { name: p.city });
   await expect(citySearch).toHaveValue("Місто з наявного запису");
   await citySearch.fill("War");
@@ -347,13 +364,48 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
       await filters.click();
       await expect(page.getByRole("dialog", { name: t.mobile.filters })).toBeVisible();
       const filterDialog = page.getByRole("dialog", { name: t.mobile.filters });
+      if (device === "desktop") {
+        await expect(filterDialog).not.toHaveAttribute("aria-modal", "true");
+        const triggerBox = await filters.boundingBox();
+        const panelBox = await filterDialog.boundingBox();
+        if (!triggerBox || !panelBox) throw new Error("Missing filter panel bounds");
+        expect(Math.abs(panelBox.x - triggerBox.x)).toBeLessThan(2);
+        expect(panelBox.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
+      } else {
+        await expect(filterDialog).toHaveAttribute("aria-modal", "true");
+      }
       await choose(page, filterDialog, p.kind, p.kindLabels.supplier);
       const typeFilter = filterDialog.getByRole("combobox", { name: p.kind });
       expect(await typeFilter.locator("[data-select-label]").evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true);
       await filterDialog.getByRole("heading").hover();
       await page.screenshot({ style: captureStyle, path: testInfo.outputPath(`${device}-${theme}-filters.png`) });
+      if (device === "desktop") {
+        const count = await main.locator("[data-contractor-row]:visible").count();
+        await expect(filterDialog.getByRole("status")).toHaveText(t.filterResults.replace("{count}", String(count)));
+        await typeFilter.click();
+        await page.keyboard.press("Escape");
+        await expect(filterDialog).toBeVisible();
+        await expect(typeFilter).toBeFocused();
+        await filters.click();
+      } else {
+        await filterDialog.getByRole("button", { name: /Показати/ }).click();
+      }
+      await expect(filterDialog).toBeHidden();
+      await expect(filters).toBeFocused();
+      const chips = main.getByRole("group", { name: t.activeFilters });
+      await expect(chips.getByRole("button")).toHaveCount(2);
+      await chips.getByRole("button", { name: new RegExp(p.kindLabels.supplier) }).click();
+      await expect(chips.getByRole("button")).toHaveCount(1);
+      await expect(country).toContainText("Польща");
+      await filters.click();
+      await expect(typeFilter).toContainText(p.allKinds);
       await filterDialog.getByRole("button", { name: p.clearFilters }).click();
-      await expect(filterDialog.getByRole("combobox", { name: p.kind })).toContainText(p.allKinds);
+      await expect(chips).toHaveCount(0);
+      if (device === "desktop") {
+        await main.getByRole("heading", { name: t.title, exact: true }).click();
+        await expect(filterDialog).toBeHidden();
+        await filters.click();
+      }
       await page.keyboard.press("Escape");
       await expect(filters).toBeFocused();
       const profileLink = main.getByRole("link", { name: polishName, exact: true });
@@ -378,6 +430,10 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
       await main.getByRole("button", { name: t.edit, exact: true }).click();
       await expect(page.getByRole("dialog", { name: t.form.editTitle })).toBeVisible();
       await expect(page.getByRole("dialog").getByRole("textbox", { name: t.form.companyName })).toBeFocused();
+      const profileCountry = page.getByRole("dialog").getByRole("combobox", { name: p.country, exact: true });
+      await profileCountry.click();
+      await expect(page.getByRole("listbox").getByRole("option").first()).toHaveText("Польща");
+      await page.keyboard.press("Escape");
       await assertViewport(page);
       await page.screenshot({ style: captureStyle, path: testInfo.outputPath(`${device}-${theme}-edit.png`) });
       const companyEditor = page.getByRole("dialog", { name: t.form.editTitle });
@@ -452,6 +508,102 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
   }
 });
 
+test("directory contact previews fit compact, tablet and desktop layouts", async ({ page }, testInfo) => {
+  await signIn(page, accounts[0]);
+  localSql(`
+    with samples(category, color_key, name, website_url) as (values
+      ('Меблі', 'orange', '4corners', 'https://4corners.example.test'),
+      ('Освітлення', 'green', 'Lumen', 'https://lumen.example.test'),
+      ('Декор', 'purple', 'Atelier Terra', 'https://terra.example.test'),
+      ('Текстиль', 'blue', 'Льон і простір', 'https://linen.example.test'),
+      ('Двері та скляні перегородки для інтер’єрів', 'teal', 'Майстерня архітектурного скла та індивідуальних інтер’єрних рішень', 'https://architecture-glass-partners.example.test')
+    ), categories as (
+      insert into public.contractor_categories(studio_id, name, color_key)
+      select ${sqlId(studioId)}, category, color_key from samples returning id, name
+    )
+    insert into public.contractors(category_id, name, website_url, emails, created_by)
+    select categories.id, samples.name, samples.website_url, array['studio@example.test'], ${sqlId(accounts[0].id)}
+    from samples join categories on categories.name = samples.category;
+    with subcategory as (
+      insert into public.contractor_subcategories(category_id, name)
+      select id, 'М’які меблі' from public.contractor_categories where studio_id=${sqlId(studioId)} and name='Меблі'
+      returning id, category_id
+    )
+    update public.contractors c set subcategory_id=s.id from subcategory s where c.category_id=s.category_id;
+  `);
+  await page.goto("/contractors");
+  for (const width of [320, 900, 1280, 1600, 1920]) {
+    await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
+    await page.evaluate(theme => localStorage.setItem("studioflow-theme", theme), width >= 1600 || width === 320 ? "dark" : "light");
+    await page.goto("/contractors");
+    await assertViewport(page);
+    const main = page.getByRole("main");
+    const name = page.getByRole("link", { name: polishName, exact: true });
+    const preview = main.getByRole("row").or(main.getByRole("listitem")).filter({ has: name }).filter({ visible: true });
+    await expect(preview.getByText("Ірена Новак", { exact: true })).toBeVisible();
+    if (width === 320) {
+      expect(await name.evaluate(link => link.scrollWidth <= link.clientWidth)).toBe(true);
+      const country = main.getByRole("combobox", { name: p.country, exact: true });
+      expect(await country.locator("[data-select-label]").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await country.click();
+      await expect(page.getByRole("option", { name: "Польща", exact: true })).toBeVisible();
+      await assertViewport(page);
+      await page.keyboard.press("Escape");
+    }
+    await expect(preview.locator('a[href="mailto:irena@example.test"]')).toBeVisible();
+    const rows = main.locator("[data-contractor-row]:visible");
+    const heights = await rows.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThanOrEqual(8);
+    const desktop = await main.getByRole("table").isVisible();
+    expect([...new Set(heights)]).toEqual([desktop ? 44 : 56]);
+    // Direct contact actions remain clickable above the full-row profile link.
+    const website = preview.getByRole("link", { name: t.openLink.replace("{name}", polishName) });
+    if (desktop) {
+      await expect(preview.getByRole("cell").filter({ has: name }).getByRole("link")).toHaveCount(1);
+      const category = main.getByRole("cell").filter({ hasText: "М’які меблі" });
+      const badge = category.getByText("Меблі", { exact: true });
+      const centered = await badge.evaluate(el => {
+        const row = el.closest("tr")!.getBoundingClientRect();
+        const badge = el.getBoundingClientRect();
+        return Math.abs((row.top + row.bottom - badge.top - badge.bottom) / 2) <= 1;
+      });
+      expect(centered).toBe(true);
+      if (width === 1920) {
+        expect(await main.getByRole("table").evaluate(el => el.clientWidth)).toBeGreaterThan(1536);
+        await expect(website.getByText("warsaw.example.test")).toBeVisible();
+      }
+    }
+    await website.scrollIntoViewIfNeeded();
+    const target = await website.evaluate(link => {
+      const { left, top, right, bottom, width, height } = link.getBoundingClientRect();
+      const paddingIsClickable = [[left + 2, top + 2], [right - 2, bottom - 2]].every(([x, y]) =>
+        document.elementFromPoint(x, y)?.closest("a") === link);
+      return { width, height, paddingIsClickable };
+    });
+    expect(target.height).toBeGreaterThanOrEqual(desktop ? 24 : 32);
+    expect(target.width).toBeGreaterThanOrEqual(desktop ? 24 : 40);
+    expect(target.paddingIsClickable).toBe(true);
+    await expect(website).toHaveAttribute("href", "https://warsaw.example.test");
+    const emailLink = preview.locator('a[href="mailto:irena@example.test"]');
+    await emailLink.scrollIntoViewIfNeeded();
+    expect(await emailLink.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest("a") === el;
+    })).toBe(true);
+    if (desktop) {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await preview.getByRole("button", { name: t.copyPhone.replace("{phone}", "+48 509 876 543") }).click();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("+48509876543");
+    }
+    await page.screenshot({ style: captureStyle, path: testInfo.outputPath(`catalogue-${width}.png`) });
+    await main.getByRole("searchbox").fill("Ковальська");
+    await expect(preview.getByText("Марта Ковальська")).toBeVisible();
+    await expect(preview.locator('a[href="mailto:design-studio.warszawa.partners@example.test"]')).toBeVisible();
+    await assertViewport(page);
+    if (width === 320) await page.screenshot({ style: captureStyle, path: testInfo.outputPath("mobile-contact-search.png") });
+  }
+});
+
 test.describe("narrow touch profile", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 720 } });
 
@@ -517,7 +669,8 @@ test.describe("narrow touch profile", () => {
     await rating.getByRole("button", { name: t.save, exact: true }).tap();
     await expect(rating.getByText("4,0 / 5", { exact: true })).toBeVisible();
     await rating.getByRole("button", { name: p.clearRating }).tap();
-    await expect(rating.getByText(p.noRatings, { exact: true })).toBeVisible();
+    await expect(rating.getByRole("button", { name: t.save, exact: true })).toBeDisabled();
+    await expect(rating.getByText(p.averageRating, { exact: true })).toHaveCount(0);
     await expect(quality.locator("input:checked")).toHaveCount(0);
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.evaluate(() => localStorage.setItem("studioflow-theme", "dark"));

@@ -40,6 +40,9 @@ export const CALENDAR_EVENT_TYPE_CONFIG: Record<CalendarEventType, CalendarEvent
   work_makeup: { labelKey: "workMakeup", color: "var(--ui-calendar-general-border)", tone: "border-l-[var(--ui-calendar-general-border)] bg-[var(--ui-calendar-general-surface)] text-[var(--ui-calendar-general-text)]", Icon: CalendarDays },
 };
 
+export const CALENDAR_TASK_TONE = "border-[var(--ui-calendar-task-border)] bg-[var(--ui-calendar-task-surface)] text-[var(--ui-calendar-task-text)]";
+export const CALENDAR_APPROVED_TIME_OFF_TONE = "border-l-[var(--ui-success-accent)] bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]";
+
 /**
  * Mirrors the fields exposed by EventForm and persisted for each event type.
  * Keep this presentation mapping beside the semantic type mapping so every

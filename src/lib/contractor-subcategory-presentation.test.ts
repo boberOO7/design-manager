@@ -78,11 +78,11 @@ describe("contractor subcategory presentation", () => {
     expect(sortContractors(items, { column: "country", direction: "asc" }, "en").map(({ id }) => id)).toEqual(["pl", "ua", "legacy"]);
   });
 
-  it("shows the subcategory as a neutral badge alongside the category", async () => {
+  it("keeps both category levels available in the directory", async () => {
     const directoryPath = new URL("../components/contractors/contractor-directory.tsx", import.meta.url);
     const source = await readFile(directoryPath, "utf8");
     expect(source).toContain('t("columns.subcategory")');
-    expect(source).toContain('rounded-md bg-[var(--ui-surface-muted)]');
+    expect(source).toContain("{contractor.category.name}");
     expect(source).not.toContain('aria-hidden="true" className="text-xs leading-none text-[var(--ui-text-muted)]">›</span>');
     expect(source).toContain("{contractor.subcategory.name}");
   });

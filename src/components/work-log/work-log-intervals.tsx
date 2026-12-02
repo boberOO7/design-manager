@@ -15,11 +15,12 @@ export type SetWorkLogRangeValidity = (id: string, invalid: boolean) => void;
 
 export const workLogTimeControl = "h-9 min-w-0 gap-1 px-2 tabular-nums";
 
-export function WorkLogRangeFields({ date, title, block, blocks, disabled, durationControl, editDuration, compact, onChange, onValidityChange }: {
+export function WorkLogRangeFields({ date, title, block, blocks, busyBlocks, disabled, durationControl, editDuration, compact, onChange, onValidityChange }: {
   date: string;
   title: string;
   block?: TaskTimeBlock;
   blocks: readonly TaskTimeBlock[];
+  busyBlocks: readonly TaskTimeBlock[];
   disabled: boolean;
   durationControl?: ReactNode;
   editDuration?: boolean;
@@ -41,14 +42,17 @@ export function WorkLogRangeFields({ date, title, block, blocks, disabled, durat
   }
 
   function commit(start: string, end: string, next = buildTaskTimeBlock(date, start, end), duration?: string) {
+    const unchanged = block && next && Date.parse(block.startsAt) === Date.parse(next.startsAt) && Date.parse(block.endsAt) === Date.parse(next.endsAt);
     const error = !start && !end ? ""
       : !start || !end ? t("intervalIncomplete")
         : !next ? t("intervalInvalid")
-          : !canPlaceTaskTimeBlock(next, blocks.filter(other => other !== block)) ? t("intervalOverlap") : "";
+          : unchanged ? ""
+            : !canPlaceTaskTimeBlock(next, busyBlocks) ? t("intervalCalendarConflict")
+              : !canPlaceTaskTimeBlock(next, blocks.filter(other => other !== block)) ? t("intervalOverlap") : "";
     onValidityChange(id, Boolean(error));
     if (error) { setDraft({ start, end, error, duration }); return; }
     setDraft(null);
-    if (next || block) onChange(block, next ?? undefined);
+    if (!unchanged && (next || block)) onChange(block, next ?? undefined);
   }
 
   function changeDuration(value: string) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { useId, useRef, useState, type DragEvent } from "react";
 import { CalendarClock, Clock3, GripVertical, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { z } from "zod";
@@ -8,21 +8,30 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
-import { Select, SelectItem } from "@/components/ui/select";
+import { TaskChoiceSelect } from "@/components/ui/task-choice-select";
 import { TimePicker } from "@/components/ui/time-picker";
 import { addCalendarDays, instantToWallInput, zonedWallTimeToIso } from "@/lib/calendar";
+import { planTaskChoiceSchema, type PlanTaskChoice as PlanTask } from "@/lib/task-choice-search";
 import { taskBlockFromWallTime, taskBlockMinutes, type TaskTimeBlock } from "@/lib/task-work-timeline";
 import type { CalendarItem } from "@/types/calendar";
 
-const taskSchema = z.object({ id: z.uuid(), projectId: z.uuid(), title: z.string(), projectName: z.string() });
-const choicesSchema = z.object({ tasks: z.array(taskSchema) });
-type PlanTask = z.infer<typeof taskSchema>;
+const choicesSchema = z.object({ choices: z.array(planTaskChoiceSchema), hasMore: z.boolean() });
 type PlanSlot = Extract<CalendarItem, { source: "task_plan_slot" }>;
 export type PlanSelection = { task: PlanTask; slot?: never } | { task?: never; slot: PlanSlot };
 export type PlanDraft = PlanSelection & { date: string; start: string; end: string };
 
-export function CalendarWorkToolbar({ planned, actual, canLog, onLog, onPlan, onDrag, onDragEnd }: {
+export function CalendarWorkStatus({ status, onRetry }: { status: "loading" | "error"; onRetry: () => void }) {
+  const t = useTranslations("Calendar");
+  return status === "loading"
+    ? <span role="status" className="text-xs text-[var(--ui-text-muted)]">{t("loadingWorkIntervals")}</span>
+    : <span role="alert" className="flex items-center gap-2 text-xs text-[var(--ui-danger-text)]">{t("workIntervalsFailed")}
+      <Button type="button" size="sm" variant="ghost" className="min-h-8" onClick={onRetry}>{t("retryWorkIntervals")}</Button>
+    </span>;
+}
+
+export function CalendarWorkToolbar({ planned, actual, canLog, onLog, onPlan, onDrag, onDragEnd, workStatus, onRetryWork }: {
   planned: string; actual: string; canLog: boolean; onLog: () => void;
+  workStatus: "loading" | "error" | null; onRetryWork: () => void;
   onPlan: (task: PlanTask) => void;
   onDrag: (event: DragEvent<HTMLElement>, plan: PlanSelection) => void;
   onDragEnd: () => void;
@@ -34,13 +43,14 @@ export function CalendarWorkToolbar({ planned, actual, canLog, onLog, onPlan, on
   return <div className="shrink-0 border-b border-[var(--ui-border-subtle)]">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 sm:px-4">
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
-        <div className="flex items-center gap-1.5 text-[var(--ui-info-text)]">
+        <div className="flex items-center gap-1.5 text-[var(--ui-calendar-task-text)]">
           <span aria-hidden="true" className="size-2.5 rounded-sm border border-dashed border-current" /><dt>{t("plannedWork")}</dt><dd className="font-semibold">{planned}</dd>
         </div>
-        <div className="flex items-center gap-1.5 text-[var(--ui-success-text)]">
+        <div className="flex items-center gap-1.5 text-[var(--ui-calendar-task-text)]">
           <span aria-hidden="true" className="size-2.5 rounded-sm bg-current" /><dt>{t("actualWork")}</dt><dd className="font-semibold">{actual}</dd>
         </div>
       </dl>
+      {workStatus ? <CalendarWorkStatus status={workStatus} onRetry={onRetryWork} /> : null}
       <div className="flex flex-wrap items-center gap-1">
         <Button type="button" size="sm" variant="ghost" className="min-h-11 gap-1.5 sm:min-h-0" aria-label={t("planTask")} aria-controls={pickerId} aria-expanded={open} onClick={() => { setLoaded(true); setOpen(value => !value); }}>
           <CalendarClock aria-hidden className="size-4" /><span className="sm:hidden">{t("planTaskShort")}</span><span className="hidden sm:inline">{t("planTask")}</span>
@@ -52,43 +62,27 @@ export function CalendarWorkToolbar({ planned, actual, canLog, onLog, onPlan, on
     </div>
     <div id={pickerId} inert={!open} aria-hidden={!open} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
       <div className="min-h-0 overflow-hidden">
-        {loaded ? <TaskPlanPicker onPlan={onPlan} onDrag={onDrag} onDragEnd={onDragEnd} onClose={() => setOpen(false)} /> : null}
+        {loaded ? <TaskPlanPicker active={open} onPlan={onPlan} onDrag={onDrag} onDragEnd={onDragEnd} onClose={() => setOpen(false)} /> : null}
       </div>
     </div>
   </div>;
 }
 
-function TaskPlanPicker({ onPlan, onDrag, onDragEnd, onClose }: Pick<Parameters<typeof CalendarWorkToolbar>[0], "onPlan" | "onDrag" | "onDragEnd"> & { onClose: () => void }) {
+function TaskPlanPicker({ active, onPlan, onDrag, onDragEnd, onClose }: Pick<Parameters<typeof CalendarWorkToolbar>[0], "onPlan" | "onDrag" | "onDragEnd"> & { active: boolean; onClose: () => void }) {
   const t = useTranslations("Calendar");
-  const [tasks, setTasks] = useState<PlanTask[]>([]);
-  const [selected, setSelected] = useState("");
-  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
-  const [attempt, setAttempt] = useState(0);
-  const task = tasks.find(item => item.id === selected);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/calendar/task-plans", { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error("Unable to load tasks");
-      const data = choicesSchema.parse(await response.json());
-      if (!controller.signal.aborted) { setTasks(data.tasks); setStatus("loaded"); }
-    }).catch(() => { if (!controller.signal.aborted) setStatus("failed"); });
-    return () => controller.abort();
-  }, [attempt]);
+  const common = useTranslations("Common");
+  const [task, setTask] = useState<PlanTask>();
 
   return <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border-subtle)] bg-[var(--ui-surface-subtle)] px-3 py-2 sm:px-4">
-    {status === "failed" ? <p className="flex-1 text-sm text-[var(--ui-danger-text)]" role="alert">{t("taskChoicesFailed")}
-      <Button type="button" size="sm" variant="ghost" onClick={() => { setStatus("loading"); setAttempt(value => value + 1); }}>{t("retryPlanning")}</Button>
-    </p> : <div className="min-w-[12rem] flex-1 sm:max-w-sm">
-      <Select size="compact" aria-label={t("selectPlanTask")} value={selected} onValueChange={setSelected}
-        placeholder={t(status === "loading" ? "loadingPlanTasks" : tasks.length ? "selectPlanTask" : "noPlanTasks")}
-        searchPlaceholder={t("searchPlanTasks")} searchEmptyMessage={t("noPlanTasks")} disabled={status === "loading" || !tasks.length}>
-        {tasks.map(item => <SelectItem key={item.id} value={item.id}>{item.title} · {item.projectName}</SelectItem>)}
-      </Select>
-    </div>}
+    <div className="min-w-[12rem] flex-1 sm:max-w-sm">
+      <TaskChoiceSelect endpoint="/api/calendar/task-plans" parsePage={choicesSchema.parse} disabled={!active}
+        selected={task} onSelect={setTask} getKey={item => item.id} getLabel={item => `${item.title} · ${item.projectName}`}
+        labels={{ choose: t("selectPlanTask"), search: t("searchPlanTasks"), empty: t("noPlanTasks"), loading: t("loadingPlanTasks"),
+          failed: t("taskChoicesFailed"), retry: t("retryPlanning"), more: common("loadMore") }} />
+    </div>
     {task ? <>
       <div draggable onDragStart={event => onDrag(event, { task })} onDragEnd={onDragEnd}
-        className="hidden h-9 cursor-grab items-center gap-1.5 rounded-md border border-dashed border-[var(--ui-info-border)] px-2 text-xs font-medium text-[var(--ui-info-text)] active:cursor-grabbing [@media(hover:hover)_and_(pointer:fine)]:inline-flex">
+        className="hidden h-9 cursor-grab items-center gap-1.5 rounded-md border border-dashed border-[var(--ui-calendar-task-border)] px-2 text-xs font-medium text-[var(--ui-calendar-task-text)] active:cursor-grabbing [@media(hover:hover)_and_(pointer:fine)]:inline-flex">
         <GripVertical aria-hidden className="size-4" />{t("dragTaskToSlot")}
       </div>
       <Button type="button" size="compact" variant="outline" onClick={() => onPlan(task)}>{t("choosePlanTime")}</Button>

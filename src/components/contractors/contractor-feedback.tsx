@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { MessageSquarePlus, Settings2, Star, Trash2 } from "lucide-react";
@@ -28,48 +28,77 @@ function FormResult({ state }: { state: ContractorProfileActionState }) {
   return null;
 }
 
-export function ContractorReviewForm({ contractorId, projects }: { contractorId: string; projects: { id: string; name: string }[] }) {
+export function ContractorReviews({ contractorId, projects, count, children }: {
+  contractorId: string; projects: { id: string; name: string }[]; count: number; children: ReactNode;
+}) {
   const t = useTranslations("Contractors");
   const [state, dispatch, pending] = useActionState(addContractorReview.bind(null, contractorId), {});
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState<ContractorProfileActionState | null>(null);
+  const [body, setBody] = useState("");
   const [project, setProject] = useState("");
-  const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const editorId = useId();
   useEffect(() => {
-    if (state.saved) form.current?.reset();
+    if (open) input.current?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => {
+    if (!state.saved) return;
+    setBody("");
+    setProject("");
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
   }, [state]);
-  return <ContractorDisclosure className="mt-4 border-t border-[var(--ui-border-subtle)]"
-    title={<span className="inline-flex items-center gap-2"><MessageSquarePlus aria-hidden="true" className="size-4" />{t("profile.writeReview")}</span>}>
-    <form ref={form} className="space-y-3 px-3 pb-3 pt-1" onReset={() => setProject("")} onSubmit={(event) => dispatchProfileForm(event, dispatch)}>
-      <FormField label={t("profile.reviewBody")}><AutoResizeTextarea required rows={3} name="body" className="text-sm leading-relaxed" disabled={pending} /></FormField>
-      {projects.length ? <FormField as="div" label={t("profile.reviewProject")}>
-        <Select name="projectId" aria-label={t("profile.reviewProject")} value={project} onValueChange={setProject}
-          searchPlaceholder={t("profile.searchOptions")} disabled={pending}>
-          <SelectItem value="">{t("profile.unspecified")}</SelectItem>
-          {projects.map(({ id, name }) => <SelectItem value={id} key={id}>{name}</SelectItem>)}
-        </Select>
-      </FormField> : null}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <FormResult state={state} />
-        <Button type="submit" size="sm" className="min-h-10" disabled={pending}>{t(pending ? "saving" : "profile.submitReview")}</Button>
+  return <section className="min-w-0 p-4 sm:p-5">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex items-baseline gap-2">
+        <h2 className="text-base font-semibold">{t("profile.reviews")}</h2>
+        {count ? <span className="ui-numeric text-sm text-[var(--ui-text-muted)]">{count}</span> : null}
       </div>
-    </form>
-  </ContractorDisclosure>;
+      <Button ref={trigger} type="button" variant="outline" size="sm" className="min-h-10 gap-2"
+        aria-expanded={open} aria-controls={editorId} disabled={pending} onClick={() => { setDismissed(state); setOpen(!open); }}>
+        <MessageSquarePlus aria-hidden="true" className="size-4" />{t("profile.writeReview")}
+      </Button>
+    </div>
+    <div id={editorId} inert={!open} className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+      <div className="min-h-0 overflow-hidden">
+        <form className="space-y-3 px-1 pb-1 pt-3" onSubmit={(event) => dispatchProfileForm(event, dispatch)}>
+          <FormField label={t("profile.reviewBody")}><AutoResizeTextarea ref={input} required rows={2} name="body" value={body}
+            onChange={event => { setBody(event.target.value); setDismissed(state); }} className="text-sm leading-relaxed" disabled={pending} /></FormField>
+          {projects.length ? <FormField as="div" label={t("profile.reviewProject")}>
+            <Select name="projectId" aria-label={t("profile.reviewProject")} value={project}
+              onValueChange={value => { setProject(value); setDismissed(state); }} searchPlaceholder={t("profile.searchOptions")} disabled={pending}>
+              <SelectItem value="">{t("profile.unspecified")}</SelectItem>
+              {projects.map(({ id, name }) => <SelectItem value={id} key={id}>{name}</SelectItem>)}
+            </Select>
+          </FormField> : null}
+          <Button type="submit" size="sm" className="min-h-10" disabled={pending || !body.trim()}>{t(pending ? "saving" : "profile.submitReview")}</Button>
+        </form>
+      </div>
+    </div>
+    {!pending && state !== dismissed && (state.saved || state.error) ? <div className="mt-2"><FormResult state={state} /></div> : null}
+    {children}
+  </section>;
 }
 
-export function ContractorRatingForm({ contractorId, ownScores }: { contractorId: string; ownScores: ContractorScores | null }) {
+export function ContractorRatingForm({ contractorId, ownScores, studioAverages }: {
+  contractorId: string; ownScores: ContractorScores | null; studioAverages: ContractorScores | null;
+}) {
   const t = useTranslations("Contractors");
   const [state, dispatch, pending] = useActionState(saveContractorRating.bind(null, contractorId), {});
   const [dismissedResult, setDismissedResult] = useState<ContractorProfileActionState | null>(null);
-  const [initiallyOpen] = useState(!ownScores);
   const storedKey = JSON.stringify([contractorId, ...CONTRACTOR_RATING_CRITERIA.map(criterion => ownScores?.[criterion] ?? null)]);
-  return <ContractorDisclosure defaultOpen={initiallyOpen} className="mt-4 border-t border-[var(--ui-border-subtle)]"
-    title={<span className="inline-flex items-center gap-2"><Star aria-hidden="true" className="size-4" />{t("profile.editRating")}</span>}>
-    <RatingEditor key={storedKey} ownScores={ownScores} result={!pending && dismissedResult !== state ? state : null}
+  return <div>
+    <h3 className="text-sm font-semibold text-[var(--ui-text)]">{t("profile.editRating")}</h3>
+    <RatingEditor key={storedKey} ownScores={ownScores} studioAverages={studioAverages} result={!pending && dismissedResult !== state ? state : null}
       onEdit={() => setDismissedResult(state)} dispatch={dispatch} pending={pending} />
-  </ContractorDisclosure>;
+  </div>;
 }
 
-function RatingEditor({ ownScores, result, onEdit, dispatch, pending }: {
+function RatingEditor({ ownScores, studioAverages, result, onEdit, dispatch, pending }: {
   ownScores: ContractorScores | null;
+  studioAverages: ContractorScores | null;
   result: ContractorProfileActionState | null;
   onEdit: () => void;
   dispatch: (values: FormData) => void;
@@ -81,12 +110,12 @@ function RatingEditor({ ownScores, result, onEdit, dispatch, pending }: {
   const changed = CONTRACTOR_RATING_CRITERIA.some(criterion => (draft[criterion] ?? null) !== (ownScores?.[criterion] ?? null));
   const canSave = hasScore && changed;
 
-  return <form className="@container space-y-3 px-3 pb-3" onSubmit={(event) => dispatchProfileForm(event, values => {
+  return <form aria-label={t("profile.editRating")} className="@container space-y-2" onSubmit={(event) => dispatchProfileForm(event, values => {
     if (!pending && (values.get("clear") === "1" ? ownScores !== null : canSave)) dispatch(values);
   })}>
     <div className="divide-y divide-[var(--ui-border-subtle)]">
       {CONTRACTOR_RATING_CRITERIA.map(criterion => <ContractorStarRating key={criterion} criterion={criterion}
-        value={draft[criterion] ?? null} disabled={pending} onChange={score => {
+        value={draft[criterion] ?? null} average={studioAverages?.[criterion] ?? null} disabled={pending} onChange={score => {
           setDraft(current => ({ ...current, [criterion]: score }));
           onEdit();
         }} />)}

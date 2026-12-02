@@ -40,22 +40,23 @@ presentation-only and does not alter stored timestamps or Kyiv timezone rules.
 
 ## URL state and refresh ownership
 
-Each date anchor loads one authorized snapshot covering the union of the 42-day
-Month grid and the 30-day Agenda. This also covers Week and Day, including late-month
-Agenda dates outside the Month grid. View tabs push URL history locally and
-reuse the snapshot without another server read, even while the initial stream
-is pending. Date changes use server navigation. Pending-request badges count
-only requests overlapping the active view's range.
+Each date anchor loads an authorized calendar snapshot covering the union of
+the 42-day Month grid and the 30-day Agenda. The calendar then loads detailed
+Work Log and plan blocks for the active view. A view tab outside the loaded work
+range requests its blocks while the rest of the calendar stays usable. View
+tabs push URL history locally, and date changes use server navigation.
+Pending-request badges count only requests overlapping the active view's range.
 Person, project, mine, and source filters use the same collection and replace
 URL history locally. Direct URLs and Back/Forward restore the view and filters.
 Event/request notification links remain server navigation, including the explicit
 `refresh` token used to reopen refreshed details.
 
 Route Handler mutation results merge into the local collection by item key.
-A fresh same-range server snapshot replaces that collection, preserving only
-mutations completed after the workspace's refresh began. Open form drafts remain
-local. Calendar itself has no item realtime subscription; notification delivery
-belongs to the shell.
+Refreshing the snapshot or extending the loaded work range preserves mutations
+completed after the request began. Open form drafts remain local. Calendar
+itself has no item realtime subscription; notification delivery belongs to the
+shell. The plan picker searches eligible tasks by task or project name and
+loads results in pages after opening.
 
 Task range reads first fetch lightweight candidates with an in-range milestone,
 keeping their complete deadline collection. The canonical next-unreached
@@ -108,10 +109,11 @@ Invariants:
   are backfilled into that relation; interviews keep their single assignee.
 - General events, meetings and presentations may include their owner as an invitee.
   Meetings/presentations default the creator into the removable participant list;
-  ownership retains management rights but does not imply participation or hours.
-  All invitees, including the creator, start pending and must accept for hours to
-  count. Later acceptance includes past event dates. Legacy meeting/presentation
-  owners receive pending invitations without migration-time notifications.
+  ownership retains management rights but does not otherwise imply participation
+  or hours. Explicitly including the creator auto-accepts their invitation;
+  other invitees start pending and must accept for hours to count. Later
+  acceptance includes past event dates. The migration also accepts unanswered
+  pending self-invitations on live events and preserves recorded declines.
   Site-visit/trip assignments and interview assignees retain their non-RSVP roles.
 - Interviews can link to one same-studio recruiting cycle through
   `calendar_events.recruiting_cycle_id`; one live event represents its interview

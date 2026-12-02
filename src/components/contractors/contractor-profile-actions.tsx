@@ -11,8 +11,8 @@ import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { FormField } from "@/components/ui/form-field";
 import type { Contractor, ContractorCategory } from "@/data/queries/contractors";
 
-export function EditContractorProfile({ contractor, categories, isAdmin }: {
-  contractor: Contractor; categories: ContractorCategory[]; isAdmin: boolean;
+export function EditContractorProfile({ contractor, categories, countryUsage, isAdmin }: {
+  contractor: Contractor; categories: ContractorCategory[]; countryUsage: Record<string, number>; isAdmin: boolean;
 }) {
   const t = useTranslations("Contractors");
   const [open, setOpen] = useState(false);
@@ -20,7 +20,7 @@ export function EditContractorProfile({ contractor, categories, isAdmin }: {
     <Button type="button" variant="outline" className="gap-2" onClick={() => setOpen(true)}>
       <Pencil aria-hidden="true" className="size-4" />{t("edit")}
     </Button>
-    {open ? <ContractorFormDialog mode="edit" isOpen contractor={contractor} categories={categories} isAdmin={isAdmin}
+    {open ? <ContractorFormDialog countryUsage={countryUsage} mode="edit" isOpen contractor={contractor} categories={categories} isAdmin={isAdmin}
       onClose={() => setOpen(false)} onSuccess={() => setOpen(false)} /> : null}
   </>;
 }

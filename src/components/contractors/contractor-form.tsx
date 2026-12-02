@@ -2,7 +2,7 @@
 
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowLeft, BookOpen, Check, ChevronRight, ContactRound, Link2, LoaderCircle, Plus, Trash2, UserRoundPlus, X, type LucideIcon } from "lucide-react";
-import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { createContractor, createContractorClassification, updateContractor } from "@/app/(app)/contractors/actions";
@@ -23,6 +23,7 @@ import styles from "./contractor-form.module.css";
 
 type Props = {
   categories: ContractorCategory[];
+  countryUsage: Readonly<Record<string, number>>;
   contractor: Contractor | null;
   isAdmin: boolean;
   isOpen: boolean;
@@ -118,9 +119,10 @@ function ClassificationCreator({ label, disabled, onCreate }: {
   </Popover.Root>;
 }
 
-function ContractorForm({ categories: initialCategories, contractor, isAdmin, mode, onClose, onSuccess }: Props) {
+function ContractorForm({ categories: initialCategories, countryUsage, contractor, isAdmin, mode, onClose, onSuccess }: Props) {
   const t = useTranslations("Contractors");
   const locale = useLocale();
+  const countryOptions = useMemo(() => getCountryOptions(locale, countryUsage), [locale, countryUsage]);
   const action = contractor ? updateContractor.bind(null, contractor.id) : createContractor;
   const [state, dispatch, pending] = useActionState(action, {} satisfies ContractorFormActionState);
   const [category, setCategory] = useState(contractor?.category.id ?? "");
@@ -299,8 +301,9 @@ function ContractorForm({ categories: initialCategories, contractor, isAdmin, mo
               </FormField>
               <FormField label={t("profile.country")} error={error("country_code")}>
                 <Select aria-label={t("profile.country")} name="country_code" value={country} onValueChange={setCountry} searchPlaceholder={t("profile.searchOptions")} aria-invalid={invalid("country_code")}>
+                  {countryOptions.filter(({ code }) => countryUsage[code]).map(({ code, label }) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
                   <SelectItem value="">{t("profile.unspecified")}</SelectItem>
-                  {getCountryOptions(locale).map(({ code, label }) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                  {countryOptions.filter(({ code }) => !countryUsage[code]).map(({ code, label }) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
                 </Select>
               </FormField>
               <FormField label={t("profile.city")} error={error("city")}>

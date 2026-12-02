@@ -328,13 +328,21 @@ limited to the user's assigned/collaborating tasks: daily activity (including
 checklist/progress edits), workflow changes, and active In Progress tasks even
 without daily activity. Automatic review suggestions require timer activity,
 recorded time, or same-day resolution; untouched waiting reviews are excluded.
-Other active tasks and assigned rounds can still be added manually. Timer reads,
-pauses, and decisions checkpoint time across Kyiv date boundaries into the same
-editable entries. `get_work_log_timer_snapshot` atomically captures totals and
-automatic baselines; saves merge later timer deltas instead of overwriting them.
+Manual addition searches eligible tasks, assigned review rounds, and correction
+history separately from the daily editor response. The picker pages results,
+including visible historical tasks. Timer reads, pauses, and decisions
+checkpoint time across Kyiv date boundaries into the same editable entries.
+`get_work_log_timer_snapshot` atomically captures totals and automatic baselines;
+saves merge later timer deltas instead of overwriting them.
 Automatic timer writes never create or submit `work_log_days`. Explicit daily
-submission and the existing weekly/statistics aggregations remain separate. Calendar context reuses canonical participant/recurrence statistics and
-is never persisted as work-log rows. Standard-day minutes live on `studios`
+submission and the existing weekly/statistics aggregations remain separate.
+The day timeline projects participating Calendar events and the caller's approved
+time off into read-only Kyiv-day blocks. Work makeup leaves time available for
+logging tasks. In the editor, new placements avoid fixed blocks, existing task
+intervals and lunch. The Work Log API rechecks those conflicts when interval
+bounds change and accepts saved intervals with their original bounds.
+The existing calendar duration calculation stays independent of timeline placement.
+Standard-day minutes live on `studios`
 (default 480), with an admin-guarded setter; no overtime calculation is attached.
 
 ## Canonical sources

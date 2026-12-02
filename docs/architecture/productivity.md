@@ -121,6 +121,9 @@ rows without `voided_at`.
 - Daily submission (`work_log_days`) is independent of duration, including saved
   zero-hour days. Task, review, and admin-only internal rows share the atomic save
   RPC, selected work date, and daily/weekly summaries.
+- Day timeline intervals belong to task, review, or admin-only internal rows.
+  They are included in each row's canonical minutes. Saving a review merges
+  timer minutes accrued since the editor's snapshot.
 - `work_log_entries.internal_activity_type` identifies internal work without a
   task, review round, project, or Calendar event: `team_walkthrough` or
   `studio_work`. Both share the Internal work statistics category; future types

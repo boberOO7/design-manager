@@ -123,5 +123,29 @@ select throws_like($$select public.remove_mcp_work_log_entry()$$,'%saved Work Lo
 select is((select count(*)::integer from public.work_log_entries where user_id=pg_temp.fixture(2)
   and work_date=pg_temp.work_day() and task_id=pg_temp.fixture(6)),1,'stale removal leaves the task row intact');
 
+reset role;
+update public.studio_members set system_role='admin' where user_id=pg_temp.fixture(2) and studio_id=pg_temp.fixture(1);
+select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','internal','internal_activity_type','studio_work','minutes',60,
+  'time_blocks',jsonb_build_array(pg_temp.interval_block('12:00','13:00')))), '{}'::jsonb);
+insert into public.ai_integration_action_intents(id,grant_id,user_id,studio_id,idempotency_key,
+  operation,request_hash,payload,status,decided_at,guarded_write_at,expires_at)
+select pg_temp.fixture(11),pg_temp.fixture(3),pg_temp.fixture(2),pg_temp.fixture(1),pg_temp.fixture(21),
+  'save_internal_work_log_entry',repeat('e',64),jsonb_build_object('kind','domain','operation','save_internal_work_log_entry',
+    'request',jsonb_build_object('workDate',pg_temp.work_day(),'activityType','studio_work','minutes',75),
+    'preview',jsonb_build_object('summary','Update internal work','fields','[]'::jsonb,'snapshot',jsonb_build_object(
+      'workDate',pg_temp.work_day(),'activityType','studio_work','minutes',75,'submittedAt',day.submitted_at,
+      'entries',jsonb_build_array(to_jsonb(entry))))),
+  'claimed',now(),now(),now()+interval '1 minute'
+from public.work_log_entries entry join public.work_log_days day on day.user_id=entry.user_id and day.work_date=entry.work_date
+where entry.user_id=pg_temp.fixture(2) and entry.work_date=pg_temp.work_day() and entry.activity_kind='internal';
+set local role authenticated;
+select set_config('studioflow_ai.domain_intent_id',pg_temp.fixture(11)::text,true);
+select lives_ok($$select public.save_mcp_internal_work_log_entry()$$, 'approved internal minutes update succeeds for existing timed work');
+select results_eq($$select minutes,time_blocks from public.work_log_entries where user_id=pg_temp.fixture(2)
+  and work_date=pg_temp.work_day() and internal_activity_type='studio_work'$$,
+  $$select 75,jsonb_build_array(pg_temp.interval_block('12:00','13:00'))$$,
+  'the minutes update preserves the internal interval');
+
 select * from finish();
 rollback;

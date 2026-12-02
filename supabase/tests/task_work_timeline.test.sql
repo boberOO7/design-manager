@@ -1,6 +1,6 @@
 begin;
 
-select plan(39);
+select plan(48);
 create function pg_temp.tid(n integer) returns uuid language sql immutable
   as $$ select ('421da200-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
 
@@ -123,6 +123,42 @@ select is((select standard_workday_minutes from public.studios where id=pg_temp.
 select set_config('request.jwt.claim.sub', pg_temp.tid(11)::text, true);
 select is((select array[workday_guide_start_minute,workday_guide_end_minute] from public.studios where id=pg_temp.tid(1)),
   array[570,1110], 'the saved guide is visible to other members of the studio');
+select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
+select lives_ok($$select public.save_daily_work_log('2026-11-24',jsonb_build_array(
+  jsonb_build_object('activity_kind','internal','internal_activity_type','studio_work','minutes',60,
+    'time_blocks','[{"startsAt":"2026-11-24T08:00:00.000Z","endsAt":"2026-11-24T09:00:00.000Z"}]'::jsonb)), '{}'::jsonb)$$,
+  'administrators can save an interval for internal work');
+select is((select minutes from public.work_log_entries where user_id=pg_temp.tid(10)
+  and work_date='2026-11-24' and internal_activity_type='studio_work'), 60,
+  'an internal interval keeps its canonical duration');
+select is((select jsonb_array_length(time_blocks) from public.work_log_entries where user_id=pg_temp.tid(10)
+  and work_date='2026-11-24' and internal_activity_type='studio_work'), 1,
+  'the internal interval persists with the entry');
+select set_config('request.jwt.claim.sub', pg_temp.tid(11)::text, true);
+select throws_like($$select public.save_daily_work_log('2026-11-24',jsonb_build_array(
+  jsonb_build_object('activity_kind','internal','internal_activity_type','studio_work','minutes',60,
+    'time_blocks','[{"startsAt":"2026-11-24T08:00:00.000Z","endsAt":"2026-11-24T09:00:00.000Z"}]'::jsonb)), '{}'::jsonb)$$,
+  '%Only studio administrators%', 'employees cannot save intervals for internal work');
+reset role;
+insert into public.task_review_rounds(id,task_id,project_id,round_number,reviewer_id,submitted_at)
+values (pg_temp.tid(60),pg_temp.tid(30),pg_temp.tid(20),1,pg_temp.tid(11),'2026-11-25 07:00Z');
+insert into public.task_review_round_reviewers(round_id,reviewer_id,position)
+values (pg_temp.tid(60),pg_temp.tid(11),0);
+insert into public.review_timer_daily(user_id,studio_id,round_id,work_date,minutes)
+values (pg_temp.tid(11),pg_temp.tid(1),pg_temp.tid(60),'2026-11-25',15);
+set local role authenticated;
+select lives_ok($$select public.save_daily_work_log('2026-11-25',jsonb_build_array(jsonb_build_object(
+  'activity_kind','review','task_id',pg_temp.tid(30),'review_round_id',pg_temp.tid(60),'minutes',60,
+  'time_blocks','[{"startsAt":"2026-11-25T08:00:00.000Z","endsAt":"2026-11-25T09:00:00.000Z"}]'::jsonb)),
+  jsonb_build_object(pg_temp.tid(60)::text,10))$$, 'an assigned reviewer can save a timed interval with a timer snapshot');
+select is((select minutes from public.work_log_entries where review_round_id=pg_temp.tid(60)),65,
+  'the saved review duration includes the later five timer minutes once');
+select is(jsonb_array_length(public.get_work_log_timer_snapshot('2026-11-25')#>'{entries,0,time_blocks}'),1,
+  'the reloaded day includes the saved review interval');
+select lives_ok($$select public.save_daily_work_log('2026-11-25','[]',jsonb_build_object(pg_temp.tid(60)::text,10))$$,
+  'removing a timed review succeeds if the timer accrued additional minutes');
+select results_eq($$select minutes, time_blocks from public.work_log_entries where review_round_id=pg_temp.tid(60)$$,
+  $$values (5,'[]'::jsonb)$$, 'removing a timed review clears the interval and keeps the new timer minutes');
 select is((select count(*)::integer from public.studios where id=pg_temp.tid(2)), 0,
   'members cannot read another studio’s guide');
 select ok(not has_function_privilege('anon', 'public.set_studio_workday_guide(uuid,integer,integer)', 'execute'),

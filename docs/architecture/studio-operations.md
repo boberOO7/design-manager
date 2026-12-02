@@ -89,6 +89,7 @@ Referenced contractors cannot be deleted; directory edits do not rewrite Finance
 - `contractor_private_terms` stores free-text terms, discounts and commissions
   under administrator-only RLS. This data does not participate in Finance.
 - `contractor_projects` is a many-to-many relationship, separate from Finance.
+  The project overview manages links. The contractor profile lists linked projects.
   RLS requires access to the contractor and the project, which must share a
   studio. Archived projects keep their links read-only.
 - Members post reviews attributed to their verified identity and creation time.

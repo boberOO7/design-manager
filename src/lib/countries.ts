@@ -25,8 +25,17 @@ export function getCountryName(code: string, locale: string): string {
   return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
 }
 
-export function getCountryOptions(locale: string): Array<{ code: CountryCode; label: string }> {
+export function countCountryUsage(records: ReadonlyArray<{ country_code: string | null }>, counts: Record<string, number> = {}) {
+  for (const { country_code } of records) {
+    if (isCountryCode(country_code)) counts[country_code] = (counts[country_code] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function getCountryOptions(locale: string, usage?: Readonly<Record<string, number>>): Array<{ code: CountryCode; label: string }> {
+  const names = new Intl.DisplayNames([locale], { type: "region" });
+  const collator = new Intl.Collator(locale);
   return COUNTRY_CODES
-    .map((code) => ({ code, label: getCountryName(code, locale) }))
-    .sort((a, b) => a.label.localeCompare(b.label, locale));
+    .map(code => ({ code, label: names.of(code) ?? code }))
+    .sort((a, b) => (usage?.[b.code] ?? 0) - (usage?.[a.code] ?? 0) || collator.compare(a.label, b.label));
 }

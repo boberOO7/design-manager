@@ -19,6 +19,54 @@ import { normalizeMeetingMode, type CalendarDataStreams, type CalendarCompensabl
 
 type CalendarQueryInput = { start: string; end: string };
 
+export async function getCalendarWorkItems(studioId: string, { start, end }: CalendarQueryInput): Promise<CalendarItem[]> {
+  const supabase = await createClient();
+  const rangeStartInstant = zonedWallTimeToIso(`${addCalendarDays(start, -2)}T00:00`);
+  const rangeEndExclusive = zonedWallTimeToIso(`${addCalendarDays(end, 3)}T00:00`);
+  const [loggedWorkResult, plannedWorkResult] = await Promise.all([
+    loadAllRows((from, to) => supabase.from("work_log_entries")
+      .select("id,user_id,work_date,activity_kind,minutes,time_blocks,task_id,task:tasks!work_log_entries_task_id_fkey!inner(id,title,project_id,project:projects!tasks_project_id_fkey!inner(name))")
+      .eq("studio_id", studioId).in("activity_kind", ["task", "review"])
+      .gte("work_date", addCalendarDays(start, -2)).lte("work_date", addCalendarDays(end, 2)).order("work_date").order("id").range(from, to)),
+    loadAllRows((from, to) => supabase.from("task_plan_slots")
+      .select("id,user_id,starts_at,ends_at,task_id,task:tasks!inner(title,project_id,project:projects!tasks_project_id_fkey!inner(name))")
+      .eq("studio_id", studioId).lt("starts_at", rangeEndExclusive).gt("ends_at", rangeStartInstant)
+      .order("starts_at").order("id").range(from, to)),
+  ]);
+  if (loggedWorkResult.error || plannedWorkResult.error) throw new Error("Unable to load Calendar work items.", { cause: loggedWorkResult.error ?? plannedWorkResult.error });
+
+  const items: CalendarItem[] = [];
+  for (const entry of loggedWorkResult.data ?? []) {
+    if ((entry.activity_kind !== "task" && entry.activity_kind !== "review") || !entry.task_id) continue;
+    const blocks = taskTimeBlocksSchema.parse(entry.time_blocks ?? []);
+    const base = {
+      source: "work_log_entry" as const, id: entry.id, title: entry.task.title,
+      projectId: entry.task.project_id, personIds: [entry.user_id],
+      activityKind: entry.activity_kind === "task" ? "task" as const : "review" as const, taskId: entry.task_id,
+      projectName: entry.task.project.name, userId: entry.user_id,
+    };
+    const unscheduled = entry.minutes - taskBlocksMinutes(blocks);
+    if (unscheduled > 0) items.push({
+      ...base, key: `work_log_entry:${entry.id}`, allDay: true, minutes: unscheduled,
+      startDate: entry.work_date, endDate: entry.work_date,
+    });
+    for (const block of blocks) items.push({
+      ...base, ...block, key: `work_log_entry:${entry.id}:${block.startsAt}`, allDay: false, minutes: taskBlockMinutes(block),
+      startDate: instantToDateOnly(block.startsAt), endDate: instantToDateOnly(new Date(Date.parse(block.endsAt) - 1).toISOString()),
+    });
+  }
+  for (const slot of plannedWorkResult.data ?? []) {
+    const block = { startsAt: new Date(slot.starts_at).toISOString(), endsAt: new Date(slot.ends_at).toISOString() };
+    items.push({
+      ...block, source: "task_plan_slot", key: `task_plan_slot:${slot.id}`, id: slot.id, allDay: false,
+      title: slot.task.title, taskId: slot.task_id, projectId: slot.task.project_id, projectName: slot.task.project.name,
+      userId: slot.user_id, personIds: [slot.user_id], minutes: taskBlockMinutes(block), startDate: instantToDateOnly(slot.starts_at),
+      endDate: instantToDateOnly(new Date(Date.parse(slot.ends_at) - 1).toISOString()),
+    });
+  }
+  return items;
+}
+
 export async function getCalendarStreams({ start, end }: CalendarQueryInput): Promise<CalendarDataStreams | null> {
   const membership = await getActiveStudioMembership();
   if (!membership) return null;
@@ -47,16 +95,6 @@ export async function getCalendarStreams({ start, end }: CalendarQueryInput): Pr
     .order("due_date");
 
   const taskDeadlinesPromise = getCalendarTasks(supabase, membership.studio_id, { start, end });
-
-  const loggedWorkPromise = loadAllRows((from, to) => supabase.from("work_log_entries")
-    .select("id,user_id,work_date,activity_kind,minutes,time_blocks,task_id,task:tasks!work_log_entries_task_id_fkey!inner(id,title,project_id,project:projects!tasks_project_id_fkey!inner(name))")
-    .eq("studio_id", membership.studio_id).in("activity_kind", ["task", "review"])
-    .gte("work_date", addCalendarDays(start, -2)).lte("work_date", addCalendarDays(end, 2)).order("work_date").order("id").range(from, to));
-
-  const plannedWorkPromise = loadAllRows((from, to) => supabase.from("task_plan_slots")
-    .select("id,user_id,starts_at,ends_at,task_id,task:tasks!inner(title,project_id,project:projects!tasks_project_id_fkey!inner(name))")
-    .eq("studio_id", membership.studio_id).lt("starts_at", rangeEndExclusive).gt("ends_at", rangeStartInstant)
-    .order("starts_at").order("id").range(from, to));
 
   const eventsPromise = supabase
     .from("calendar_events")
@@ -144,11 +182,9 @@ export async function getCalendarStreams({ start, end }: CalendarQueryInput): Pr
     };
   });
   const data = (async () => {
-    const [projectDeadlinesResult, taskDeadlinesResult, loggedWorkResult, plannedWorkResult, eventsResult, leadFollowUpsResult, timeOffResult, systemMembersResult, studioDaysOffResult, coworkerResult, ownApprovedDayOffsResult, calendarPreferenceResult, payrollResult, candidateInterviewsResult] = await Promise.all([
+    const [projectDeadlinesResult, taskDeadlinesResult, eventsResult, leadFollowUpsResult, timeOffResult, systemMembersResult, studioDaysOffResult, coworkerResult, ownApprovedDayOffsResult, calendarPreferenceResult, payrollResult, candidateInterviewsResult] = await Promise.all([
       projectDeadlinesPromise,
       taskDeadlinesPromise,
-      loggedWorkPromise,
-      plannedWorkPromise,
       eventsPromise,
       leadFollowUpsPromise,
       timeOffPromise,
@@ -161,7 +197,7 @@ export async function getCalendarStreams({ start, end }: CalendarQueryInput): Pr
       candidateInterviewsPromise,
     ]);
 
-    const errors = [candidateInterviewsResult.error, projectDeadlinesResult.error, taskDeadlinesResult.error, loggedWorkResult.error, plannedWorkResult.error, eventsResult.error, leadFollowUpsResult.error, timeOffResult.error, systemMembersResult.error, studioDaysOffResult.error, coworkerResult.error, ownApprovedDayOffsResult.error, calendarPreferenceResult.error, payrollResult.error].filter(Boolean);
+    const errors = [candidateInterviewsResult.error, projectDeadlinesResult.error, taskDeadlinesResult.error, eventsResult.error, leadFollowUpsResult.error, timeOffResult.error, systemMembersResult.error, studioDaysOffResult.error, coworkerResult.error, ownApprovedDayOffsResult.error, calendarPreferenceResult.error, payrollResult.error].filter(Boolean);
     if (errors.length > 0) {
       console.error("Unable to load Calendar data", errors);
       throw new Error("Unable to load Calendar data.");
@@ -224,35 +260,6 @@ export async function getCalendarStreams({ start, end }: CalendarQueryInput): Pr
       });
     }
 
-    for (const entry of loggedWorkResult.data ?? []) {
-      if ((entry.activity_kind !== "task" && entry.activity_kind !== "review") || !entry.task_id) continue;
-      const blocks = taskTimeBlocksSchema.parse(entry.time_blocks ?? []);
-      const base = {
-        source: "work_log_entry" as const, id: entry.id, title: entry.task.title,
-        projectId: entry.task.project_id, personIds: [entry.user_id],
-        activityKind: entry.activity_kind === "task" ? "task" as const : "review" as const, taskId: entry.task_id,
-        projectName: entry.task.project.name, userId: entry.user_id,
-      };
-      const unscheduled = entry.minutes - taskBlocksMinutes(blocks);
-      if (unscheduled > 0) items.push({
-        ...base, key: `work_log_entry:${entry.id}`, allDay: true, minutes: unscheduled,
-        startDate: entry.work_date, endDate: entry.work_date,
-      });
-      for (const block of blocks) items.push({
-        ...base, ...block, key: `work_log_entry:${entry.id}:${block.startsAt}`, allDay: false, minutes: taskBlockMinutes(block),
-        startDate: instantToDateOnly(block.startsAt), endDate: instantToDateOnly(new Date(Date.parse(block.endsAt) - 1).toISOString()),
-      });
-    }
-
-    for (const slot of plannedWorkResult.data ?? []) {
-      const block = { startsAt: new Date(slot.starts_at).toISOString(), endsAt: new Date(slot.ends_at).toISOString() };
-      items.push({
-        ...block, source: "task_plan_slot", key: `task_plan_slot:${slot.id}`, id: slot.id, allDay: false,
-        title: slot.task.title, taskId: slot.task_id, projectId: slot.task.project_id, projectName: slot.task.project.name,
-        userId: slot.user_id, personIds: [slot.user_id], minutes: taskBlockMinutes(block), startDate: instantToDateOnly(slot.starts_at),
-        endDate: instantToDateOnly(new Date(Date.parse(slot.ends_at) - 1).toISOString()),
-      });
-    }
 
     for (const lead of leadFollowUpsResult.data ?? []) {
       if (!lead.next_contact_at) continue;
@@ -350,6 +357,10 @@ export async function getCalendarStreams({ start, end }: CalendarQueryInput): Pr
 export async function getCalendarData(range: CalendarQueryInput): Promise<CalendarPageData | null> {
   const streams = await getCalendarStreams(range);
   if (!streams) return null;
-  const [data, projects, people] = await Promise.all([streams.data, streams.projects, streams.people]);
-  return { ...data, projects, people };
+  const membership = await getActiveStudioMembership();
+  const [data, projects, people, workItems] = await Promise.all([
+    streams.data, streams.projects, streams.people,
+    membership ? getCalendarWorkItems(membership.studio_id, range) : Promise.resolve([]),
+  ]);
+  return { ...data, items: deduplicateCalendarItems([...data.items, ...workItems]), projects, people };
 }

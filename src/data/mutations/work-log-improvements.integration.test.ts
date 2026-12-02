@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({ createClient: vi.fn(), resolve: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/data/queries/active-studio-membership", () => ({ resolveActiveStudioMembership: mocks.resolve }));
-import { getDailyWorkLog, getEmployeeWorkStatistics, getWeeklyWorkLog } from "@/data/queries/work-log";
+import { getDailyWorkLog, getEmployeeWorkStatistics, getWeeklyWorkLog, getWorkLogChoices } from "@/data/queries/work-log";
 
 describe("Work Log internal activities and conservative suggestions", () => {
   let fixture: TaskReviewFixture;
@@ -100,7 +100,8 @@ describe("Work Log internal activities and conservative suggestions", () => {
     scope(admin, true);
     expect((await getDailyWorkLog(today))?.rows).toEqual([]);
     expect((await getDailyWorkLog("2026-05-20"))?.rows).toEqual([]);
-    expect((await getDailyWorkLog(today))?.activeTasks.some(task => task.id === taskId)).toBe(true); // Explicit manual choice.
+    const choices = await getWorkLogChoices({ date: today, scope: "other", q: "", cursor: null });
+    expect(choices?.choices.some(row => row.task_id === taskId)).toBe(true);
     const row = { activity_kind: "task", task_id: taskId, review_round_id: null, minutes: 75 };
     await admin.client.rpc("save_daily_work_log", { p_work_date: "2026-05-20", p_entries: [row] }).throwOnError();
     const before = (await admin.client.from("work_log_entries").select("id,created_at,updated_at,minutes").eq("work_date", "2026-05-20").single().throwOnError()).data;
