@@ -190,6 +190,8 @@ test("catalogue, project links, ratings and private fields respect the member ro
   await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("desktop-star-rating.png") });
   await rating.getByRole("button", { name: t.save, exact: true }).click();
   await expect(page.getByText("4,0 / 5", { exact: true })).toBeVisible();
+  await expect(rating.getByRole("img", { name: `${p.averageRating} 4,0 / 5 · 1 оцінка` })).toBeVisible();
+  await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("desktop-rating-summary.png") });
   await expect(saveRating).toBeDisabled();
   await stars.first().check();
   await expect(saveRating).toBeEnabled();
@@ -697,6 +699,17 @@ test("directory contact previews fit compact, tablet and desktop layouts", async
     await expect(socialLink("Atelier Terra")).toHaveAttribute("href", "https://www.instagram.com/atelier");
     await expect(socialLink("Lumen")).toHaveCount(1);
     await expect(socialLink("Lumen").locator("svg rect")).toHaveCount(1);
+    if (desktop) {
+      const emptyLink = rows.filter({ has: page.getByRole("link", { name: localName, exact: true }) })
+        .getByRole("cell").nth(6).getByText("—", { exact: true });
+      const centerX = (locator: Locator) => locator.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        return box.left + box.width / 2;
+      });
+      const firstIcon = await centerX(website.locator("svg"));
+      expect(Math.abs(firstIcon - await centerX(socialLink("Atelier Terra").locator("svg")))).toBeLessThanOrEqual(1);
+      expect(Math.abs(firstIcon - await centerX(emptyLink))).toBeLessThanOrEqual(1);
+    }
     expect(await socialLink(polishName).evaluate(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("a") === el;
@@ -948,13 +961,21 @@ test.describe("narrow touch profile", () => {
     await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("touch-star-rating.png") });
     await rating.getByRole("button", { name: t.save, exact: true }).tap();
     await expect(rating.getByText("4,0 / 5", { exact: true })).toBeVisible();
+    const average = rating.getByRole("img", { name: `${p.averageRating} 4,0 / 5 · 1 оцінка` });
+    await expect(average).toBeVisible();
+    const headingBox = await rating.getByRole("heading", { name: p.rating, exact: true }).boundingBox();
+    const averageBox = await average.boundingBox();
+    if (!headingBox || !averageBox) throw new Error("Rating header is missing");
+    expect(Math.abs(headingBox.y + headingBox.height / 2 - averageBox.y - averageBox.height / 2)).toBeLessThanOrEqual(1);
+    expect(averageBox.x).toBeGreaterThan(headingBox.x + headingBox.width);
+    await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("mobile-rating-summary.png") });
     await page.goto("/contractors");
     const showroomRow = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Forma Studio", exact: true }) });
     await expect(showroomRow.getByRole("img", { name: `${p.averageRating} 4,0 / 5 · 1 оцінка` })).toBeVisible();
     await page.goto(`/contractors/${showroomId}`);
     await rating.getByRole("button", { name: p.clearRating }).tap();
     await expect(rating.getByRole("button", { name: t.save, exact: true })).toBeDisabled();
-    await expect(rating.getByText(p.averageRating, { exact: true })).toHaveCount(0);
+    await expect(average).toHaveCount(0);
     await expect(quality.locator("input:checked")).toHaveCount(0);
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.screenshot({ style: captureStyle, path: testInfo.outputPath("sparse-profile-dark.png"), fullPage: true });

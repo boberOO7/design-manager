@@ -13647,6 +13647,10 @@ export type Database = {
         Args: { p_project_id?: string; p_studio_id: string }
         Returns: Json
       }
+      get_finance_project_economics: {
+        Args: { p_historical_fx?: Json; p_studio_id: string }
+        Returns: Json
+      }
       get_finance_project_reporting: {
         Args: { p_studio_id: string }
         Returns: Json

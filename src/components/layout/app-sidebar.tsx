@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { formatNavigationAttentionCount, getNavigationItems, isNavigationItemActive, navigationIcons } from "@/constants/navigation";
 import { Tooltip } from "@/components/ui/tooltip";
 
+const labelSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 export function AppSidebar({ crmAttentionCount, leaderboardVisibleToEmployees, systemRole }: { crmAttentionCount: number; leaderboardVisibleToEmployees: boolean; systemRole: string }) {
   const pathname = usePathname();
   const t = useTranslations("Navigation");
@@ -76,8 +78,8 @@ export function AppSidebar({ crmAttentionCount, leaderboardVisibleToEmployees, s
       <div
         data-sidebar-panel
         className={cn(
-          "absolute bottom-0 left-0 top-[var(--ui-shell-header-height)] z-40 flex flex-col overflow-hidden border-r border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] [clip-path:inset(0_-40px_-40px_0)] transition-[width,box-shadow] duration-[320ms] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none",
-          isExpanded && "shadow-[var(--ui-shadow-popover)]",
+          "absolute bottom-0 left-0 top-[var(--ui-shell-header-height)] z-40 flex flex-col overflow-hidden border-r border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] [clip-path:inset(0_-40px_-40px_0)] transition-[width,box-shadow,--sidebar-label-progress] duration-[320ms] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none",
+          isExpanded ? "[--sidebar-label-progress:1] shadow-[var(--ui-shadow-popover)]" : "[--sidebar-label-progress:0]",
         )}
         style={{ width: isExpanded ? "18rem" : "5rem" }}
       >
@@ -87,14 +89,27 @@ export function AppSidebar({ crmAttentionCount, leaderboardVisibleToEmployees, s
             const NavigationLink = item.href === "/projects" ? ProjectsListLink : Link;
             const active = isNavigationItemActive(pathname, item.href);
             const attentionCount = item.href === "/crm" ? crmAttentionCount : 0;
+            const label = t(item.messageKey);
+            const letters = Array.from(labelSegmenter.segment(label), ({ segment }) => segment);
+
             return (
-              <Tooltip content={t(item.messageKey)} contentClassName={isExpanded ? "hidden" : undefined} key={item.href}><NavigationLink href={item.href} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
-                <Icon className="absolute left-[23px] top-1/2 size-[18px] -translate-y-1/2" aria-hidden="true" />
-                <span className={cn("pointer-events-none ml-[52px] shrink-0 whitespace-nowrap transition-opacity duration-[320ms] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none", isExpanded ? "opacity-100" : "opacity-0")}>
-                  {t(item.messageKey)}
-                </span>
-                {attentionCount > 0 ? <><span aria-hidden="true" className="absolute right-3 top-1/2 min-w-4 -translate-y-1/2 rounded-full border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-1 text-center text-[10px] font-bold leading-[14px] text-[var(--ui-danger-text)]">{formatNavigationAttentionCount(attentionCount)}</span><span className="sr-only">{t("crmAttention", { count: attentionCount })}</span></> : null}
-              </NavigationLink></Tooltip>
+              <Tooltip content={label} contentClassName={isExpanded ? "hidden" : undefined} key={item.href}>
+                <NavigationLink href={item.href} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
+                  <Icon className="absolute left-[23px] top-1/2 size-[18px] -translate-y-1/2" aria-hidden="true" />
+                  <span className="sr-only">{label}</span>
+                  <span aria-hidden="true" className="pointer-events-none ml-[52px] shrink-0 whitespace-nowrap">
+                    {letters.map((letter, index) => (
+                      <span
+                        key={index}
+                        style={{ opacity: `clamp(0, calc(var(--sidebar-label-progress) * ${letters.length} - ${index}), 1)` }}
+                      >
+                        {letter}
+                      </span>
+                    ))}
+                  </span>
+                  {attentionCount > 0 ? <><span aria-hidden="true" className="absolute right-3 top-1/2 min-w-4 -translate-y-1/2 rounded-full border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-1 text-center text-[10px] font-bold leading-[14px] text-[var(--ui-danger-text)]">{formatNavigationAttentionCount(attentionCount)}</span><span className="sr-only">{t("crmAttention", { count: attentionCount })}</span></> : null}
+                </NavigationLink>
+              </Tooltip>
             );
           })}
         </nav>

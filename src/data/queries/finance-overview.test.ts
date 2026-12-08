@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/types/database.types";
 import { getFinanceDisplayOverview, getFinanceOverview } from "./finance-overview";
+import { getFinanceOverviewCashAnalysis } from "./finance-overview-dashboard";
+import { getFinanceOverviewActuals, shareFinanceOverviewActuals } from "./finance-overview-actuals";
 import { financeOverviewSchema, parseFinanceReportParams } from "@/lib/finance-overview";
 const mocks = vi.hoisted(() => ({ client: vi.fn(), admin: vi.fn(), fx: vi.fn(), datedFx: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -61,7 +63,7 @@ describe("Overview application boundary", () => {
     expect(bodies[1]).toMatchObject({ p_fx: [] });
     expect(mocks.fx).not.toHaveBeenCalled();
   });
-  it("fetches pre-cutover reporting actuals separately from balance cash effects", async () => {
+  it.each([undefined, 2])("fetches reporting actuals separately from cash effects with currency precision %s", async minorUnits => {
     const urls: URL[] = [];
     mocks.datedFx.mockResolvedValue(new Map([["2026-09-10", "0.025"], ["2026-09-20", "0.02"]]));
     mocks.fx.mockResolvedValue({ rate: "0.03" });
@@ -78,12 +80,63 @@ describe("Overview application boundary", () => {
     const data = { ...report, forecast: { ...report.forecast, cutover: "2026-09-15", cashBase: "200.00" },
       history: [{ date: "2026-09-10", amount: null }, { date: today, amount: "200.00" }],
       flows: [{ month: "2026-09-01", nature: "operating", direction: "incoming", amount: "600.00" }] };
-    const result = await getFinanceDisplayOverview(financeOverviewSchema.parse(data), "USD");
+    const result = await getFinanceDisplayOverview(financeOverviewSchema.parse(data), "USD", { minorUnits });
+    expect(urls.filter(url => url.pathname.endsWith("finance_currencies"))).toHaveLength(minorUnits === undefined ? 1 : 0);
     expect(urls.find(url => url.pathname.endsWith("finance_planning_actuals"))?.searchParams.getAll("financial_date")).toEqual(["gte.2026-07-01", "lte.2026-09-20"]);
     expect(urls.find(url => url.pathname.endsWith("finance_cash_effects"))?.searchParams.getAll("financial_date")).toEqual(["gte.2026-09-15", "lte.2026-09-20"]);
     expect(result?.netFlow).toBe("14.00");
     expect(result?.forecast.cashBase).toBe("6.00");
     expect(result?.history.map(point => point.amount)).toEqual([null, "4.00"]);
+  });
+
+  it.each([false, true])("shares actuals without discarding the narrower section if the wider read fails (%s)", async failMonthlyRead => {
+    const bounds: string[][] = [];
+    const current = { financial_date: "2026-09-10", amount: "400.00", category_id: null, direction: "incoming", nature: "operating" };
+    const older = { ...current, financial_date: "2026-06-01", amount: "200.00" };
+    mocks.fx.mockResolvedValue({ rate: "0.03" });
+    mocks.datedFx.mockResolvedValue(new Map([[current.financial_date, "0.025"], [older.financial_date, "0.02"]]));
+    mocks.client.mockResolvedValue(createClient<Database>("http://127.0.0.1:54321", "test", { auth: { persistSession: false }, global: { fetch: async input => {
+      const url = new URL(String(input));
+      if (!url.pathname.endsWith("finance_planning_actuals")) return Response.json([]);
+      const dates = url.searchParams.getAll("financial_date");
+      bounds.push(dates);
+      if (dates[0] === "gte.2026-07-01") return Response.json([current]);
+      return failMonthlyRead ? Response.json({ message: "Wider read failed" }, { status: 400 }) : Response.json([older, current]);
+    } } }));
+    const source = financeOverviewSchema.parse({ ...report, flows: [{ month: "2026-09-01", direction: "incoming", nature: "operating", amount: current.amount }] });
+    const readActuals = shareFinanceOverviewActuals(source);
+    const [display, monthly] = await Promise.all([
+      getFinanceDisplayOverview(source, "USD", { minorUnits: 2, readActuals }),
+      getFinanceOverviewCashAnalysis(source, { code: "USD", minor_units: 2 }, readActuals).catch(() => null),
+    ]);
+    expect(display?.netFlow).toBe("10.00");
+    expect(mocks.datedFx).toHaveBeenCalledWith("UAH", "USD", [current.financial_date]);
+    expect(bounds).toEqual([
+      ["gte.2025-10-01", "lte.2026-09-20"],
+      ...(failMonthlyRead ? [["gte.2026-07-01", "lte.2026-09-20"]] : []),
+    ]);
+    if (failMonthlyRead) expect(monthly).toBeNull();
+    else {
+      expect(monthly?.months.at(-1)?.incoming).toBe("10.00");
+      expect(monthly?.months.find(month => month.month === "2026-06-01")?.incoming).toBe("4.00");
+    }
+  });
+
+  it("pages dated actuals with movement ID as the legacy posting order tie-breaker", async () => {
+    const pages: URLSearchParams[] = [];
+    const actuals = Array.from({ length: 1001 }, (_, index) => ({
+      financial_date: today, direction: "incoming", nature: "operating", category_id: null, amount: String(index + 1),
+    }));
+    mocks.client.mockResolvedValue(createClient<Database>("http://127.0.0.1:54321", "test", { auth: { persistSession: false }, global: { fetch: async input => {
+      const { searchParams } = new URL(String(input));
+      pages.push(searchParams);
+      const offset = Number(searchParams.get("offset"));
+      return Response.json(actuals.slice(offset, offset + Number(searchParams.get("limit"))));
+    } } }));
+
+    expect(await getFinanceOverviewActuals(today, today)).toEqual(actuals);
+    expect(pages.map(page => page.get("offset"))).toEqual(["0", "1000"]);
+    expect(pages.every(page => page.get("order") === "financial_date.asc,posting_order.asc,movement_id.asc")).toBe(true);
   });
   for (const mode of ["nbu", "unavailable", "manual", "database-error", "invalid-report"]) it(`resolves full report scope using shared FX policy: ${mode}`, async () => {
     if (mode === "unavailable") mocks.fx.mockRejectedValue(new Error("unavailable"));

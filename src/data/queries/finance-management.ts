@@ -1,6 +1,6 @@
 import "server-only";
 // Initialize base Finance schemas before the derived reporting dependency cycle.
-import { getFinanceData } from "./finance";
+import { getFinanceData, getFinanceReportingFoundation } from "./finance";
 import { financialCalculationSchema, calculatedLaborAmounts, sourceCalculationAmounts } from "@/lib/finance-calculations";
 import { financeMonthSchema } from "@/lib/finance-month-reporting";
 import { convertFinanceDisplayAmount } from "@/lib/finance-display-report";
@@ -17,20 +17,30 @@ import { hasProvisionalLabor, laborDataSchema, projectProvisionalLabor } from "@
 import { tripRecognitionSourceSchema } from "@/lib/finance-trip-reporting";
 import { projectReportingSchema, projectAmountRows, projectCashDisplayEvents, buildProjectProfitability } from "@/lib/finance-profitability";
 import { historicalLaborDisplay, historicalLaborReportSchema, historicalLaborSummary } from "@/lib/finance-historical-labor";
-import { financeAmountUnits } from "@/lib/finance";
+import { financeAmountUnits, type FinanceCurrency } from "@/lib/finance";
 
 const reportSchema = z.object({ months: z.array(financeMonthSchema), calculations: z.array(financialCalculationSchema).default([]), expenseAutomation: expenseAutomationSchema.default({ projects: [], policies: [], periods: [], candidates: [], missingFx: [] }), earnings: earningsReportSchema.default({recognitionStart:null,milestones:[],orders:[]}), asOf: z.iso.date(), recognitionStart: z.iso.date().nullable(), entries: z.array(recognitionEntrySchema),
   coverage: z.array(reportCoverageSchema), projects: z.array(z.object({ id: z.uuid(), name: z.string(), startsOn: z.iso.date().nullable() })),
   sources: z.array(recognitionSourceSchema), labor: laborDataSchema, tripSources: z.array(tripRecognitionSourceSchema), projectReporting: projectReportingSchema, historicalLabor: historicalLaborReportSchema });
-export async function getFinanceManagement(params: Record<string, string | string[] | undefined>) {
-  const admin = await getActiveStudioAdmin();
-  if (!admin) return null;
-  const client = await createClient();
-  const [foundation, displayCurrency, response] = await Promise.all([getFinanceData(), getFinanceDisplayCurrency(), client.rpc("get_finance_management_reporting", { p_studio_id: admin.studio_id })]);
-  if (!foundation) return null;
+
+const overviewReportSchema = reportSchema.omit({ months: true, sources: true, expenseAutomation: true }).extend({
+  projectReporting: projectReportingSchema.omit({ receipts: true, events: true, matched: true, cashHistory: true })
+    .transform(report => ({ ...report, receipts: [], events: [], matched: [], cashHistory: [] })),
+  projectMetadata: z.array(z.object({ id: z.uuid(), status: z.string(), area: z.string().regex(/^-?\d+(?:\.\d{1,4})?$/).nullable(),
+    completedAt: z.iso.date().nullable(), trackedMinutes: z.int().nonnegative() })),
+});
+
+type ReportParams = Record<string, string | string[] | undefined>;
+type HistoricalFx = Record<string, { rate: string; source: "nbu"; effectiveDate: string }>;
+
+async function readFinanceReport<T extends { historicalLabor: z.infer<typeof historicalLaborReportSchema> }>(
+  request: (historicalFx?: HistoricalFx) => PromiseLike<{ data: unknown; error: unknown }>,
+  schema: z.ZodType<T>,
+) {
+  const response = await request();
   if (response.error) throw new Error("Unable to load management report.", { cause: response.error });
-  let report = reportSchema.parse(response.data);
-  const historicalFx: Record<string, { rate: string; source: "nbu"; effectiveDate: string }> = {};
+  const report = schema.parse(response.data);
+  const historicalFx: HistoricalFx = {};
   await Promise.all([...new Map(report.historicalLabor.periods.filter(period => period.currency && period.reportingCurrency && period.currency !== period.reportingCurrency
     && !period.fx && period.remainingNative !== null && financeAmountUnits(period.remainingNative, 4) > BigInt(0)).map(period => [`${period.currency}:${period.periodEnd}`, period])).entries()].map(async ([key, period]) => {
     if (!period.currency || !period.reportingCurrency) return;
@@ -41,10 +51,21 @@ export async function getFinanceManagement(params: Record<string, string | strin
   }));
   // Rebuild the complete snapshot only when a newly resolved labor valuation changes it.
   if (Object.keys(historicalFx).length) {
-    const valued = await client.rpc("get_finance_management_reporting", { p_studio_id: admin.studio_id, p_historical_fx: historicalFx });
+    const valued = await request(historicalFx);
     if (valued.error) throw new Error("Unable to load management report.", { cause: valued.error });
-    report = reportSchema.parse(valued.data);
+    return schema.parse(valued.data);
   }
+  return report;
+}
+
+async function valueFinanceProjects(
+  report: Omit<z.infer<typeof reportSchema>, "months" | "sources" | "expenseAutomation">,
+  params: ReportParams,
+  currency: FinanceCurrency,
+  baseCurrency: FinanceCurrency,
+  candidateDates: string[],
+) {
+  const displayCurrency = currency.code;
   const today = report.asOf;
   const filters = parseManagementFilters(params, today);
   if (filters.lifetime) {
@@ -54,10 +75,7 @@ export async function getFinanceManagement(params: Record<string, string | strin
       ...report.historicalLabor.periods.filter(period => !filters.projectId || period.projectIds.includes(filters.projectId)).map(period => period.periodStart)];
     filters.from = selectedProject?.startsOn ?? dates.sort()[0] ?? filters.from;
   }
-  const currency = foundation.currencies.find(c => c.code === displayCurrency);
-  const baseCurrency = foundation.currencies.find(c => c.code === foundation.settings?.base_currency);
-  if (!currency || !baseCurrency) throw new Error("Unsupported reporting currency.");
-  const dates = [...new Set([...report.expenseAutomation.candidates.map(candidate => candidate.to), ...report.entries.map(e => e.fx_effective_date ?? e.recognized_on), ...report.calculations.map(row => row.date),
+  const dates = [...new Set([...candidateDates, ...report.entries.map(e => e.fx_effective_date ?? e.recognized_on), ...report.calculations.map(row => row.date),
     ...(report.labor.automaticPeriods ?? []).filter(hasProvisionalLabor).flatMap(period => period.asOf ? [period.provisionalFx?.effectiveDate ?? period.asOf] : []),
     ...report.historicalLabor.periods.map(period => period.fx?.effectiveDate ?? period.periodEnd),
     ...report.projectReporting.events.map(e => e.fx_effective_date ?? e.financial_date), ...report.projectReporting.estimates.map(e => e.fx_effective_date ?? e.as_of)])];
@@ -71,7 +89,8 @@ export async function getFinanceManagement(params: Record<string, string | strin
     if (row.amount === null || row.valuationProvided && row.reportingAmount === null) { calculationValues.set(row.id, null); return; }
     let amount: string | null = null;
     try {
-      const rate = row.currency === baseCurrency.code ? "1" : row.currency ? (await resolveFinanceFxDates(row.currency, baseCurrency.code, [row.date])).get(row.date) : null;
+      const rate = row.currency === baseCurrency.code ? "1" : row.currency && row.reportingAmount === null
+        ? (await resolveFinanceFxDates(row.currency, baseCurrency.code, [row.date])).get(row.date) : null;
       const base = row.reportingAmount ?? (row.amount !== null && rate ? convertFinanceDisplayAmount(row.amount, rate, baseCurrency.minor_units) : null);
       const displayRate = baseCurrency.code === displayCurrency ? "1" : rates.get(row.date);
       if (base !== null && displayRate) amount = convertFinanceDisplayAmount(base, displayRate, currency.minor_units);
@@ -100,6 +119,41 @@ export async function getFinanceManagement(params: Record<string, string | strin
     period: projectProvisionalLabor({ ...report.labor, automaticPeriods: [] }, project.id, filters.from, filters.to, displayCurrency, currency.minor_units, rates),
     lifetime: projectProvisionalLabor({ ...report.labor, automaticPeriods: [] }, project.id, project.startsOn ?? "1900-01-01", today, displayCurrency, currency.minor_units, rates),
   }));
+  return { today, filters, rates, referenceRates, entries, projectRows, cash, historicalLabor, historicalProjectLabor, provisional, projectProfitability, provisionalLabor };
+}
+
+export async function getFinanceProjectEconomicsReport() {
+  const admin = await getActiveStudioAdmin();
+  if (!admin) return null;
+  const client = await createClient();
+  const [foundation, displayCurrency, report] = await Promise.all([
+    getFinanceReportingFoundation(), getFinanceDisplayCurrency(), readFinanceReport(historicalFx => client.rpc("get_finance_project_economics", {
+      p_studio_id: admin.studio_id, ...(historicalFx ? { p_historical_fx: historicalFx } : {}),
+    }), overviewReportSchema),
+  ]);
+  if (!foundation) return null;
+  const currency = foundation.currencies.find(c => c.code === displayCurrency);
+  const baseCurrency = foundation.currencies.find(c => c.code === foundation.settings?.base_currency);
+  if (!currency || !baseCurrency) throw new Error("Unsupported reporting currency.");
+  const values = await valueFinanceProjects(report, {}, currency, baseCurrency, []);
+  return { currency, ...values, metadata: report.projectMetadata, recognitionStart: report.recognitionStart, labor: report.labor, coverage: report.coverage };
+}
+
+export async function getFinanceManagement(params: ReportParams) {
+  const admin = await getActiveStudioAdmin();
+  if (!admin) return null;
+  const client = await createClient();
+  const [foundation, displayCurrency, report] = await Promise.all([
+    getFinanceData(), getFinanceDisplayCurrency(), readFinanceReport(historicalFx => client.rpc("get_finance_management_reporting", {
+      p_studio_id: admin.studio_id, ...(historicalFx ? { p_historical_fx: historicalFx } : {}),
+    }), reportSchema),
+  ]);
+  if (!foundation) return null;
+  const currency = foundation.currencies.find(c => c.code === displayCurrency);
+  const baseCurrency = foundation.currencies.find(c => c.code === foundation.settings?.base_currency);
+  if (!currency || !baseCurrency) throw new Error("Unsupported reporting currency.");
+  const { today, filters, rates, referenceRates, entries, projectRows, cash, historicalLabor, historicalProjectLabor, provisional, projectProfitability, provisionalLabor } =
+    await valueFinanceProjects(report, params, currency, baseCurrency, report.expenseAutomation.candidates.map(candidate => candidate.to));
   const version = createHash("sha256").update(JSON.stringify({ report, provisional, filters, displayCurrency,
     rates: [...rates].sort(([left], [right]) => left.localeCompare(right)),
     referenceRates: [...referenceRates].sort(([left], [right]) => left.localeCompare(right)) })).digest("hex");

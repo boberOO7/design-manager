@@ -211,6 +211,11 @@ candidates appear only in explicitly opened matching/attribution flows.
   attempt the default reporting provider (currently NBU); source adapters share a
   dated units-per-one contract. Cross rates are derived through UAH when needed.
   NBU's range response checks `rate_per_unit`, currency and `exchangedate` exactly.
+  Reporting shares validated public UAH quotes for past effective dates through
+  the Next Data Cache by currency, year and Kyiv refresh day. The provider
+  still handles current and future reporting dates and all NBU write quotes
+  through request-local reads. Missing historical dates use the exact provider
+  lookup and failed bucket reads expire from pending work.
   A missing quote leaves the reporting amount/rate/source/date all NULL while
   native cash remains valid. Affected historical/category totals and P&L are
   unresolved, including display-currency conversions, rather than partial totals.
@@ -853,6 +858,23 @@ and generation workflow must retain these timing and historical boundaries.
   selected period. Older project history does not invalidate a reviewed later period.
   Management Reports, recognition, coverage, allocation and audit workflows remain
   at their existing routes; Overview exposes contextual links, never their controls.
+- Project Economics reads `get_finance_project_economics`, which shares the
+  canonical management inputs and project coverage, and skips monthly
+  confirmation evidence. The admin-only overview includes client projects with
+  positive valued design contracts or time on submitted Worklog days. Contract
+  value can be unavailable for tracked projects. All, Active and Completed select
+  the population for the cards, chart and details. Archived projects with a
+  preserved completion date count as completed. Canonical financial completeness
+  checks still gate final margin.
+- `/finance` emits `finance_overview_timing` runtime logs for the shell, cash
+  and economics, with a random render ID, elapsed server milliseconds and
+  outcome. `partial` cash denotes an unavailable payments or monthly detail.
+  A started render without a terminal event can be compared with the hosting
+  request outcome. The browser probe measures when each section is visible from
+  the navigation start using two existing admin sessions in separate contexts.
+  Run `pnpm exec tsx scripts/measure-finance-overview.ts <app-origin> <admin-a-state> <admin-b-state>`
+  after rollout. The probe prints durations, outcomes and render IDs. Session
+  files contain authentication credentials and stay out of version control.
 - Cash/outlook is subordinate: current balances, next-30-day outflows, overdue
   payments, forecast minimum and first canonical negative closing point. Risk absence
   is never confirmed while the forecast has unresolved inputs. Account breakdown,

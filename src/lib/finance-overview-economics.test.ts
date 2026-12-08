@@ -87,6 +87,23 @@ describe("Overview project economics", () => {
     expect(result.projects).toEqual([]);
   });
 
+  it("includes tracked projects even without a valued contract and keeps their costs outside pricing and margin samples", () => {
+    const first = project().result;
+    const tracked = { ...first, projectId: otherId, agreed: { ...first.agreed, net: null, complete: false } };
+    const result = buildOverviewProjectEconomics([first, tracked, { ...tracked, projectId: uuid(20) }, { ...tracked, projectId: uuid(21) }], [
+      { ...completed(), status: "archived", completedAt: today },
+      { ...completed(otherId), status: "active", trackedMinutes: 95 },
+      { ...completed(uuid(20)), status: "cancelled", trackedMinutes: 90 },
+      completed(uuid(21)),
+    ], null, 2);
+    expect(result.projects).toMatchObject([
+      { id: projectId, completed: true, contract: "1000.00", margin: "60.00" },
+      { id: otherId, completed: false, contract: null, trackedMinutes: 95, knownCosts: "400.00", margin: null },
+    ]);
+    expect(result.counts).toMatchObject({ completed: 1, priced: 1, costed: 1, withArea: 1 });
+    expect(result.highlights.leastExpensive?.id).toBe(projectId);
+  });
+
   it("distinguishes explicitly reviewed zero costs from an unresolved historical valuation", () => {
     const { input } = project();
     const reviewedZero = project({ entries: [], projectRows: [] }).result;

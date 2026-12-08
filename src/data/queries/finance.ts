@@ -25,24 +25,39 @@ function planningPeriodBounds(period:FinancePlanningPeriod,today:string) {
   return [start.toISOString().slice(0,10),end.toISOString().slice(0,10)] as const;
 }
 
+const getFinanceReportingContext = cache(async (studioId: string) => {
+  const supabase = await createClient();
+  const [settings, currencies] = await Promise.all([
+    supabase.from("finance_settings").select("*").eq("studio_id", studioId).maybeSingle(),
+    supabase.from("finance_currencies").select("*").order("code"),
+  ]);
+  const error = settings.error ?? currencies.error;
+  if (error) throw new Error("Unable to load Finance.", { cause: error });
+  return { settings: settings.data, currencies: currencies.data ?? [] };
+});
+
+export async function getFinanceReportingFoundation() {
+  const admin = await getActiveStudioAdmin();
+  return admin ? getFinanceReportingContext(admin.studio_id) : null;
+}
+
 export const getFinanceData = cache(async () => {
   const admin = await getActiveStudioAdmin();
   if (!admin) return null;
   const supabase = await createClient();
-  const [settings, accounts, currencies, balances, categories] = await Promise.all([
-    supabase.from("finance_settings").select("*").eq("studio_id", admin.studio_id).maybeSingle(),
+  const [context, accounts, balances, categories] = await Promise.all([
+    getFinanceReportingContext(admin.studio_id),
     supabase.from("finance_accounts").select("id,studio_id,name,currency,account_type,opening_balance,archived_at,created_at,updated_at,created_by,opening_fx_effective_date,opening_fx_rate::text,opening_fx_source,opening_reporting_amount::text,opening_valued_at,opening_valued_by").eq("studio_id", admin.studio_id).order("created_at").order("id"),
-    supabase.from("finance_currencies").select("*").order("code"),
     supabase.from("finance_account_balances").select("id,studio_id,name,currency,opening_balance,archived_at,recorded_balance::text,ledger_entry_count").eq("studio_id", admin.studio_id),
     supabase.from("finance_categories").select("*").eq("studio_id",admin.studio_id).order("created_at").order("name"),
   ]);
-  const error = settings.error ?? accounts.error ?? currencies.error ?? balances.error ?? categories.error;
+  const error = accounts.error ?? balances.error ?? categories.error;
   if (error) throw new Error("Unable to load Finance.", { cause: error });
-  return { settings: settings.data, accounts: sortFinanceAccounts((accounts.data ?? []).map(account => ({ ...account,
+  return { ...context, accounts: sortFinanceAccounts((accounts.data ?? []).map(account => ({ ...account,
     // PostgREST cast inference drops nullability; validate the nullable wire fields.
     opening_reporting_amount: z.string().nullable().parse(account.opening_reporting_amount),
     opening_fx_rate: z.string().nullable().parse(account.opening_fx_rate),
-  }))), currencies: currencies.data ?? [], balances: balances.data ?? [], categories:categories.data??[] };
+  }))), balances: balances.data ?? [], categories:categories.data??[] };
 });
 
 export async function getFinanceCategories() {

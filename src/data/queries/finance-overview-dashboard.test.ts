@@ -24,7 +24,10 @@ describe("Overview monthly actuals query", () => {
   });
   it("denies access before reading cash movements or exchange rates", async () => {
     mocks.admin.mockResolvedValue(null);
+    const reader = vi.fn();
     expect(await getFinanceOverviewCashAnalysis(source, { code: "USD", minor_units: 2 })).toBeNull();
+    expect(await getFinanceOverviewCashAnalysis(source, { code: "USD", minor_units: 2 }, reader)).toBeNull();
+    expect(reader).not.toHaveBeenCalled();
     expect(mocks.client).not.toHaveBeenCalled();
     expect(mocks.rates).not.toHaveBeenCalled();
   });
@@ -33,9 +36,9 @@ describe("Overview monthly actuals query", () => {
     mocks.client.mockResolvedValue(createClient<Database>("http://127.0.0.1:54321", "test", { auth: { persistSession: false }, global: { fetch: async input => {
       urls.push(new URL(String(input)));
       return Response.json([
-        { financial_date: "2026-02-01", direction: "incoming", nature: "operating", amount: "400.00" },
-        { financial_date: "2026-02-02", direction: "incoming", nature: "operating", amount: "-50.00" },
-        { financial_date: "2026-02-02", direction: "outgoing", nature: "owner_distribution", amount: "100.00" },
+        { financial_date: "2026-02-01", direction: "incoming", nature: "operating", amount: "400.00", category_id: null },
+        { financial_date: "2026-02-02", direction: "incoming", nature: "operating", amount: "-50.00", category_id: null },
+        { financial_date: "2026-02-02", direction: "outgoing", nature: "owner_distribution", amount: "100.00", category_id: null },
       ]);
     } } }));
     const result = await getFinanceOverviewCashAnalysis(source, { code: "USD", minor_units: 2 });
@@ -50,7 +53,7 @@ describe("Overview monthly actuals query", () => {
   });
   it("retains missing valuations and fails explicitly when historical FX is unavailable", async () => {
     mocks.client.mockResolvedValue(createClient<Database>("http://127.0.0.1:54321", "test", { auth: { persistSession: false }, global: { fetch: async () => Response.json([
-      { financial_date: "2026-02-01", direction: "incoming", nature: "operating", amount: null },
+      { financial_date: "2026-02-01", direction: "incoming", nature: "operating", amount: null, category_id: null },
     ]) } }));
     expect((await getFinanceOverviewCashAnalysis(source, { code: "UAH", minor_units: 2 }))?.months.at(-1)?.incoming).toBeNull();
     mocks.rates.mockRejectedValue(new Error("FX unavailable"));

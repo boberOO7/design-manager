@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "./instaload.css";
 
+@property --sidebar-label-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 /* On compact layouts the document, rather than main, owns vertical scrolling. */
 @media (max-width: 1023px) {
   html:has([data-project-detail-shell]), body:has([data-project-detail-shell]) { scrollbar-gutter: stable; }

@@ -4,29 +4,18 @@ import { createClient } from "@/lib/supabase/server";
 import { getFinanceDisplayRate } from "./finance-overview";
 import { resolveForecastAssumptions } from "./finance-report-fx";
 import { convertFinanceDisplayAmount } from "@/lib/finance-display-report";
-import { overviewCashComparison, overviewCashMonths, overviewComparisonRange, overviewMonthlyCash, overviewPaymentSchema, type OverviewPayment } from "@/lib/finance-overview-dashboard";
-import { z } from "zod";
+import { overviewCashComparison, overviewMonthlyCash, overviewPaymentSchema, type OverviewPayment } from "@/lib/finance-overview-dashboard";
 import { resolveFinanceFxDates } from "@/lib/finance-fx";
-import { financeOverviewSchema, type FinanceOverview } from "@/lib/finance-overview";
+import type { FinanceOverview } from "@/lib/finance-overview";
 import { forecastFxSchema } from "@/lib/finance-forecast";
 import type { FinanceCurrency } from "@/lib/finance";
+import { financeCashAnalysisActualsFrom, getFinanceOverviewActuals, type FinanceOverviewActualsReader } from "./finance-overview-actuals";
 
-export async function getFinanceOverviewCashAnalysis(source: FinanceOverview, currency: FinanceCurrency) {
-  const admin = await getActiveStudioAdmin();
-  if (!admin) return null;
-  const client = await createClient();
-  const rows: Array<z.infer<typeof actualSchema>> = [];
-  const previous = overviewComparisonRange(source.period, source.actualFrom, source.forecast.asOf);
-  const from = [overviewCashMonths(source.forecast.asOf)[0], previous.from].sort()[0];
-  for (let offset = 0; ; offset += 1000) {
-    const page = await client.from("finance_planning_actuals")
-      .select("financial_date,amount::text,direction,nature").eq("studio_id", admin.studio_id)
-      .gte("financial_date", from).lte("financial_date", source.forecast.asOf)
-      .order("financial_date").order("posting_order").range(offset, offset + 999);
-    if (page.error || !page.data) throw new Error("Unable to load monthly cash movement.", { cause: page.error });
-    rows.push(...z.array(actualSchema).parse(page.data));
-    if (page.data.length < 1000) break;
-  }
+export async function getFinanceOverviewCashAnalysis(source: FinanceOverview, currency: FinanceCurrency, readActuals?: FinanceOverviewActualsReader) {
+  if (readActuals && !(await getActiveStudioAdmin())) return null;
+  const from = financeCashAnalysisActualsFrom(source);
+  const rows = await (readActuals ? readActuals(from) : getFinanceOverviewActuals(from, source.forecast.asOf));
+  if (!rows) return null;
   const rates = currency.code === source.forecast.currency ? null
     : await resolveFinanceFxDates(source.forecast.currency, currency.code, [...new Set(rows.map(row => row.financial_date))]);
   // Convert each dated actual before summing, exactly as projectFinanceDisplayReport does.
@@ -42,7 +31,6 @@ export async function getFinanceOverviewCashAnalysis(source: FinanceOverview, cu
   return { months: overviewMonthlyCash(converted, source.forecast.asOf, currency.minor_units),
     comparison: overviewCashComparison(converted, source.period, source.actualFrom, source.forecast.asOf, currency.minor_units) };
 }
-const actualSchema = financeOverviewSchema.shape.flows.element.omit({ month: true }).extend({ financial_date: z.iso.date() });
 
 export async function getFinanceOverviewPayments(source: FinanceOverview, currency: FinanceCurrency, baseDigits: number) {
   const admin = await getActiveStudioAdmin();

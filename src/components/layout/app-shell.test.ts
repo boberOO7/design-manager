@@ -31,7 +31,7 @@ describe("application shell cleanup", () => {
     expect(sidebar).toContain('isExpanded ? "18rem" : "5rem"');
     expect(sidebar).toContain('className="relative hidden w-20 shrink-0 lg:block"');
     expect(sidebar).toContain("top-[var(--ui-shell-header-height)] z-40");
-    expect(sidebar).toContain("transition-[width,box-shadow]");
+    expect(sidebar).toContain("transition-[width,box-shadow,--sidebar-label-progress]");
     expect(sidebar).toContain("duration-[320ms]");
     expect(sidebar).toContain("motion-reduce:transition-none");
     expect(sidebar).toContain("left-[23px]");
@@ -48,7 +48,7 @@ describe("application shell cleanup", () => {
     expect(sidebar).not.toContain("SpaceLogoFull");
     expect(sidebar).not.toContain("SidebarVariant");
     expect(sidebar).not.toContain("FlyoutSidebar");
-    expect(sidebar).toContain('content={t(item.messageKey)}');
+    expect(sidebar).toContain("content={label}");
     expect(sidebar).not.toContain("toLocaleUpperCase");
     expect(sidebar).toContain('t("poweredBy", { product: "StudioFlow" })');
     expect(sidebar).not.toContain('t("tagline")');

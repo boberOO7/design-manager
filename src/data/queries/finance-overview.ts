@@ -10,6 +10,8 @@ import { resolveFinanceFx, resolveFinanceFxDates } from "@/lib/finance-fx";
 import { projectFinanceDisplayReport } from "@/lib/finance-display-report";
 import type { FinanceDisplayCurrency } from "@/lib/finance-display-currency";
 import { requestFinanceOverviewAfterRefresh, prepareFinanceOverviewFxContext } from "./finance-overview-rpc";
+import { financeDisplayActualsFrom, getFinanceOverviewActuals, type FinanceOverviewActualsReader } from "./finance-overview-actuals";
+import { loadAllRows } from "./all-rows";
 
 const fxContextSchema = z.object({ asOf: z.iso.date(), currency: z.string(), requiredCurrencies: z.array(z.string()) });
 
@@ -37,28 +39,31 @@ export const getFinanceDisplayUnit = cache(async (currency: FinanceDisplayCurren
   return data.minor_units;
 });
 
-export async function getFinanceDisplayOverview(data: NonNullable<Awaited<ReturnType<typeof getFinanceOverview>>>, currency: FinanceDisplayCurrency) {
+export async function getFinanceDisplayOverview(
+  data: NonNullable<Awaited<ReturnType<typeof getFinanceOverview>>>,
+  currency: FinanceDisplayCurrency,
+  { minorUnits, readActuals }: { minorUnits?: number; readActuals?: FinanceOverviewActualsReader } = {},
+) {
   if (data.forecast.currency === currency) return data;
   const admin = await getActiveStudioAdmin();
   if (!admin) return null;
   const client = await createClient();
   const [unit, openings] = await Promise.all([
-    getFinanceDisplayUnit(currency),
+    minorUnits ?? getFinanceDisplayUnit(currency),
     client.from("finance_accounts").select("currency,opening_balance::text,opening_reporting_amount::text").eq("studio_id", admin.studio_id),
   ]);
   if (openings.error) throw new Error("Unable to load display currency context.", { cause: openings.error });
-  const actuals: Array<{ financial_date: string; amount: string | null; category_id: string | null; direction: "incoming" | "outgoing"; nature: "operating" | "financing" | "owner_distribution" }> = [];
-  const cashEffects: Array<{ financial_date: string; amount: string | null }> = [];
-  for (let offset = 0; ; offset += 1000) {
-    const [actualPage, cashPage] = await Promise.all([
-      client.from("finance_planning_actuals").select("financial_date,amount::text,category_id,direction,nature").eq("studio_id", admin.studio_id).gte("financial_date", data.actualFrom < data.forecast.from ? data.actualFrom : data.forecast.from).lte("financial_date", data.forecast.asOf).order("financial_date").order("posting_order").range(offset, offset + 999),
-      client.from("finance_cash_effects").select("financial_date,reporting_amount::text").eq("studio_id", admin.studio_id).gte("financial_date", data.forecast.cutover).lte("financial_date", data.forecast.asOf).order("financial_date").order("id").range(offset, offset + 999),
-    ]);
-    if (actualPage.error || cashPage.error || !actualPage.data || !cashPage.data) throw new Error("Unable to load historical Finance valuations.", { cause: actualPage.error ?? cashPage.error });
-    actuals.push(...z.array(z.object({ financial_date: z.iso.date(), amount: z.string().nullable(), category_id: z.string().nullable(), direction: z.enum(["incoming", "outgoing"]), nature: z.enum(["operating", "financing", "owner_distribution"]) })).parse(actualPage.data));
-    cashEffects.push(...z.array(z.object({ financial_date: z.iso.date(), reporting_amount: z.string().nullable() })).parse(cashPage.data).map(row => ({ financial_date: row.financial_date, amount: row.reporting_amount })));
-    if (actualPage.data.length < 1000 && cashPage.data.length < 1000) break;
-  }
+  const actualsFrom = financeDisplayActualsFrom(data);
+  const [actuals, cash] = await Promise.all([
+    readActuals ? readActuals(actualsFrom) : getFinanceOverviewActuals(actualsFrom, data.forecast.asOf),
+    loadAllRows((first, last) => client.from("finance_cash_effects").select("financial_date,reporting_amount::text")
+      .eq("studio_id", admin.studio_id).gte("financial_date", data.forecast.cutover).lte("financial_date", data.forecast.asOf)
+      .order("financial_date").order("id").range(first, last)),
+  ]);
+  if (!actuals) return null;
+  if (cash.error || !cash.data) throw new Error("Unable to load historical Finance valuations.", { cause: cash.error });
+  const cashEffects = z.array(z.object({ financial_date: z.iso.date(), reporting_amount: z.string().nullable() }))
+    .parse(cash.data).map(row => ({ financial_date: row.financial_date, amount: row.reporting_amount }));
   const openingAmounts = (openings.data ?? []).flatMap(account => {
     const value = account.currency === data.forecast.currency ? account.opening_balance : account.opening_reporting_amount;
     return value === null || value === "0" ? [] : [value];

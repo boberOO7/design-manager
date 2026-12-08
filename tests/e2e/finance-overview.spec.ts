@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -7,11 +8,12 @@ import en from "../../messages/en.json";
 import uk from "../../messages/uk.json";
 import type { Database } from "../../src/types/database.types";
 import { signInLocalTestUser } from "../helpers/auth";
+import { measureFinanceOverview } from "../helpers/finance-overview-timing";
 const local = z.object({ EQUIPMENT_TEST_SUPABASE_URL: z.url(), EQUIPMENT_TEST_SERVICE_KEY: z.string() }).parse(process.env);
 if (!["127.0.0.1", "localhost"].includes(new URL(local.EQUIPMENT_TEST_SUPABASE_URL).hostname)) throw new Error("Local Finance fixtures only");
 const client = createClient<Database>(local.EQUIPMENT_TEST_SUPABASE_URL, local.EQUIPMENT_TEST_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 const studio = randomUUID(), bank = randomUUID();
-const actors = ["admin", "employee"].map(role => ({ role, id: "", email: `overview-${randomUUID()}@example.test`, password: `Finance-${randomUUID()}` }));
+const actors = ["admin", "employee", "admin"].map(role => ({ role, id: "", email: `overview-${randomUUID()}@example.test`, password: `Finance-${randomUUID()}` }));
 const setupStudio = randomUUID();
 const setupActor = { id: "", email: `overview-setup-${randomUUID()}@example.test`, password: `Finance-${randomUUID()}` };
 const t = en.Finance.overview;
@@ -62,6 +64,27 @@ test.afterAll(async () => {
     delete from public.notifications where studio_id='${fixtureStudio}';delete from public.studio_members where studio_id='${fixtureStudio}';delete from public.studios where id='${fixtureStudio}';commit;`);
   }
   for (const actor of [...actors, setupActor]) if (actor.id) { const { error } = await client.auth.admin.deleteUser(actor.id); if (error) throw error; }
+});
+test("measures section readiness for two concurrent finance administrators", async ({ browser, baseURL }, testInfo) => {
+  if (!baseURL) throw new Error("Expected a local application URL");
+  const contexts = await Promise.all([0, 2].map(() => browser.newContext({ baseURL, reducedMotion: "reduce" })));
+  try {
+    const loginPages = await Promise.all(contexts.map(context => context.newPage()));
+    await Promise.all(loginPages.map((page, index) => login(page, index === 0 ? 0 : 2)));
+    await Promise.all(loginPages.map(page => page.close()));
+    const pages = await Promise.all(contexts.map(context => context.newPage()));
+    const sessions = await Promise.all(pages.map(page => measureFinanceOverview(page, "/finance?fx_USD=40")));
+    const path = testInfo.outputPath("section-timing.json");
+    await writeFile(path, JSON.stringify(sessions, null, 2));
+    await testInfo.attach("finance-overview-timing", { path, contentType: "application/json" });
+    expect(sessions[0].renderId).not.toBe(sessions[1].renderId);
+    for (const result of sessions) {
+      expect(result).toMatchObject({ renderId: expect.any(String), httpStatus: 200, clientErrors: 0,
+        cash: { outcome: "ready", durationMs: expect.any(Number) }, economics: { outcome: "ready", durationMs: expect.any(Number) } });
+    }
+  } finally {
+    await Promise.all(contexts.map(context => context.close()));
+  }
 });
 test("cash overview separates actuals, future payments, overdue obligations and missing dates", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));

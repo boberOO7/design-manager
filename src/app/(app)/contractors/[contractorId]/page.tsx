@@ -84,6 +84,8 @@ async function ContractorProfileDetails({ contractor, membership, locale }: { co
   ]);
   const rating = ratings.summaries.get(contractorId);
   const formatRating = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const overallScore = rating ? formatRating.format(rating.average_score) : null;
+  const ratingCount = rating ? t("profile.ratingCount", { count: rating.rating_count }) : null;
   const formatReviewDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "Europe/Kyiv" });
   const reviewProjects = [...new Map([...connections.options, ...connections.linked].map(({ id, name }) => [id, { id, name }])).values()];
   const hasAbout = Boolean(contractor.description || contractor.contact_source || contractor.price_segment || contractor.brands.length || contractor.tags.length);
@@ -120,11 +122,13 @@ async function ContractorProfileDetails({ contractor, membership, locale }: { co
         </ProfileSection> : null}
       </div>
       <div className="min-w-0 divide-y divide-[var(--ui-border-subtle)] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
-        <ProfileSection title={t("profile.rating")} action={rating ? <div className="inline-flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="text-[var(--ui-text-secondary)]">{t("profile.averageRating")}</span>
-          <span className="inline-flex items-center gap-1.5"><Star aria-hidden="true" className="size-4 fill-current" style={{ color: contractorRatingColor(rating.average_score) }} />
-            <strong className="ui-numeric">{formatRating.format(rating.average_score)} / 5</strong></span>
-          <span className="text-[var(--ui-text-muted)]">{t("profile.ratingCount", { count: rating.rating_count })}</span>
+        <ProfileSection title={t("profile.rating")} action={rating ? <div role="img" aria-label={`${t("profile.averageRating")} ${overallScore} / 5 · ${ratingCount}`}
+          className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5">
+            <Star aria-hidden="true" className="size-4 shrink-0 fill-current" style={{ color: contractorRatingColor(rating.average_score) }} />
+            <strong className="ui-numeric text-base font-semibold leading-none">{overallScore}{" "}<span className="text-xs font-medium text-[var(--ui-text-muted)]">/ 5</span></strong>
+          </span>
+          <span className="border-s border-[var(--ui-border-subtle)] ps-2.5 text-xs text-[var(--ui-text-muted)]">{ratingCount}</span>
         </div> : null}>
           {ownRating && !ownRating.error ? <ContractorRatingForm contractorId={contractorId} ownScores={ownRating.data} studioAverages={rating ?? null} />
             : rating ? <dl aria-label={t("profile.ratingBreakdown")} className="max-w-lg divide-y divide-[var(--ui-border-subtle)] text-sm">
@@ -177,7 +181,7 @@ function ProfileFact({ label, children }: { label: string; children: ReactNode }
 
 function ProfileSection({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return <section className="min-w-0 p-4 sm:p-5">
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h2 className="text-base font-semibold">{title}</h2>{action}
     </div>
     {children}
