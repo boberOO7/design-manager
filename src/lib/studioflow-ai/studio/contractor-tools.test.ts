@@ -26,6 +26,7 @@ const request = {
   name: "Studio Works", categoryId: ids.category, subcategoryId: null, websiteUrl: null,
   phone: "0048 600 123 456", description: "Furniture supplier", countryCode: "PL", kind: "supplier",
   emails: ["studio@example.test"], contacts: [{ name: "Anna", email: "anna@example.test" }],
+  designerResources: ["models_3d", "textures"],
 };
 
 function resultQuery(data: unknown) {
@@ -42,6 +43,7 @@ describe("contractor MCP profile", () => {
     expect(() => create.normalize({ ...request, commissions: "sensitive" })).toThrow();
     expect(() => create.normalize({ ...request, emails: [] })).toThrow();
     expect(() => create.normalize({ ...request, emails: undefined })).toThrow();
+    expect(() => create.normalize({ ...request, designerResources: ["https://example.test"] })).toThrow();
     expect(studioActions.find((tool) => tool.name === "update_contractor")?.adminOnly).toBe(true);
   });
 
@@ -75,6 +77,7 @@ describe("contractor MCP profile", () => {
     const preview = await create.prepare(request, actor);
     expect(preview.fields).toContainEqual({ label: "Cooperation status", value: "verified" });
     expect(preview.fields).toContainEqual({ label: "Possible duplicates", value: "Another record (phone)" });
+    expect(preview.fields).toContainEqual({ label: "Designer resources available on the studio drive", value: JSON.stringify(request.designerResources, null, 2) });
     expect(mocks.candidates).toHaveBeenCalledWith(ids.studio);
     const context = { intentId: ids.contractor, origin: "http://localhost", snapshot: preview.snapshot };
     mocks.candidates.mockResolvedValueOnce({ candidates: [], error: null });
@@ -82,7 +85,7 @@ describe("contractor MCP profile", () => {
     expect(mocks.inserted).not.toHaveBeenCalled();
     expect(await create.execute(request, actor, context)).toMatchObject({ status: "completed", result: { status: "verified" } });
     expect(mocks.inserted).toHaveBeenCalledWith(expect.objectContaining({
-      phone: "+48600123456", country_code: "PL", emails: ["studio@example.test"], created_by: ids.actor,
+      phone: "+48600123456", country_code: "PL", designer_resources: request.designerResources, emails: ["studio@example.test"], created_by: ids.actor,
     }));
     await expect(create.prepare({ ...request, cooperationStatus: "prospective" }, { ...actor, isAdmin: false })).rejects.toThrow(/administrators/);
   });
@@ -91,10 +94,10 @@ describe("contractor MCP profile", () => {
     mocks.ratings.mockResolvedValue({ summaries: new Map(), error: null });
     mocks.from.mockImplementation((table: string) => table === "contractors" ? resultQuery({
       id: ids.contractor, name: "Studio Works", country_code: "PL", emails: ["studio@example.test"], contacts: [],
-      blacklist_reason: "Internal rationale", terms: "Internal terms", commissions: "Internal terms",
+      designer_resources: ["bim_libraries"], blacklist_reason: "Internal rationale", terms: "Internal terms", commissions: "Internal terms",
     }) : { select: () => ({ eq: async () => ({ data: [], error: null }) }) });
     const result = await detail.execute({ contractorId: ids.contractor }, actor);
-    expect(result).toMatchObject({ href: `/contractors/${ids.contractor}`, countryCode: "PL", blacklisted: true, rating: null, emails: ["studio@example.test"] });
+    expect(result).toMatchObject({ href: `/contractors/${ids.contractor}`, countryCode: "PL", blacklisted: true, rating: null, emails: ["studio@example.test"], designerResources: ["bim_libraries"] });
     expect(JSON.stringify(result)).not.toMatch(/Internal|blacklist_reason|commissions/);
     expect(mocks.from).not.toHaveBeenCalledWith("contractor_private_terms");
   });

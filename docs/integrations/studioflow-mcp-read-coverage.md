@@ -57,7 +57,8 @@ the capability has no corresponding write or read operation.
 
 | Capability | Read | Write execution policy | Access, limits and evidence |
 | --- | --- | --- | --- |
-| Contractor professional profiles and linked projects | Covered for directory and profile | Covered · create and admin-only edit use delegated execution. Link and unlink use prepare → execute. | Confidential scope and current directory permissions. New contractors require a valid company email. Detail returns structured contact data, visible projects, blacklist flag and rating summary. Project links require access to the contractor and an open project in the same studio. |
+| Contractor professional profiles and linked projects | Covered for directory and profile | Covered · create and admin-only edit use delegated execution. Link and unlink use prepare → execute. | Confidential scope and current directory permissions. New contractors require a valid company email. Detail returns structured contacts, visible projects, blacklist status, ratings and designer resource availability. Contractor writes accept optional availability categories. The existing links contract remains supported. Project links require access to the contractor and an open project in the same studio. |
+| Contractor CSV | Browser export of current results | Browser import with confirmed preview | Existing profile permissions apply. Bulk transfer does not have an MCP tool. |
 | Contractor private terms, reviews, individual ratings, and blacklist administration | Browser | Browser | Existing MCP contractor tools exclude terms, discounts, commissions, review content, individual ratings and blacklist reason. Category creation uses the browser. |
 | Equipment inventory, workstations and service records | Partial · inventory includes the open service ID, type and start date | Partial · inventory, workstation, assignment and service operations use delegated execution | Confidential scope and administrator permission. Workstation metadata edits preserve the approved staff assignment. Completed service history is available separately. |
 | Office assignments | Partial | Create and transition use delegated execution. Administrator edits use prepare → execute. | Standard grant and current actor or administrator permissions. Administrators can change the responsible teammate, deadline, priority and status through the canonical assignment workflow. |
@@ -107,6 +108,10 @@ does not attest that a human accepted the preview.
 
 ## Known limitations and exclusions
 
+- **Project receipt distribution.** Project-wide balances and confirmed batches
+  of existing receipts across currencies are available in StudioFlow. The MCP
+  `allocate_finance_payment` tool continues to match one existing movement to
+  one expectation in the same currency through its approval flow.
 - **Historical reconstruction.** Product snapshots do not provide historical
   assignments and due dates for every earlier state. Project change windows
   cannot guarantee complete delivery when transactions commit late.

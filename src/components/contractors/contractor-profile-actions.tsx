@@ -1,27 +1,44 @@
 "use client";
 
 import { LockKeyhole, Pencil } from "lucide-react";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { savePrivateContractorTerms } from "@/app/(app)/contractors/actions";
+import { getContractorEditOptions, savePrivateContractorTerms } from "@/app/(app)/contractors/actions";
 import { ContractorDisclosure } from "./contractor-disclosure";
-import { ContractorFormDialog } from "./contractor-form";
+import { LazyContractorFormDialog } from "./lazy-contractor-form";
 import { Button } from "@/components/ui/button";
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { FormField } from "@/components/ui/form-field";
-import type { Contractor, ContractorCategory } from "@/data/queries/contractors";
+import type { Contractor } from "@/data/queries/contractors";
 
-export function EditContractorProfile({ contractor, categories, countryUsage, isAdmin }: {
-  contractor: Contractor; categories: ContractorCategory[]; countryUsage: Record<string, number>; isAdmin: boolean;
-}) {
+export function EditContractorProfile({ contractor, isAdmin }: { contractor: Contractor; isAdmin: boolean }) {
   const t = useTranslations("Contractors");
-  const [open, setOpen] = useState(false);
+  const common = useTranslations("Common");
+  const [options, setOptions] = useState<Awaited<ReturnType<typeof getContractorEditOptions>>>(null);
+  const [loading, startLoading] = useTransition();
+  const [loadError, setLoadError] = useState(false);
+
+  function openEditor() {
+    if (loading) return;
+    setLoadError(false);
+    startLoading(async () => {
+      try {
+        const result = await getContractorEditOptions();
+        setOptions(result);
+        setLoadError(!result);
+      } catch {
+        setLoadError(true);
+      }
+    });
+  }
+
   return <>
-    <Button type="button" variant="outline" className="gap-2" onClick={() => setOpen(true)}>
-      <Pencil aria-hidden="true" className="size-4" />{t("edit")}
+    <Button type="button" size="compact" variant="ghost" className="shrink-0 gap-1.5 px-2.5" aria-disabled={loading} aria-busy={loading} onClick={openEditor}>
+      <Pencil aria-hidden="true" className="size-3.5" />{loading ? common("loading") : t("edit")}
     </Button>
-    {open ? <ContractorFormDialog countryUsage={countryUsage} mode="edit" isOpen contractor={contractor} categories={categories} isAdmin={isAdmin}
-      onClose={() => setOpen(false)} onSuccess={() => setOpen(false)} /> : null}
+    {loadError ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{t("profile.profileLoadError")}</p> : null}
+    {options ? <LazyContractorFormDialog {...options} mode="edit" isOpen contractor={contractor} isAdmin={isAdmin}
+      onClose={() => setOptions(null)} onSuccess={() => setOptions(null)} /> : null}
   </>;
 }
 
@@ -40,7 +57,7 @@ export function ContractorPrivateTerms({ contractorId, terms }: {
       startTransition(() => dispatch(data));
     }}>
       {privateFields.map((field) => <FormField key={field} label={t(`profile.${field}`)}>
-        <AutoResizeTextarea name={field} rows={2} defaultValue={terms?.[field] ?? ""} disabled={pending} />
+        <AutoResizeTextarea name={field} rows={2} defaultValue={terms?.[field] ?? ""} placeholder={t(`profile.privateFieldHints.${field}`)} disabled={pending} />
       </FormField>)}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-[var(--ui-danger-text)]" role={state.error ? "alert" : undefined}>{state.error}</span>

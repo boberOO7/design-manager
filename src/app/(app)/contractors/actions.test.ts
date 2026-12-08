@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createContractor, setContractorRecommendation, updateContractor } from "./actions";
+import { createContractor, setContractorRecommendation, updateContractor, updateContractorDesignerResources } from "./actions";
 
 const mocks = vi.hoisted(() => ({
   membership: vi.fn(), admin: vi.fn(), client: vi.fn(), revalidate: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 
 const id = "71000000-0000-4000-8000-000000000001";
 const query = {
-  update: vi.fn(() => query), insert: vi.fn(() => query), eq: vi.fn(() => query), select: vi.fn(() => query),
+  update: vi.fn(() => query), insert: vi.fn(() => query), eq: vi.fn(() => query), filter: vi.fn(() => query), select: vi.fn(() => query),
   maybeSingle: vi.fn(), single: vi.fn(), order: vi.fn(() => query), range: vi.fn(),
 };
 const client = { from: vi.fn(() => query), rpc: vi.fn() };
@@ -134,5 +134,25 @@ describe("contractor cooperation actions", () => {
     expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ cooperation_status: "prospective" }));
     expect(await updateContractor(id, {}, form("verified"))).toEqual({ contractorId: id });
     expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ cooperation_status: "verified" }));
+  });
+});
+
+
+describe("inline contractor resource updates", () => {
+  it("rejects unknown categories and inactive membership before accessing data", async () => {
+    await expect(updateContractorDesignerResources(id, [], ["other"])).resolves.toEqual({ error: "saveError" });
+    mocks.membership.mockResolvedValue(null);
+    await expect(updateContractorDesignerResources(id, [], ["textures"])).resolves.toEqual({ error: "saveError" });
+    expect(mocks.client).not.toHaveBeenCalled();
+  });
+
+  it("keeps simultaneous edits when the resource list changed after opening the form", async () => {
+    query.maybeSingle.mockResolvedValueOnce({ data: { category_id: id }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+    await expect(updateContractorDesignerResources(id, ["models_3d"], ["textures"]))
+      .resolves.toEqual({ error: "designerResourcesChanged" });
+    expect(query.eq).toHaveBeenCalledWith("category.studio_id", id);
+    expect(query.filter).toHaveBeenCalledWith("designer_resources", "eq", "{models_3d}");
+    expect(query.update).toHaveBeenCalledWith({ designer_resources: ["textures"] });
   });
 });

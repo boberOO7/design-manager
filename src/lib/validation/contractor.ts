@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isCountryCode } from "@/lib/countries";
-import { CONTRACTOR_KINDS, contractorContactSchema, contractorEmail, contractorLinkSchema, findPotentialContractorDuplicates } from "@/lib/contractor-profile";
+import { CONTRACTOR_KINDS, contractorContactSchema, contractorDesignerResourcesSchema, contractorEmail, contractorLinkSchema, findPotentialContractorDuplicates } from "@/lib/contractor-profile";
 
 export type ContractorValidationMessages = {
   categoryRequired: string;
@@ -41,6 +41,7 @@ export function createContractorSchema(messages: ContractorValidationMessages) {
     tags: z.array(z.string().max(200)).optional(),
     contacts: z.array(contractorContactSchema).optional(),
     external_links: z.array(contractorLinkSchema).optional(),
+    designer_resources: contractorDesignerResourcesSchema.optional(),
   }).strict();
 }
 
@@ -91,6 +92,7 @@ export function getContractorFormInput(formData: FormData) {
       name: indexed("contact_name", index), position: indexed("contact_position", index),
       phone: indexed("contact_phone", index), email: indexed("contact_email", index),
     })).filter((contact) => Object.values(contact).some(Boolean)) : undefined,
+    designer_resources: formData.has("designer_resources_present") ? formData.getAll("designer_resource") : undefined,
     external_links: extended ? formData.getAll("link_label").map((_, index) => ({
       label: indexed("link_label", index), url: indexed("link_url", index), kind: indexed("link_kind", index),
     })).filter((link) => link.label || link.url) : undefined,

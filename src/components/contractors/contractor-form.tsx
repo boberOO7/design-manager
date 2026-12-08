@@ -1,7 +1,7 @@
 "use client";
 
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, BookOpen, Check, ChevronRight, ContactRound, Link2, LoaderCircle, Plus, Trash2, UserRoundPlus, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ChevronRight, ContactRound, FolderOpen, Link2, LoaderCircle, Plus, Trash2, UserRoundPlus, X, type LucideIcon } from "lucide-react";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
@@ -14,9 +14,10 @@ import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Select, SelectItem } from "@/components/ui/select";
 import type { Contractor, ContractorCategory } from "@/data/queries/contractors";
+import { contractorLinkPresets, contractorOptionLabel, contractorSegments, contractorSources, findContractorOption, type ContractorOption } from "@/lib/contractor-options";
 import { getCountryOptions } from "@/lib/countries";
 import { cn } from "@/lib/utils";
-import { CONTRACTOR_KINDS, CONTRACTOR_LINK_KINDS, canSaveContractorPhone, contractorContactSchema, contractorEmail, displayContractorPhone, type ContractorContact } from "@/lib/contractor-profile";
+import { CONTRACTOR_DESIGNER_RESOURCES, CONTRACTOR_KINDS, canSaveContractorPhone, contractorContactSchema, contractorEmail, displayContractorPhone, type ContractorContact, type ContractorLink } from "@/lib/contractor-profile";
 import type { ContractorFormActionState, ContractorFormField } from "@/lib/validation/contractor";
 import { ContractorDisclosure } from "./contractor-disclosure";
 import styles from "./contractor-form.module.css";
@@ -119,6 +120,74 @@ function ClassificationCreator({ label, disabled, onCreate }: {
   </Popover.Root>;
 }
 
+function ContractorPresetField({ name, label, initialValue, options, error }: {
+  name: "contact_source" | "price_segment";
+  label: string;
+  initialValue: string;
+  options: readonly ContractorOption[];
+  error?: string;
+}) {
+  const t = useTranslations("Contractors.profile");
+  const locale = useLocale();
+  const [choice, setChoice] = useState<string>(() => {
+    if (!initialValue) return "";
+    return findContractorOption(options, initialValue)?.value ?? "custom";
+  });
+  const [value, setValue] = useState(initialValue);
+  const [customValue, setCustomValue] = useState(choice === "custom" ? initialValue : "");
+  return <div className="min-w-0 space-y-2">
+    <FormField label={label} error={error}>
+      <Select aria-label={label} aria-invalid={Boolean(error) || undefined} value={choice} onValueChange={next => {
+        setChoice(next);
+        if (next !== "custom") setValue(next);
+      }}>
+        <SelectItem value="">{t("unspecified")}</SelectItem>
+        {options.map(option => <SelectItem key={option.value} value={option.value}>{contractorOptionLabel(option, locale)}</SelectItem>)}
+        <SelectItem value="custom">{t("customValue")}</SelectItem>
+      </Select>
+    </FormField>
+    {choice === "custom"
+      ? <Input aria-label={t("customField", { field: label })} aria-invalid={Boolean(error) || undefined} name={name} maxLength={200} value={customValue}
+          placeholder={t("customValue")} onChange={event => setCustomValue(event.target.value)} />
+      : <input type="hidden" name={name} value={value} />}
+  </div>;
+}
+
+function ContractorLinkFields({ initial, invalid, onRemove }: {
+  initial: ContractorLink;
+  invalid?: boolean;
+  onRemove: () => void;
+}) {
+  const t = useTranslations("Contractors.profile");
+  const locale = useLocale();
+  const [choice, setChoice] = useState<string>(() => {
+    const preset = findContractorOption(contractorLinkPresets, initial.label);
+    return preset?.value ?? "social";
+  });
+  const [label, setLabel] = useState(initial.label);
+  const preset = contractorLinkPresets.find(option => option.value === choice);
+  return <div className="grid gap-2 border-b border-[var(--ui-border-subtle)] py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+    <FormField label={t("linkKind")}>
+      <Select aria-label={t("linkKind")} value={choice} onValueChange={next => {
+        const nextPreset = contractorLinkPresets.find(option => option.value === next);
+        setChoice(next);
+        if (nextPreset) setLabel(nextPreset.value);
+        else if (preset) setLabel("");
+      }}>
+        {contractorLinkPresets.map(option => <SelectItem key={option.value} value={option.value}>{contractorOptionLabel(option, locale)}</SelectItem>)}
+        <SelectItem value="social">{t("otherSocialLink")}</SelectItem>
+      </Select>
+    </FormField>
+    <FormField label={t("linkUrl")}><Input type="url" name="link_url" maxLength={500} defaultValue={initial.url} placeholder="https://" aria-invalid={invalid} /></FormField>
+    <input type="hidden" name="link_kind" value="social" />
+    {preset ? <input type="hidden" name="link_label" value={label} /> :
+      <FormField className="sm:col-span-2" label={t("linkLabel")}>
+        <Input name="link_label" maxLength={200} value={label} onChange={event => setLabel(event.target.value)} aria-invalid={invalid} />
+      </FormField>}
+    <Button type="button" variant="ghost" size="sm" className="w-fit gap-2" onClick={onRemove}><Trash2 aria-hidden="true" className="size-4" />{t("removeLink")}</Button>
+  </div>;
+}
+
 function ContractorForm({ categories: initialCategories, countryUsage, contractor, isAdmin, mode, onClose, onSuccess }: Props) {
   const t = useTranslations("Contractors");
   const locale = useLocale();
@@ -132,7 +201,7 @@ function ContractorForm({ categories: initialCategories, countryUsage, contracto
   const [city, setCity] = useState(contractor?.city ?? "");
   const [creatingClassification, setCreatingClassification] = useState(false);
   const [contactRows, setContactRows] = useState(() => (contractor?.contacts ?? []).map((value, key) => ({ value, key })));
-  const [linkRows, setLinkRows] = useState(() => (contractor?.external_links ?? []).map((value, key) => ({ value, key })));
+  const [linkRows, setLinkRows] = useState(() => (contractor?.external_links ?? []).filter(link => link.kind === "social").map((value, key) => ({ value, key })));
   const nextContact = useRef(contactRows.length);
   const [personKey, setPersonKey] = useState<number | null>(null);
   const person = contactRows.find(row => row.key === personKey);
@@ -346,21 +415,30 @@ function ContractorForm({ categories: initialCategories, countryUsage, contracto
               <FormSection icon={BookOpen} label={t("profile.about")} hint={t("profile.aboutHint")}>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <FormField className="sm:col-span-2" label={t("form.description")}><AutoResizeTextarea rows={2} name="description" defaultValue={contractor?.description ?? ""} /></FormField>
-                  <FormField label={t("profile.source")} error={error("contact_source")}><Input name="contact_source" maxLength={200} defaultValue={contractor?.contact_source ?? ""} aria-invalid={invalid("contact_source")} /></FormField>
-                  <FormField label={t("profile.segment")} error={error("price_segment")}><Input name="price_segment" maxLength={200} defaultValue={contractor?.price_segment ?? ""} aria-invalid={invalid("price_segment")} /></FormField>
+                  <ContractorPresetField label={t("profile.source")} name="contact_source" initialValue={contractor?.contact_source ?? ""} options={contractorSources} error={error("contact_source")} />
+                  <ContractorPresetField label={t("profile.segment")} name="price_segment" initialValue={contractor?.price_segment ?? ""} options={contractorSegments} error={error("price_segment")} />
                   <FormField label={t("profile.brandLines")} error={error("brands")}><AutoResizeTextarea rows={1} name="brands" defaultValue={contractor?.brands.join("\n")} aria-invalid={invalid("brands")} /></FormField>
                   <FormField label={t("profile.tagLines")} error={error("tags")}><AutoResizeTextarea rows={1} name="tags" defaultValue={contractor?.tags.join("\n")} aria-invalid={invalid("tags")} /></FormField>
                 </div>
               </FormSection>
+              <FormSection icon={FolderOpen} label={t("profile.designerResources")} hint={t("profile.designerResourcesHint")}>
+                <input type="hidden" name="designer_resources_present" value="1" />
+                <div className="grid gap-x-4 sm:grid-cols-3">
+                  {CONTRACTOR_DESIGNER_RESOURCES.map(resource => <label key={resource} className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm text-[var(--ui-text-secondary)]">
+                    <input type="checkbox" name="designer_resource" value={resource}
+                      defaultChecked={contractor?.designer_resources.includes(resource)} aria-invalid={invalid("designer_resources")}
+                      className="size-4 shrink-0 accent-[var(--ui-focus)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]" />
+                    {t(`profile.designerResourceKinds.${resource}`)}
+                  </label>)}
+                </div>
+                {error("designer_resources") ? <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{error("designer_resources")}</p> : null}
+              </FormSection>
               <FormSection icon={Link2} label={t("profile.links")} hint={t("profile.linksHint")}>
-                {linkRows.map(({ key, value }) => <div key={key} className="grid gap-2 border-b border-[var(--ui-border-subtle)] py-3 sm:grid-cols-2">
-                  <FormField label={t("profile.linkLabel")}><Input name="link_label" maxLength={200} defaultValue={value.label} aria-invalid={invalid("external_links")} /></FormField>
-                  <FormField label={t("profile.linkKind")}><Select aria-label={t("profile.linkKind")} name="link_kind" defaultValue={value.kind}>{CONTRACTOR_LINK_KINDS.map((kind) => <SelectItem key={kind} value={kind}>{t(`profile.linkKinds.${kind}`)}</SelectItem>)}</Select></FormField>
-                  <FormField className="sm:col-span-2" label={t("profile.linkUrl")}><Input type="url" name="link_url" maxLength={500} defaultValue={value.url} placeholder="https://" /></FormField>
-                  <Button type="button" variant="ghost" size="sm" className="w-fit gap-2" onClick={() => setLinkRows((current) => current.filter((row) => row.key !== key))}><Trash2 aria-hidden="true" className="size-4" />{t("profile.removeLink")}</Button>
-                </div>)}
+                <input type="hidden" name="social_links_present" value="1" />
+                {linkRows.map(({ key, value }) => <ContractorLinkFields key={key} initial={value} invalid={invalid("external_links")}
+                  onRemove={() => setLinkRows(current => current.filter(row => row.key !== key))} />)}
                 {error("external_links") ? <p className="text-sm text-[var(--ui-danger-text)]">{error("external_links")}</p> : null}
-                <Button type="button" variant="outline" size="sm" className="mt-3 gap-2" onClick={() => setLinkRows([...linkRows, { key: nextLink.current++, value: { label: "", url: "", kind: "resource" } }])}><Plus aria-hidden="true" className="size-4" />{t("profile.addLink")}</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-3 gap-2" onClick={() => setLinkRows([...linkRows, { key: nextLink.current++, value: { label: "", url: "", kind: "social" } }])}><Plus aria-hidden="true" className="size-4" />{t("profile.addLink")}</Button>
               </FormSection>
             </div>
           </div>

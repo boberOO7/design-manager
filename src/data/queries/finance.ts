@@ -132,13 +132,18 @@ export async function getFinancePlanning(page:number,creditPage:number,filter:st
   const admin=await getActiveStudioAdmin();
   if(!admin) return null;
   const client=await createClient();
+  // The whole-project agreement schedule also surfaces independent other income.
+  const streams = projectId && stream === "design" && !orderIds ? ["design", "other"] : [stream];
+  const cancelledOnly = status === "cancelled" || filter === "cancelled";
+  const hideCancelled = Boolean(projectId && stream !== "expenses" && !cancelledOnly);
   let query=projectId
-    ? client.from("finance_project_expected_balances").select("*",{ count:"exact" }).eq("studio_id",admin.studio_id).eq("project_id",projectId).eq("stream",stream)
+    ? client.from("finance_project_expected_balances").select("*",{ count:"exact" }).eq("studio_id",admin.studio_id).eq("project_id",projectId).in("stream",streams)
     : client.from("finance_expected_balances").select("*",{ count:"exact" }).eq("studio_id",admin.studio_id);
   if(projectId && orderIds) query=query.in("order_id", [...orderIds]);
   if(filter==="receivables" || filter==="obligations") query=query.eq("direction",filter==="receivables" ? "incoming" : "outgoing").gt("outstanding_amount",0);
   if(filter==="incoming" || filter==="outgoing") query=query.eq("direction",filter);
-  if(status==="cancelled" || filter==="cancelled") query=query.eq("commitment","cancelled");
+  if(cancelledOnly) query=query.eq("commitment","cancelled");
+  if(hideCancelled) query=query.neq("commitment","cancelled");
   if(attention==="overdue") query=query.or(FINANCE_OVERDUE_DB_FILTER);
   const bounds=planningPeriodBounds(period,today);
   if(bounds) query=query.or(`and(expected_payment_date.gte.${bounds[0]},expected_payment_date.lte.${bounds[1]}),and(expected_payment_date.is.null,due_date.gte.${bounds[0]},due_date.lte.${bounds[1]}),and(expected_payment_date.is.null,due_date.is.null),and(commitment.neq.cancelled,remaining_amount.gt.0,due_state.eq.overdue),and(commitment.neq.cancelled,remaining_amount.gt.0,payment_state.eq.partial)`);
@@ -150,11 +155,12 @@ export async function getFinancePlanning(page:number,creditPage:number,filter:st
     client.from("finance_actionable_unapplied").select("*",{ count:"exact" }).eq("studio_id",admin.studio_id)
       .order("financial_date",{ ascending:false }).order("id").range((creditPage-1)*50,creditPage*50-1),
     itemId ? (projectId
-      ? client.from("finance_project_expected_balances").select("*").eq("studio_id",admin.studio_id).eq("project_id",projectId).eq("stream",stream).eq("id",itemId).maybeSingle()
+      ? client.from("finance_project_expected_balances").select("*").eq("studio_id",admin.studio_id).eq("project_id",projectId).in("stream",streams).eq("id",itemId).maybeSingle()
       : client.from("finance_expected_balances").select("*").eq("studio_id",admin.studio_id).eq("id",itemId).maybeSingle()) : Promise.resolve(null),
   ]);
   if(items.error || payments.error || credits.error || selected?.error) throw new Error("Unable to load Finance planning.",{ cause:items.error??payments.error??credits.error??selected?.error });
-  const selectedItem = selected?.data && (!orderIds || ("order_id" in selected.data && typeof selected.data.order_id === "string" && orderIds.includes(selected.data.order_id))) ? selected.data : null;
+  const selectedItem = selected?.data && (!hideCancelled || selected.data.commitment !== "cancelled")
+    && (!orderIds || ("order_id" in selected.data && typeof selected.data.order_id === "string" && orderIds.includes(selected.data.order_id))) ? selected.data : null;
   const visibleItems=selectedItem&&!items.data?.some((item)=>item.id===selectedItem.id)?[selectedItem,...(items.data??[])]:items.data??[];
   const ids=visibleItems.flatMap((item) => item.id ? [item.id] : []);
   const history=ids.length ? await client.from("finance_allocations").select("*, movement:finance_movements!finance_allocations_studio_id_movement_id_fkey(financial_date,category)")

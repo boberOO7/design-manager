@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { Check, Copy, ExternalLink, Mail, Phone, Star } from "lucide-react";
+import { Check, Copy, Mail, Phone, Star } from "lucide-react";
+import { ContractorCooperationIcon } from "./contractor-cooperation-icon";
+import { contractorRatingColor } from "./contractor-rating-color";
 import { ContractorBlacklistBadge } from "@/components/contractors/contractor-feedback";
 import type { Contractor } from "@/data/queries/contractors";
-import { contractorUrl, displayContractorPhone, normalizeContractorPhone } from "@/lib/contractor-profile";
+import { ContractorWebLinks } from "./contractor-web-links";
+import { getContractorWebLinks } from "@/lib/contractor-web-links";
+import { displayContractorPhone, normalizeContractorPhone } from "@/lib/contractor-profile";
 import { getCountryName } from "@/lib/countries";
 
 type ContactChoice = {
@@ -44,21 +48,19 @@ function chooseContact(contractor: Contractor, query: string): ContactChoice {
   };
 }
 
-export function directoryWebsite(value: string | null) {
-  if (!value) return null;
-  const result = contractorUrl.safeParse(value);
-  return result.success ? { href: result.data, label: new URL(result.data).hostname.replace(/^www\./u, "") } : null;
-}
-
-export function ContractorRatingLabel({ contractor }: { contractor: Contractor }) {
+export function ContractorRatingLabel({ rating, showEmpty = false }: { rating: Contractor["rating"]; showEmpty?: boolean }) {
   const locale = useLocale();
   const t = useTranslations("Contractors.profile");
-  if (!contractor.rating) return null;
-  const score = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(contractor.rating.average_score);
-  return <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-[var(--ui-text-secondary)]">
-    <Star aria-hidden="true" className="size-3 text-[var(--ui-warning-text)]" />
-    <span className="ui-numeric">{score}</span><span className="ui-numeric text-[var(--ui-text-muted)]" aria-hidden="true">({contractor.rating.rating_count})</span>
-    <span className="sr-only">{t("ratingCount", { count: contractor.rating.rating_count })}</span>
+  if (!rating) return showEmpty ? <span className="text-xs text-[var(--ui-text-muted)]">
+    <span aria-hidden="true">—</span><span className="sr-only">{t("noRatings")}</span>
+  </span> : null;
+
+  const score = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(rating.average_score);
+  const description = `${t("averageRating")} ${score} / 5 · ${t("ratingCount", { count: rating.rating_count })}`;
+  return <span role="img" aria-label={description} title={description} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-[var(--ui-text-secondary)]">
+    <Star aria-hidden="true" className="size-3 shrink-0 fill-current" style={{ color: contractorRatingColor(rating.average_score) }} />
+    <span aria-hidden="true" className="ui-numeric font-semibold text-[var(--ui-text)]">{score}</span>
+    <span aria-hidden="true" className="ui-numeric text-[var(--ui-text-muted)]">({rating.rating_count})</span>
   </span>;
 }
 
@@ -132,21 +134,21 @@ export function ContractorCompactRow({ contractor, query }: { contractor: Contra
   const preview = person?.name ? person.name : categorySummary;
   const normalizedPhone = phone ? normalizeContractorPhone(phone) : null;
 
-  const website = directoryWebsite(contractor.website_url);
+  const webLinks = getContractorWebLinks(contractor.website_url, contractor.external_links);
   const phoneLabel = phone ? displayContractorPhone(phone) : "";
   const actionClass = "relative z-10 inline-flex h-7 w-8 shrink-0 items-center justify-center rounded text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]";
 
   return <li data-contractor-row className="relative isolate flex h-14 min-w-0 flex-col justify-center px-3 transition-colors duration-150 hover:bg-[var(--ui-surface-subtle)] motion-reduce:transition-none">
     <div className="flex min-w-0 items-center gap-1.5">
-      <Link href={`/contractors/${contractor.id}`} title={contractor.name}
+      <Link href={`/contractors/${contractor.id}`} title={contractor.name} prefetch={false}
         className="min-w-0 truncate text-sm font-semibold leading-[18px] text-[var(--ui-text)] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--ui-focus)]">{contractor.name}</Link>
+      <ContractorCooperationIcon status={contractor.cooperation_status} label={t(`cooperation.${contractor.cooperation_status}`)} />
       {contractor.is_recommended ? <Star aria-label={t("recommendation.label")} className="size-3 shrink-0 text-[var(--ui-warning-text)]" fill="currentColor" /> : null}
       {contractor.blacklist_reason ? <span className="ml-auto shrink-0 whitespace-nowrap"><ContractorBlacklistBadge>{t("profile.blacklisted")}</ContractorBlacklistBadge></span> : null}
     </div>
     <div className="flex min-h-7 min-w-0 items-center gap-1 whitespace-nowrap text-xs leading-4 text-[var(--ui-text-muted)]">
-      {contractor.cooperation_status === "prospective" ? <span className="shrink-0 text-[var(--ui-warning-text)]">{t("cooperation.prospective")}</span> : null}
       <span className="min-w-0 flex-1 truncate" title={preview}>{preview}</span>
-      <ContractorRatingLabel contractor={contractor} />
+      <ContractorRatingLabel rating={contractor.rating} />
       <div className="flex shrink-0 items-center">
         {normalizedPhone ? <a href={`tel:${normalizedPhone}`} aria-label={isCompany ? t("directoryContactCompanyPhone", { phone: phoneLabel }) : phoneLabel} title={phoneLabel} className={actionClass}>
           <Phone aria-hidden="true" className="size-3.5" />
@@ -154,9 +156,7 @@ export function ContractorCompactRow({ contractor, query }: { contractor: Contra
         {email ? <a href={`mailto:${email}`} aria-label={isCompany ? t("directoryContactCompanyEmail", { email }) : email} title={email} className={actionClass}>
           <Mail aria-hidden="true" className="size-3.5" />
         </a> : null}
-        {website ? <a href={website.href} target="_blank" rel="noopener noreferrer" aria-label={t("openLink", { name: contractor.name })} title={website.label} className={`${actionClass} min-h-8 min-w-10`}>
-          <ExternalLink aria-hidden="true" className="size-3.5" />
-        </a> : null}
+        <ContractorWebLinks name={contractor.name} links={webLinks} variant="mobile" />
       </div>
     </div>
   </li>;

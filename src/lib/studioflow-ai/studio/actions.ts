@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getContractorDuplicateCandidates } from "@/data/queries/contractors";
 import { COUNTRY_CODES } from "@/lib/countries";
-import { CONTRACTOR_KINDS, canSaveContactPhones, canSaveContractorPhone, readContractorContacts, contractorContactSchema, contractorEmail, contractorLinkSchema, contractorUrl, findPotentialContractorDuplicates, normalizeContractorPhone } from "@/lib/contractor-profile";
+import { CONTRACTOR_KINDS, canSaveContactPhones, canSaveContractorPhone, readContractorContacts, contractorContactSchema, contractorDesignerResourcesSchema, contractorEmail, contractorLinkSchema, contractorUrl, findPotentialContractorDuplicates, normalizeContractorPhone } from "@/lib/contractor-profile";
 import { createClient } from "@/lib/supabase/server";
 import { getAllowedOfficeAssignmentStatuses } from "@/lib/office-assignments";
 import { feedbackTemplateSchema } from "@/lib/feedback-template";
@@ -34,6 +34,7 @@ const contractorWriteSchema = z.strictObject({
   brands: z.array(z.string().trim().min(1).max(200)).optional(),
   tags: z.array(z.string().trim().min(1).max(200)).optional(),
   links: z.array(contractorLinkSchema).optional(),
+  designerResources: contractorDesignerResourcesSchema.optional(),
 });
 
 function contractorPublicFields(request: z.infer<typeof contractorWriteSchema>) {
@@ -50,6 +51,7 @@ function contractorPublicFields(request: z.infer<typeof contractorWriteSchema>) 
     brands: request.brands,
     tags: request.tags,
     external_links: request.links,
+    designer_resources: request.designerResources,
   };
 }
 
@@ -57,7 +59,8 @@ function contractorProfilePreview(request: z.infer<typeof contractorWriteSchema>
   const fields = [
     ["Country", request.countryCode], ["City", request.city], ["Counterparty type", request.kind],
     ["Contact source", request.contactSource], ["Price segment", request.priceSegment], ["Email addresses", request.emails],
-    ["Contact people", request.contacts], ["Brands", request.brands], ["Tags", request.tags], ["Social and resource links", request.links],
+    ["Contact people", request.contacts], ["Brands", request.brands], ["Tags", request.tags], ["Links", request.links],
+    ["Designer resources available on the studio drive", request.designerResources],
   ] as const;
   return fields.flatMap(([label, value]) => value === undefined ? []
     : previewTextFields(label, value === null || (Array.isArray(value) && !value.length) ? "(empty)" : typeof value === "string" ? value : JSON.stringify(value, null, 2)));

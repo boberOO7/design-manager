@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "bootstrap-studio": "tsx scripts/bootstrap-studio.ts",
-    "db:start": "supabase start",
+    "db:start": "node scripts/start-local-supabase.mjs",
     "db:stop": "supabase stop",
     "db:status": "supabase status",
     "dev:refresh-prod": "python3 scripts/dev-snapshot.py refresh",

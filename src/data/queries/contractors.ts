@@ -16,7 +16,7 @@ export type ContractorCategory = {
 };
 
 type ContractorRow = Database["public"]["Tables"]["contractors"]["Row"];
-type ProfileFields = Pick<ContractorRow, "cooperation_status" | "is_recommended" | "emails" | "country_code" | "city" | "kind" | "contact_source" | "price_segment" | "brands" | "tags" | "blacklist_reason">;
+type ProfileFields = Pick<ContractorRow, "cooperation_status" | "is_recommended" | "emails" | "country_code" | "city" | "kind" | "contact_source" | "price_segment" | "brands" | "tags" | "designer_resources" | "blacklist_reason">;
 export type Contractor = ProfileFields & {
   contacts: ContractorContact[];
   rating: ContractorRatingSummary | null;
@@ -45,7 +45,7 @@ type CategoryQueryRow = {
   subcategories: ContractorSubcategory[];
 };
 
-const contractorFields = "id, category:contractor_categories!inner(id, name, color_key), subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id, name), name, cooperation_status, is_recommended, website_url, phone, description, created_by, created_at, updated_at, emails, contacts, country_code, city, kind, contact_source, price_segment, brands, tags, external_links, blacklist_reason";
+const contractorFields = "id, category:contractor_categories!inner(id, name, color_key), subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id, name), name, cooperation_status, is_recommended, website_url, phone, description, created_by, created_at, updated_at, emails, contacts, country_code, city, kind, contact_source, price_segment, brands, tags, external_links, designer_resources, blacklist_reason";
 
 function mapContractor(contractor: ContractorQueryRow, rating: ContractorRatingSummary | null = null): Contractor {
   return {
@@ -75,12 +75,41 @@ export async function getContractorCategories(studioId: string) {
   };
 }
 
-export async function getContractors(): Promise<{ categories: ContractorCategory[]; contractors: Contractor[]; error: boolean }> {
+type DirectoryProject = { id: string; name: string };
+export type ContractorDirectoryProjects = {
+  options: DirectoryProject[];
+  byContractor: Record<string, string[]>;
+  error: boolean;
+};
+
+async function getContractorDirectoryProjects(studioId: string): Promise<ContractorDirectoryProjects> {
+  const db = await createClient();
+  const options = new Map<string, DirectoryProject>();
+  const byContractor: Record<string, string[]> = {};
+
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await db.from("contractor_projects")
+      .select("contractor_id, project:projects!inner(id, name, studio_id)")
+      .eq("project.studio_id", studioId).order("contractor_id").order("project_id").range(offset, offset + 499);
+    if (error) {
+      console.error("Unable to load contractor directory project links", error);
+      return { options: [], byContractor: {}, error: true };
+    }
+    for (const { contractor_id, project } of data) {
+      options.set(project.id, { id: project.id, name: project.name });
+      (byContractor[contractor_id] ??= []).push(project.id);
+    }
+    if (data.length < 500) return { options: [...options.values()], byContractor, error: false };
+  }
+}
+
+export async function getContractors(): Promise<{ categories: ContractorCategory[]; contractors: Contractor[]; projects: ContractorDirectoryProjects; error: boolean }> {
   const membership = await getActiveStudioMembership();
-  if (!membership) return { categories: [], contractors: [], error: false };
+  if (!membership) return { categories: [], contractors: [], projects: { options: [], byContractor: {}, error: false }, error: false };
   const supabase = await createClient();
   const metadata = Promise.all([
     getContractorCategories(membership.studio_id), getContractorRatingSummaries(membership.studio_id),
+    getContractorDirectoryProjects(membership.studio_id),
   ]);
   const contractors: Contractor[] = [];
   let contractorError = false;
@@ -96,9 +125,9 @@ export async function getContractors(): Promise<{ categories: ContractorCategory
     contractors.push(...data.map((contractor) => mapContractor(contractor)));
     if (data.length < 500) break;
   }
-  const [{ categories, error: categoryError }, { summaries, error: ratingError }] = await metadata;
+  const [{ categories, error: categoryError }, { summaries, error: ratingError }, projects] = await metadata;
   return {
-    categories, contractors: contractors.map((contractor) => ({ ...contractor, rating: summaries.get(contractor.id) ?? null })),
+    categories, projects, contractors: contractors.map((contractor) => ({ ...contractor, rating: summaries.get(contractor.id) ?? null })),
     error: contractorError || Boolean(categoryError || ratingError),
   };
 }

@@ -10,6 +10,7 @@ import re
 import secrets
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,6 +29,12 @@ EXCLUDED = (
     # Session-bound capabilities and their queue cannot outlive excluded auth.sessions.
     "web_push_subscriptions",
     "web_push_deliveries",
+    # Production OAuth capabilities and the workflows that rely on those grants.
+    "ai_integration_authorization_codes",
+    "ai_integration_tokens",
+    "ai_integration_grants",
+    "ai_integration_action_intents",
+    "ai_integration_daily_digest_preferences",
     "finance_currencies",  # Seeded by a migration during every local reset.
 )
 COPY = re.compile(r'^COPY "public"\."([a-z_]+)" \((.+)\) FROM stdin;$')
@@ -343,6 +350,20 @@ END $$;
 """
 
 
+def local_auth_user(request):
+    for attempt in range(11):
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.load(response)["user"]
+        except urllib.error.HTTPError as error:
+            if error.code != 502 or attempt == 10:
+                raise
+            if attempt == 0:
+                # A local reset can restart Auth at a different IP while Kong caches the old one.
+                command(["docker", "exec", "supabase_kong_design-manager", "kong", "reload"])
+            time.sleep(1)
+
+
 def restore(db_url, api_url, anon_key, snapshot, admin_id, employee_id, password):
     auth_file = CACHE / ".auth-restore.sql"
     verify_file = CACHE / ".verify-restore.sql"
@@ -356,8 +377,7 @@ def restore(db_url, api_url, anon_key, snapshot, admin_id, employee_id, password
             payload = json.dumps({"email": email, "password": password}).encode()
             request = urllib.request.Request(api_url + "/auth/v1/token?grant_type=password", data=payload,
                                              headers={"apikey": anon_key, "Content-Type": "application/json"})
-            with urllib.request.urlopen(request, timeout=15) as response:
-                user = json.load(response)["user"]
+            user = local_auth_user(request)
             if user["id"] != user_id:
                 raise RuntimeError(f"Local Auth signed {email} in as the wrong profile")
             check = command(["psql", db_url, "-XAt", "-c", f"SELECT count(*) FROM public.studio_members WHERE user_id='{user_id}' AND system_role='{role}' AND is_active"])
@@ -490,7 +510,12 @@ def self_test():
         ordinary_data = raw.read_text()
         for table, field in (("google_calendar_server_credentials", "encrypted_refresh_token"),
                              ("web_push_subscriptions", "session_id"),
-                             ("web_push_deliveries", "subscription_id")):
+                             ("web_push_deliveries", "subscription_id"),
+                             ("ai_integration_authorization_codes", "code_hash"),
+                             ("ai_integration_tokens", "token_hash"),
+                             ("ai_integration_grants", "id"),
+                             ("ai_integration_action_intents", "grant_id"),
+                             ("ai_integration_daily_digest_preferences", "grant_id")):
             raw.write_text(ordinary_data + f'COPY "public"."{table}" ("{field}") FROM stdin;\n{studio_id}\n\\.\n')
             try:
                 sanitize(raw, safe, {**schema, (table, field): "text"})

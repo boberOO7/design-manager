@@ -68,8 +68,12 @@ proposal revisions and commercial confirmation.
   summary measures use one dated display-FX basis; unavailable rates fall back to
   native subtotals. Stored settlement/reporting FX is never restated.
 - Recording from a payment automatically allocates forward only inside its order.
-  Excess stays unapplied. The existing explicit, same-currency receipt matching
-  flow can choose a payment in another order; it does not duplicate cash attribution.
+  The project Payments workspace can apply existing receipts to active payments
+  across orders and independent income streams. Its preview uses native balances
+  and receipt-date FX, reusing the recorded NBU snapshot for the same receipt and
+  currency pair when present. Manual settlement rates are supported.
+  The default schedule also surfaces independent other-income payments under
+  Additional payments, retaining their original stream for edits and cancellation.
 - Recognition sources and caps resolve ownership from terms/payment IDs, including
   historical reversals. Project profitability aggregates native remaining revenue
   per order while retaining historical recognized FX and incomplete-data signals.
@@ -314,6 +318,17 @@ candidates appear only in explicitly opened matching/attribution flows.
   schedule snapshot under the studio lock and conserves native principal with
   cumulative currency rounding. `finance_project_payment_context` retains validated
   project context through correction chains; it does not attribute reporting cash.
+- `finance_project_receipt_balances` counts each current receipt once per project.
+  An explicit cash split provides that project's received amount. Without a
+  split, exclusive project context can carry the receipt's native principal;
+  ambiguous shared receipts contribute only their applied parts. Project-funded
+  allocation is limited by both the project's available share and global
+  unapplied cash. Reporting attribution remains a separate ledger.
+- `allocate_finance_project_receipts` rechecks the confirmed preview under the
+  studio Finance lock and commits the whole batch of existing-cash allocations
+  with one request ID. A replay returns the recorded result. No cash movement
+  is posted. Retaining a cross-currency settlement on cancellation preserves
+  the original FX and applied native amounts.
 - `finance_settlement_adjustments` is immutable non-cash remainder closure history.
   Guarded closure requires an incoming project payment with effective cash
   settlement and an explicit reason; reversal appends its correction. Remaining balances subtract active closures;

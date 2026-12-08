@@ -206,7 +206,9 @@ export function FinanceExpectedWorkspace(props:Foundation&FinancePlanningData&{ 
   const [cancelling,setCancelling]=useState<FinanceExpected|null>(null);
   const [matching,setMatching]=useState<FinanceExpected|null>(null);
   const editingPayroll = editing && editing !== "new" ? props.obligations.find(entry => entry.expected_item_id === editing.id && entry.component === "payout" && entry.obligation.kind === "payroll") : undefined;
-  const editingConfirmedOrder = editing && editing !== "new" && editing.direction === "incoming" && props.project?.stream === "design" ? props.project.orders.find(order => order.id === editing.order_id && order.status === "confirmed") : undefined;
+  const editingAdditionalPayment = editing && editing !== "new" && props.links.some(link => link.expected_item_id === editing.id && link.stream === "other");
+  const editingProject = props.project && editingAdditionalPayment ? { ...props.project, stream: "other" as const } : props.project;
+  const editingConfirmedOrder = editing && editing !== "new" && editing.direction === "incoming" && editingProject?.stream === "design" ? editingProject.orders.find(order => order.id === editing.order_id && order.status === "confirmed") : undefined;
   const [recording,setRecording]=useState<FinanceExpected|null>(null);
   const [payrollEditing, setPayrollEditing] = useState<string | null>(null);
   const [payrollPaying, setPayrollPaying] = useState(false);
@@ -402,6 +404,7 @@ export function FinanceExpectedWorkspace(props:Foundation&FinancePlanningData&{ 
     if (!props.project) return null;
     const project = props.project;
     const confirmed = project.orders.filter(order => order.status === "confirmed");
+    const additional = props.items.filter(item => props.links.some(link => link.expected_item_id === item.id && link.stream === "other"));
     return <div className="space-y-6">{confirmed.map(order => {
       const rows = props.items.filter(item => props.links.find(link => link.expected_item_id === item.id)?.order_id === order.id);
       const total = props.project?.orderTotals.find(total => total.order_id === order.id);
@@ -418,7 +421,12 @@ export function FinanceExpectedWorkspace(props:Foundation&FinancePlanningData&{ 
         </div> : null}</div>
         {rows.length ? <div className="space-y-1.5">{rows.map(renderItem)}</div> : <div className="flex flex-wrap items-center gap-2 px-1 text-sm text-[var(--ui-text-secondary)]"><p>{t("orders.noSchedule")}</p><Button variant="ghost" size="sm" onClick={()=>props.onManageOrder?.(order.id)}>{t("orders.configure")}</Button></div>}
       </section>;
-    })}{!confirmed.length ? <p className="py-4 text-sm text-[var(--ui-text-secondary)]">{t("orders.allDrafts")}</p> : null}</div>;
+    })}{!confirmed.length ? <p className="py-4 text-sm text-[var(--ui-text-secondary)]">{t("orders.allDrafts")}</p> : null}
+    {additional.length ? <section className="space-y-2" aria-labelledby="project-additional-payments">
+      <h3 id="project-additional-payments" className="px-1 text-sm font-semibold">{t("projectWorkspace.receiptAllocation.additionalPayments")}</h3>
+      <div className="space-y-1.5">{additional.map(renderItem)}</div>
+    </section> : !props.directionId && project.totals.some(total => total.stream === "other" && Number(total.scheduled_amount) > 0) ?
+      <Link className="inline-flex min-h-11 items-center px-1 text-sm font-medium underline underline-offset-4" href={`/projects/${project.projectId}?view=finance&workDirection=all&financeTab=payments&stream=other`}>{t("projectWorkspace.receiptAllocation.additionalPayments")}</Link> : null}</div>;
   }
   const emptyProjectExpenses = Boolean(props.settings?.finalized_at && props.project?.stream === "expenses" && props.total === 0 && props.items.length === 0);
   const secondaryActive=Boolean(props.status);
@@ -515,7 +523,7 @@ export function FinanceExpectedWorkspace(props:Foundation&FinancePlanningData&{ 
     </Dialog>
     <PayrollEarningDialog accounts={props.accounts} today={today} key={`${payrollEditing}:${payrollPaying}`} startWithPayment={payrollPaying} obligationId={payrollEditing} currencies={props.currencies} onClose={() => setPayrollEditing(null)} />
     <Dialog isOpen={editing!==null} className={editing === "new" && !props.project ? "h-auto max-h-[calc(100dvh-1rem)] sm:max-w-[40rem]" : editingPayroll ? "h-auto max-h-[calc(100dvh-1rem)] sm:max-w-[34rem]" : editingConfirmedOrder ? "h-auto max-h-[calc(100dvh-1rem)] sm:max-w-[34rem] [&>header]:items-center" : props.project?.stream==="expenses"?"sm:max-w-[36rem]":undefined} closeDisabled={pending} onRequestClose={()=>setEditing(null)} title={t(editingPayroll ? "payrollCash.changeDate" : editingConfirmedOrder ? "planning.editOrderPayment" : editing==="new"&&props.project?.stream==="expenses"?"project.addExpense":editing==="new"?"planning.create":"planning.edit")} closeLabel={t("movements.close")}>
-      {editing?<div className={`min-h-0 overflow-y-auto overscroll-contain p-4 ${editingConfirmedOrder || props.project?.stream==="expenses"?"sm:p-5":"sm:p-6"}`}>{editingPayroll && editing !== "new" ? <PayrollExpectedDateForm item={editing} title={titleFor(editing)} onPending={setPending} onSaved={() => { setEditing(null); router.refresh(); }} onCalculation={() => { setEditing(null); setPayrollPaying(false); setPayrollEditing(editingPayroll.obligation_id); }} /> : <ExpectedForm hasAllocationHistory={editing !== "new" && props.history.some(entry => entry.expected_item_id === editing.id)} obligation={editing!=="new"?props.obligations.find((entry)=>entry.expected_item_id===editing?.id)?.component:undefined} data={props} project={props.project} item={editing==="new"?undefined:editing} onSaved={()=>{const created=editing==="new";setEditing(null);if(created&&props.itemId&&!props.project)router.push("/finance/expected");else if(props.project)router.refresh();}} onPending={setPending}/>}</div>:null}
+      {editing?<div className={`min-h-0 overflow-y-auto overscroll-contain p-4 ${editingConfirmedOrder || props.project?.stream==="expenses"?"sm:p-5":"sm:p-6"}`}>{editingPayroll && editing !== "new" ? <PayrollExpectedDateForm item={editing} title={titleFor(editing)} onPending={setPending} onSaved={() => { setEditing(null); router.refresh(); }} onCalculation={() => { setEditing(null); setPayrollPaying(false); setPayrollEditing(editingPayroll.obligation_id); }} /> : <ExpectedForm hasAllocationHistory={editing !== "new" && props.history.some(entry => entry.expected_item_id === editing.id)} obligation={editing!=="new"?props.obligations.find((entry)=>entry.expected_item_id===editing?.id)?.component:undefined} data={props} project={editingProject} item={editing==="new"?undefined:editing} onSaved={()=>{const created=editing==="new";setEditing(null);if(created&&props.itemId&&!props.project)router.push("/finance/expected");else if(props.project)router.refresh();}} onPending={setPending}/>}</div>:null}
     </Dialog>
     <Dialog isOpen={recording!==null} className={isProjectSettlement ? "h-auto max-h-[calc(100dvh-1rem)] sm:max-w-[34rem]" : "h-auto max-h-[calc(100dvh-1rem)] sm:max-w-[40rem]"} closeDisabled={pending} onRequestClose={()=>setRecording(null)} title={t(props.project?.stream==="expenses"?"project.recordExpense":"planning.recordPayment")} closeLabel={t("movements.close")}>
       {recording?<div className={`min-h-0 overflow-y-auto p-4 ${props.project ? "sm:p-5" : "sm:p-6"}`}>{props.project && recording.direction === "incoming" && props.categories.find(category => category.id === recording.category_id)?.nature === "operating" ? <ProjectSettlementForm data={props} projectId={props.project.projectId} today={today} expected={recording} onSaved={() => { setRecording(null); router.refresh(); }} onPending={setPending}/> : <EntryForm data={props} today={today} transfer={false} expected={recording} defaultAccountId={props.obligations.find(link => link.expected_item_id === recording.id)?.obligation.terms?.account_id} onSaved={()=>{setRecording(null);router.refresh();}} onPending={setPending}/>}</div>:null}

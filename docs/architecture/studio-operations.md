@@ -74,7 +74,11 @@ Referenced contractors cannot be deleted; directory edits do not rewrite Finance
   no email remain editable without an inferred address; once a company email is
   present, the last address cannot be removed. Contact-person email is optional.
 - The profile keeps optional phone/site channels and people, ISO country code and
-  city, type, source, price segment, brands, tags and labeled web resources.
+  city, type, source, price segment, brands, tags and social links. The designer
+  resources checklist records which of 3D models, textures and BIM libraries are
+  available on the studio drive. It uses the contractor's existing permissions.
+  Previously saved resource URLs remain in the external links data for MCP
+  compatibility. The profile displays the availability checklist.
   International numbers preserve the supplied calling code. Web and MCP edits
   require nine national digits for new or changed +380 and +48 numbers. Stored
   local numbers retain their digits. Browser and MCP writes warn about
@@ -92,6 +96,20 @@ Referenced contractors cannot be deleted; directory edits do not rewrite Finance
   The project overview manages links. The contractor profile lists linked projects.
   RLS requires access to the contractor and the project, which must share a
   studio. Archived projects keep their links read-only.
+- Directory project filters and counts use links visible to the current member
+  in the active studio. Counts include any linked project the member can read.
+- The directory filters, sorts and exports the full result set in memory and
+  renders the current page of 25, 50 or 100 rows. Profile edit options are
+  fetched only when editing begins, using the verified active studio membership.
+- CSV export and the import template use UTF-8 with a BOM and semicolons as
+  column separators for Excel. Import accepts both semicolons and commas.
+  Export uses the currently filtered directory rows.
+  It carries editable profile fields, social links and resource flags.
+  CSV import validates against existing studio categories and company email
+  rules, previews skipped rows, rechecks the preview, and inserts new profiles
+  in one statement. Contractor matches are skipped. Contact people and social
+  links use JSON arrays inside CSV cells. Project links, ratings, reviews,
+  blacklist reasons and private terms are outside the CSV contract.
 - Members post reviews attributed to their verified identity and creation time.
   Reviews linked to a project inherit its visibility. Deleting that project
   removes its scoped reviews rather than publishing them to the directory.

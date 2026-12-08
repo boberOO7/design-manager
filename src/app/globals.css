@@ -75,6 +75,8 @@
   --ui-success-text: #065f46;
   --ui-warning-surface: #fef3c7;
   --ui-warning-border: #b27d2a;
+  --ui-rating-gold: #a47700;
+  --ui-rating-green: #1b8754;
   --ui-warning-accent: #d97706;
   --ui-warning-text: #92400e;
   --ui-urgent-surface: #ffedd5;
@@ -195,6 +197,8 @@
   --ui-success-text: #6ee7b7;
   --ui-warning-surface: #451f05;
   --ui-warning-border: #d97706;
+  --ui-rating-gold: #edbf43;
+  --ui-rating-green: #4bc781;
   --ui-warning-accent: #f59e0b;
   --ui-warning-text: #fcd34d;
   --ui-urgent-surface: #431407;

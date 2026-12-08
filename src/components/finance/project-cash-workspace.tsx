@@ -6,13 +6,42 @@ import { useProjectWorkspaceRouter as useRouter } from "@/components/projects/pr
 import { useLocale, useTranslations } from "next-intl";
 import type { FinanceProjectCash } from "@/data/queries/finance-project-cash";
 import type { FinanceCurrency } from "@/lib/finance";
-import { formatFinanceAmount } from "@/lib/finance";
+import { financeAmountText, financeAmountUnits, formatFinanceAmount } from "@/lib/finance";
 import { formatProjectFinanceMoney, type ProjectFinanceDisplay } from "@/lib/finance-project-view";
 import { formatDateOnly } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { AnimatedDisclosure } from "@/components/ui/animated-form-content";
 import { ReceiptForm } from "./project-profitability-section";
+
+export function ProjectCashTotals({ data, currencies, totals, onAllocate }: {
+  data: FinanceProjectCash;
+  currencies: FinanceCurrency[];
+  totals: readonly { stream: string | null; currency: string | null; planned_amount: string; outstanding_amount: string }[];
+  onAllocate: () => void;
+}) {
+  const t = useTranslations("Finance.projectWorkspace.receiptAllocation"), locale = useLocale();
+  const values = currencies.map(currency => {
+    const units = (amount: string | null) => financeAmountUnits(amount ?? "0", currency.minor_units);
+    const activity = data.projectReceipts.filter(receipt => receipt.currency === currency.code);
+    const open = totals.filter(total => total.currency === currency.code && total.stream !== "expenses");
+    return { currency, receivedTotal: activity.reduce((sum, row) => sum + units(row.received_amount), BigInt(0)),
+      allocatedTotal: activity.reduce((sum, row) => sum + units(row.allocated_amount), BigInt(0)),
+      unappliedTotal: activity.reduce((sum, row) => sum + units(row.available_amount), BigInt(0)),
+      expectedTotal: open.reduce((sum, row) => sum + units(row.outstanding_amount) + units(row.planned_amount), BigInt(0)) };
+  });
+  const canAllocate = values.some(value => value.unappliedTotal > BigInt(0));
+  return <div className="flex flex-wrap items-center gap-3 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border-subtle)] bg-[var(--ui-surface)] px-3 py-3 sm:px-4" data-project-receipt-totals>
+    <dl className="grid min-w-0 flex-1 basis-64 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+      {(["receivedTotal", "allocatedTotal", "unappliedTotal", "expectedTotal"] as const).map(key => <div key={key} className="min-w-0">
+        <dt className="text-xs text-[var(--ui-text-secondary)]">{t(key)}</dt>
+        <dd className="ui-numeric mt-1 break-words text-sm font-semibold">{values.some(value => value[key] !== BigInt(0)) ?
+          values.filter(value => value[key] !== BigInt(0)).map(({ currency, ...value }) => <span key={currency.code} className="block">{formatFinanceAmount(financeAmountText(value[key], currency.minor_units), currency, locale)}</span>) : "0"}</dd>
+      </div>)}
+    </dl>
+    {canAllocate ? <Button size="sm" className="min-h-11 max-sm:w-full" onClick={onAllocate}>{t("open")}</Button> : null}
+  </div>;
+}
 
 export function ProjectCashWorkspace({ data, currencies, projectId, display, onMatch, compact = false }: {
   compact?: boolean; data: FinanceProjectCash; currencies: FinanceCurrency[]; projectId: string; display?: ProjectFinanceDisplay; onMatch: (movementId: string) => void;

@@ -1027,6 +1027,7 @@ export type Database = {
           created_at: string
           created_by: string
           description: string | null
+          designer_resources: string[]
           emails: string[]
           external_links: Json
           id: string
@@ -1052,6 +1053,7 @@ export type Database = {
           created_at?: string
           created_by: string
           description?: string | null
+          designer_resources?: string[]
           emails?: string[]
           external_links?: Json
           id?: string
@@ -1077,6 +1079,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           description?: string | null
+          designer_resources?: string[]
           emails?: string[]
           external_links?: Json
           id?: string
@@ -11714,6 +11717,28 @@ export type Database = {
           },
         ]
       }
+      finance_project_receipt_balances: {
+        Row: {
+          allocated_amount: number | null
+          available_amount: number | null
+          currency: string | null
+          description: string | null
+          financial_date: string | null
+          id: string | null
+          project_id: string | null
+          received_amount: number | null
+          studio_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_movement_entries_currency_fkey"
+            columns: ["currency"]
+            isOneToOne: false
+            referencedRelation: "finance_currencies"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       finance_project_totals: {
         Row: {
           closed_amount: number | null
@@ -12898,6 +12923,15 @@ export type Database = {
           p_item_id: string
           p_movement_id: string
           p_request_id: string
+          p_studio_id: string
+        }
+        Returns: string
+      }
+      allocate_finance_project_receipts: {
+        Args: {
+          p_project_id: string
+          p_request_id: string
+          p_rows: Json
           p_studio_id: string
         }
         Returns: string

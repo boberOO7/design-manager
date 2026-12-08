@@ -9,7 +9,7 @@ const categories: ContractorCategory[] = [
 ];
 
 function contractor(overrides: Partial<Contractor>): Contractor {
-  return { id: "one", category: categories[0], subcategory: null, name: "Acme", cooperation_status: "verified", is_recommended: false, website_url: null, phone: null, description: null, created_by: "user", created_at: "2026-08-18", updated_at: "2026-08-18", kind: null, brands: [], city: null, contacts: [], country_code: null, contact_source: null, emails: [], external_links: [], price_segment: null, tags: [], blacklist_reason: null, rating: null, ...overrides };
+  return { id: "one", category: categories[0], subcategory: null, name: "Acme", cooperation_status: "verified", is_recommended: false, website_url: null, phone: null, description: null, created_by: "user", created_at: "2026-08-18", updated_at: "2026-08-18", kind: null, brands: [], city: null, contacts: [], country_code: null, contact_source: null, emails: [], external_links: [], designer_resources: [], price_segment: null, tags: [], blacklist_reason: null, rating: null, ...overrides };
 }
 
 describe("contractor subcategory presentation", () => {
@@ -76,6 +76,34 @@ describe("contractor subcategory presentation", () => {
     expect(filterContractors(items, { ...filters, query: "+48 (600) 123" }).map(({ id }) => id)).toEqual(["pl"]);
     expect(filterContractors(items, { ...filters, country: "missing" }).map(({ id }) => id)).toEqual(["legacy"]);
     expect(sortContractors(items, { column: "country", direction: "asc" }, "en").map(({ id }) => id)).toEqual(["pl", "ua", "legacy"]);
+  });
+
+  it("finds built-in selections in the current language and groups existing segment labels", () => {
+    const items = [
+      contractor({ id: "preset", price_segment: "Premium", contact_source: "Referral" }),
+      contractor({ id: "legacy", price_segment: "Преміум", contact_source: "Рекомендація" }),
+      contractor({ id: "custom", price_segment: "Індивідуальний" }),
+    ];
+    const filters = { categoryId: "", subcategoryId: "", locale: "uk" };
+    expect(filterContractors(items, { ...filters, query: "рекомендація преміум", segment: "Premium" }).map(item => item.id))
+      .toEqual(["preset", "legacy"]);
+    expect(filterContractors(items, { ...filters, query: "", segment: "Індивідуальний" }).map(item => item.id))
+      .toEqual(["custom"]);
+  });
+
+  it("combines resources, source, rating and visible project filters and sorts by project count or creation", () => {
+    const items = [
+      contractor({ id: "matches", contact_source: "Referral", designer_resources: ["models_3d"], created_at: "2026-11-01",
+        rating: { average_score: 4.5, rating_count: 1, quality: 4.5, timeliness: null, communication: null, value_score: null, service: null, cooperation: null } }),
+      contractor({ id: "unrated", contact_source: "Рекомендація", designer_resources: ["textures"], created_at: "2026-12-01" }),
+      contractor({ id: "more", name: "Other", created_at: "2026-10-01" }),
+    ];
+    const ids = { matches: ["one"], more: ["one", "two"] };
+    const filters = { categoryId: "", subcategoryId: "", query: "" };
+    expect(filterContractors(items, { ...filters, source: "Рекомендація", resource: "models_3d", rating: "4", project: "one" }, ids).map(item => item.id)).toEqual(["matches"]);
+    expect(filterContractors(items, { ...filters, rating: "unrated", project: "none" }, ids).map(item => item.id)).toEqual(["unrated"]);
+    expect(sortContractors(items, { column: "projects", direction: "desc" }, "en", ids).map(item => item.id)).toEqual(["more", "matches", "unrated"]);
+    expect(sortContractors(items, { column: "created", direction: "desc" }, "en", ids).map(item => item.id)).toEqual(["unrated", "matches", "more"]);
   });
 
   it("keeps both category levels available in the directory", async () => {

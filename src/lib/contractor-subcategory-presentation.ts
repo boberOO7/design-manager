@@ -1,4 +1,5 @@
 import type { Contractor, ContractorCategory, ContractorSubcategory } from "@/data/queries/contractors";
+import { contractorSegments, contractorSources, contractorStoredOptionLabel, findContractorOption } from "@/lib/contractor-options";
 import { getCountryName } from "@/lib/countries";
 
 export type ContractorDirectoryFilters = {
@@ -14,11 +15,17 @@ export type ContractorDirectoryFilters = {
   tag?: string;
   locale?: string;
   blacklist?: string;
+  source?: string;
+  resource?: string;
+  project?: string;
+  rating?: string;
 };
-export const contractorSortColumns = ["name", "category", "subcategory", "country", "updated", "rating"] as const;
+export const contractorSortColumns = ["name", "category", "subcategory", "country", "updated", "created", "rating", "projects"] as const;
 export type ContractorDirectorySort = { column: (typeof contractorSortColumns)[number]; direction: "asc" | "desc" };
 
-export function sortContractors(contractors: readonly Contractor[], sort: ContractorDirectorySort, locale: string): Contractor[] {
+type DirectoryProjectIds = Readonly<Record<string, readonly string[]>>;
+
+export function sortContractors(contractors: readonly Contractor[], sort: ContractorDirectorySort, locale: string, projectIds: DirectoryProjectIds = {}): Contractor[] {
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
   const direction = sort.direction === "asc" ? 1 : -1;
   function value(contractor: Contractor) {
@@ -28,6 +35,8 @@ export function sortContractors(contractors: readonly Contractor[], sort: Contra
       case "country": return contractor.country_code ? getCountryName(contractor.country_code, locale) : undefined;
       case "rating": return contractor.rating?.average_score;
       case "updated": return contractor.updated_at;
+      case "created": return contractor.created_at;
+      case "projects": return projectIds[contractor.id]?.length ?? 0;
       default: return contractor.name;
     }
   }
@@ -53,10 +62,15 @@ export function changeContractorCategoryFilter(categories: readonly ContractorCa
   return { categoryId, subcategoryId: isCompatible ? subcategoryId : "" };
 }
 
-export function filterContractors(contractors: readonly Contractor[], filters: ContractorDirectoryFilters): Contractor[] {
+export function filterContractors(contractors: readonly Contractor[], filters: ContractorDirectoryFilters, projectIds: DirectoryProjectIds = {}): Contractor[] {
   const terms = filters.query.toLocaleLowerCase().trim().split(/\s+/u).filter(Boolean);
   const number = /^[+\d().\s-]+$/u.test(filters.query) ? filters.query.replace(/\D/gu, "") : "";
+  const segmentKey = filters.segment && (findContractorOption(contractorSegments, filters.segment)?.value ?? filters.segment);
+  const sourceKey = filters.source && (findContractorOption(contractorSources, filters.source)?.value ?? filters.source);
   return contractors.filter((contractor) => {
+    const linked = projectIds[contractor.id] ?? [];
+    const resources = contractor.designer_resources;
+    const score = contractor.rating?.average_score;
     if ((filters.categoryId && contractor.category.id !== filters.categoryId)
       || (filters.subcategoryId && contractor.subcategory?.id !== filters.subcategoryId)
       || (filters.status && contractor.cooperation_status !== filters.status)
@@ -64,7 +78,16 @@ export function filterContractors(contractors: readonly Contractor[], filters: C
       || (filters.country && (contractor.country_code ?? "missing") !== filters.country)
       || (filters.kind && contractor.kind !== filters.kind)
       || (filters.city && contractor.city !== filters.city)
-      || (filters.segment && contractor.price_segment !== filters.segment)
+      || (segmentKey && (findContractorOption(contractorSegments, contractor.price_segment ?? "")?.value ?? contractor.price_segment) !== segmentKey)
+      || (sourceKey && (findContractorOption(contractorSources, contractor.contact_source ?? "")?.value ?? contractor.contact_source) !== sourceKey)
+      || (filters.rating === "unrated" && score !== undefined)
+      || (filters.rating && filters.rating !== "unrated" && (score === undefined || score < Number(filters.rating)))
+      || (filters.resource === "any" && !resources.length)
+      || (filters.resource === "none" && resources.length > 0)
+      || (filters.resource && filters.resource !== "any" && filters.resource !== "none" && !resources.includes(filters.resource))
+      || (filters.project === "any" && !linked.length)
+      || (filters.project === "none" && linked.length > 0)
+      || (filters.project && filters.project !== "any" && filters.project !== "none" && !linked.includes(filters.project))
       || (filters.tag && !contractor.tags.includes(filters.tag))
       || (filters.blacklist === "only" && !contractor.blacklist_reason)
       || (filters.blacklist === "exclude" && contractor.blacklist_reason)) return false;
@@ -72,11 +95,13 @@ export function filterContractors(contractors: readonly Contractor[], filters: C
     const contactFields = contractor.contacts.flatMap(({ name, phone, email, position }) => [name, phone, email, position]);
     if (number && [contractor.phone, ...contractor.contacts.map(({ phone }) => phone)].some((phone) => phone?.replace(/\D/gu, "").includes(number))) return true;
     const countryName = contractor.country_code && filters.locale ? getCountryName(contractor.country_code, filters.locale) : null;
+    const locale = filters.locale ?? "en";
     const haystack = [
       contractor.name, contractor.category.name, contractor.subcategory?.name, contractor.phone, contractor.website_url,
       contractor.country_code, countryName, contractor.city, contractor.description, contractor.contact_source,
-      contractor.price_segment, ...contractor.emails, ...contractor.tags, ...contractor.brands, ...contactFields,
-      ...contractor.external_links.flatMap(({ label, url }) => [label, url]),
+      contractor.contact_source && contractorStoredOptionLabel(contractorSources, contractor.contact_source, locale),
+      contractor.price_segment, contractor.price_segment && contractorStoredOptionLabel(contractorSegments, contractor.price_segment, locale), ...contractor.emails, ...contractor.tags, ...contractor.brands, ...contactFields,
+      ...contractor.external_links.filter(link => link.kind === "social").flatMap(({ label, url }) => [label, url]),
     ].filter(Boolean).join(" ").toLocaleLowerCase();
     return terms.every((term) => haystack.includes(term));
   });

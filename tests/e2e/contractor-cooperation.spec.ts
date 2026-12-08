@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -147,16 +148,29 @@ test("catalogue, project links, ratings and private fields respect the member ro
   const quality = rating.getByRole("radiogroup", { name: p.criteria.quality, exact: true });
   const service = rating.getByRole("radiogroup", { name: p.criteria.service, exact: true });
   const stars = quality.getByRole("radio");
-  const lit = () => quality.locator("svg.fill-amber-400");
+  const lit = () => quality.locator("svg[data-filled=\"true\"]");
   await expect(stars).toHaveCount(5);
   const saveRating = rating.getByRole("button", { name: t.save, exact: true });
   await expect(saveRating).toBeDisabled();
+  await stars.first().hover();
+  await expect(lit()).toHaveCount(1);
+  await expect(lit().first()).toHaveAttribute("style", /--ui-danger-border/);
   await stars.nth(1).hover();
   await expect(lit()).toHaveCount(2);
+  await expect(lit().first()).toHaveAttribute("style", /--ui-urgent-border/);
+  await stars.nth(2).hover();
+  await expect(lit()).toHaveCount(3);
+  await expect(lit().first()).toHaveAttribute("style", /--ui-warning-border/);
+  await stars.nth(1).hover();
   await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("two-star-preview.png") });
   await expect(stars.nth(1)).not.toBeChecked();
+  await stars.nth(3).hover();
+  await expect(lit()).toHaveCount(4);
+  await expect(lit().first()).toHaveAttribute("style", /--ui-rating-gold/);
+  await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("four-star-preview.png") });
   await stars.last().hover();
   await expect(lit()).toHaveCount(5);
+  await expect(lit().first()).toHaveAttribute("style", /--ui-rating-green/);
   await rating.getByRole("heading", { name: p.rating, exact: true }).hover();
   await expect(lit()).toHaveCount(0);
   await stars.last().check();
@@ -197,12 +211,36 @@ test("catalogue, project links, ratings and private fields respect the member ro
   await signIn(page, accounts[1]);
   await page.goto("/contractors");
   await expect(page.getByRole("link", { name: "Контакт лише для адміністратора" })).toHaveCount(0);
+  const ratingSort = main.getByRole("columnheader", { name: p.sortRating, exact: true });
+  await ratingSort.getByRole("button").click();
+  await expect(ratingSort).toHaveAttribute("aria-sort", "descending");
+  const directoryRows = main.locator("[data-contractor-row]:visible");
+  const summaryName = `${p.averageRating} 4,0 / 5 · 1 оцінка`;
+  await expect(directoryRows.first().getByRole("img", { name: summaryName })).toBeVisible();
+  await expect(directoryRows.nth(1).getByText(p.noRatings)).toHaveCount(1);
+  await page.screenshot({ style: captureStyle, path: testInfo.outputPath("catalogue-with-rating.png") });
   await main.getByRole("combobox", { name: p.country, exact: true }).click();
   await expect(page.getByRole("option", { name: "Німеччина" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("searchbox").fill(polishName);
   await expect(page.getByText(p.blacklisted, { exact: true }).filter({ visible: true })).toBeVisible();
   await polish.click();
+  const resourceSection = main.getByRole("region", { name: p.designerResources });
+  const editResources = resourceSection.getByRole("button", { name: p.editDesignerResources });
+  const models = resourceSection.getByRole("checkbox", { name: p.designerResourceKinds.models_3d });
+  await editResources.click();
+  await expect(models).toBeFocused();
+  await models.check();
+  await models.press("Escape");
+  await expect(editResources).toBeFocused();
+  await expect(resourceSection.getByRole("listitem").filter({ hasText: p.designerResourceKinds.models_3d })).toContainText(p.resourceUnmarked);
+  await editResources.click();
+  await models.check();
+  await resourceSection.getByRole("button", { name: t.save, exact: true }).click();
+  await expect(editResources).toBeFocused();
+  await expect(resourceSection.getByRole("listitem").filter({ hasText: p.designerResourceKinds.models_3d })).toContainText(p.onStudioDrive);
+  await page.reload();
+  await expect(resourceSection.getByRole("listitem").filter({ hasText: p.designerResourceKinds.models_3d })).toContainText(p.onStudioDrive);
   await expect(page.getByText(p.privateTerms, { exact: true })).toHaveCount(0);
   await expect(page.getByText(p.editRating, { exact: true })).toHaveCount(0);
   await expect(page.getByText("4,0 / 5", { exact: true })).toBeVisible();
@@ -309,10 +347,23 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
   await dialog.getByRole("button", { name: t.add, exact: true }).click();
   expect(await companyEmail.evaluate(el => el instanceof HTMLTextAreaElement && el.validationMessage)).toBe(p.emailsInvalid);
   await companyEmail.fill("imported@example.test");
+  await dialog.getByText(p.about, { exact: true }).click();
+  await choose(page, dialog, p.source, "Рекомендація");
+  await choose(page, dialog, p.source, p.customValue);
+  const customSourceLabel = p.customField.replace("{field}", p.source);
+  await dialog.getByRole("textbox", { name: customSourceLabel }).fill("Порада дизайнера");
+  await choose(page, dialog, p.segment, "Преміум");
+  await dialog.getByText(p.designerResources, { exact: true }).click();
+  await dialog.getByRole("checkbox", { name: p.designerResourceKinds.models_3d }).check();
+  await dialog.getByRole("checkbox", { name: p.designerResourceKinds.textures }).check();
+  await expect(dialog.getByRole("checkbox", { name: p.designerResourceKinds.bim_libraries })).not.toBeChecked();
   await dialog.getByText(p.links, { exact: true }).click();
   await dialog.getByRole("button", { name: p.addLink }).click();
-  await dialog.getByRole("textbox", { name: p.linkLabel }).fill("Каталог 2026");
-  await dialog.getByRole("textbox", { name: p.linkUrl }).fill("https://example.test/catalog");
+  const instagram = dialog.getByRole("combobox", { name: p.linkKind, exact: true }).last();
+  await instagram.click();
+  await page.getByRole("option", { name: "Instagram", exact: true }).click();
+  await dialog.getByRole("textbox", { name: p.linkUrl }).last().fill("https://www.instagram.com/fixture");
+  await expect(dialog.getByRole("textbox", { name: p.linkLabel })).toHaveCount(0);
   await dialog.getByRole("button", { name: t.add, exact: true }).click();
   await expect(dialog.getByText(p.duplicates, { exact: true })).toBeVisible();
   await expect(dialog.locator('[name="phone"]')).toHaveValue("+48 600 123 456");
@@ -323,9 +374,29 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
   await expect(page.getByText("Anna Kowalska", { exact: true })).toBeVisible();
   await expect(page.getByText("Вироби", { exact: false })).toBeVisible();
   await expect(page.getByText("Warszawa, Польща", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Каталог 2026" })).toHaveAttribute("href", "https://example.test/catalog");
+  const resourceRow = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect(resourceRow(p.designerResourceKinds.models_3d)).toContainText(p.onStudioDrive);
+  await expect(resourceRow(p.designerResourceKinds.textures)).toContainText(p.onStudioDrive);
+  await expect(resourceRow(p.designerResourceKinds.bim_libraries)).toContainText(p.resourceUnmarked);
+  const outletId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  localSql(`update public.contractors set external_links = external_links || '[{"label":"Legacy catalogue","url":"https://example.test/catalog","kind":"resource"}]'::jsonb where id=${sqlId(outletId)};`);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Legacy catalogue" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: t.openSocialLink.replace("{network}", "Instagram").replace("{name}", "Warsaw Works Outlet"), exact: true })).toHaveAttribute("href", "https://www.instagram.com/fixture");
+  await expect(page.getByText("Порада дизайнера", { exact: true })).toBeVisible();
+  await expect(page.getByText("Преміум", { exact: true })).toBeVisible();
   await page.getByRole("main").getByRole("button", { name: t.edit, exact: true }).click();
   const edit = page.getByRole("dialog", { name: t.form.editTitle });
+  await edit.getByText(p.about, { exact: true }).click();
+  await expect(edit.getByRole("textbox", { name: customSourceLabel })).toHaveValue("Порада дизайнера");
+  await expect(edit.getByRole("combobox", { name: p.segment })).toHaveText("Преміум");
+  await edit.getByText(p.designerResources, { exact: true }).click();
+  await expect(edit.getByRole("checkbox", { name: p.designerResourceKinds.models_3d })).toBeChecked();
+  await edit.getByRole("checkbox", { name: p.designerResourceKinds.models_3d }).uncheck();
+  await edit.getByRole("checkbox", { name: p.designerResourceKinds.textures }).uncheck();
+  await edit.getByText(p.links, { exact: true }).click();
+  await expect(edit.getByRole("combobox", { name: p.linkKind, exact: true })).toHaveText("Instagram");
+  await edit.getByRole("textbox", { name: p.linkUrl }).fill("https://www.instagram.com/fixture-update");
   await edit.getByRole("button", { name: p.addContact }).click();
   await person.getByRole("textbox", { name: p.contactName }).fill("Jan Nowak");
   await personPhone.focus();
@@ -336,6 +407,10 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
   await expect(duplicate).toBeVisible();
   await duplicate.click();
   await expect(person).toBeHidden();
+  await expect(resourceRow(p.designerResourceKinds.models_3d)).toContainText(p.resourceUnmarked);
+  await expect(resourceRow(p.designerResourceKinds.textures)).toContainText(p.resourceUnmarked);
+  await expect(page.getByRole("link", { name: t.openSocialLink.replace("{network}", "Instagram").replace("{name}", "Warsaw Works Outlet"), exact: true })).toHaveAttribute("href", "https://www.instagram.com/fixture-update");
+  expect(localSql(`select external_links @> '[{"label":"Legacy catalogue","kind":"resource"}]'::jsonb from public.contractors where id=${sqlId(outletId)};`)).toBe("t");
   await expect(page.getByText("Jan Nowak", { exact: true })).toBeVisible();
   await expect(page.getByText("Anna Kowalska", { exact: true })).toBeVisible();
   await expect(page.locator('a[href="tel:+442071234567"]')).toBeVisible();
@@ -374,6 +449,25 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
       } else {
         await expect(filterDialog).toHaveAttribute("aria-modal", "true");
       }
+      const ratingFilter = filterDialog.getByRole("combobox", { name: p.rating, exact: true });
+      const minimumRating = t.filterSections.ratingMinimum.replace("{score}", "4");
+      await ratingFilter.press("Enter");
+      const ratingOption = page.getByRole("option", { name: minimumRating, exact: true });
+      await expect(ratingOption).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ style: captureStyle, path: testInfo.outputPath(`${device}-${theme}-rating-filter.png`), animations: "disabled" });
+      await page.keyboard.press("Escape");
+      await expect(ratingFilter).toBeFocused();
+      await choose(page, filterDialog, p.rating, minimumRating);
+      await expect(ratingFilter).toHaveText(minimumRating);
+      await choose(page, filterDialog, p.rating, t.filterSections.allRatings);
+
+      const cooperationFilter = filterDialog.getByRole("combobox", { name: t.cooperation.label, exact: true });
+      await cooperationFilter.click();
+      const verifiedOption = page.getByRole("option", { name: t.cooperation.verified, exact: true });
+      await expect(verifiedOption).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ style: captureStyle, path: testInfo.outputPath(`${device}-${theme}-cooperation-filter.png`), animations: "disabled" });
+      await page.keyboard.press("Escape");
+      await expect(cooperationFilter).toBeFocused();
       await choose(page, filterDialog, p.kind, p.kindLabels.supplier);
       const typeFilter = filterDialog.getByRole("combobox", { name: p.kind });
       expect(await typeFilter.locator("[data-select-label]").evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true);
@@ -491,6 +585,11 @@ test("deliberate classifications, duplicate confirmation and responsive themes",
       await expect(contactsSection.getByLabel(t.form.phone, { exact: true })).toBeVisible();
       await contactsTrigger.press("Enter");
       await expect(contactsSection.getByLabel(t.form.phone, { exact: true })).toBeHidden();
+      await companyEditor.getByText(p.designerResources, { exact: true }).click();
+      await expect(companyEditor.getByRole("checkbox", { name: p.designerResourceKinds.bim_libraries })).toBeVisible();
+      await assertViewport(page);
+      await page.screenshot({ style: captureStyle, path: testInfo.outputPath(`${device}-${theme}-resources.png`) });
+      await companyEditor.getByText(p.designerResources, { exact: true }).click();
       const categoryTrigger = page.getByRole("button", { name: p.addCategory, exact: true });
       await categoryTrigger.click();
       const categoryInput = page.getByRole("textbox", { name: p.addCategory });
@@ -524,6 +623,13 @@ test("directory contact previews fit compact, tablet and desktop layouts", async
     insert into public.contractors(category_id, name, website_url, emails, created_by)
     select categories.id, samples.name, samples.website_url, array['studio@example.test'], ${sqlId(accounts[0].id)}
     from samples join categories on categories.name = samples.category;
+    update public.contractors set external_links='[{"label":"Instagram","url":"https://www.instagram.com/warsaw","kind":"social"}]'
+    where id=${sqlId(polishId)};
+    update public.contractors set website_url=null, external_links='[{"label":"Instagram","url":"https://www.instagram.com/atelier","kind":"social"}]'
+    where name='Atelier Terra' and category_id in (select id from public.contractor_categories where studio_id=${sqlId(studioId)});
+    update public.contractors set website_url='https://www.instagram.com/lumen',
+      external_links='[{"label":"Instagram","url":"https://instagram.com/lumen/","kind":"social"}]'
+    where name='Lumen' and category_id in (select id from public.contractor_categories where studio_id=${sqlId(studioId)});
     with subcategory as (
       insert into public.contractor_subcategories(category_id, name)
       select id, 'М’які меблі' from public.contractor_categories where studio_id=${sqlId(studioId)} and name='Меблі'
@@ -584,6 +690,17 @@ test("directory contact previews fit compact, tablet and desktop layouts", async
     expect(target.width).toBeGreaterThanOrEqual(desktop ? 24 : 40);
     expect(target.paddingIsClickable).toBe(true);
     await expect(website).toHaveAttribute("href", "https://warsaw.example.test");
+    const socialLink = (name: string) => main.getByRole("link", {
+      name: t.openSocialLink.replace("{network}", "Instagram").replace("{name}", name), exact: true,
+    }).filter({ visible: true });
+    await expect(socialLink(polishName)).toHaveAttribute("href", "https://www.instagram.com/warsaw");
+    await expect(socialLink("Atelier Terra")).toHaveAttribute("href", "https://www.instagram.com/atelier");
+    await expect(socialLink("Lumen")).toHaveCount(1);
+    await expect(socialLink("Lumen").locator("svg rect")).toHaveCount(1);
+    expect(await socialLink(polishName).evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("a") === el;
+    })).toBe(true);
     const emailLink = preview.locator('a[href="mailto:irena@example.test"]');
     await emailLink.scrollIntoViewIfNeeded();
     expect(await emailLink.evaluate(el => {
@@ -602,6 +719,159 @@ test("directory contact previews fit compact, tablet and desktop layouts", async
     await assertViewport(page);
     if (width === 320) await page.screenshot({ style: captureStyle, path: testInfo.outputPath("mobile-contact-search.png") });
   }
+});
+
+test("large contractor directory paginates without narrowing search or export", async ({ page }, testInfo) => {
+  await signIn(page, accounts[0]);
+  localSql(`
+    insert into public.contractors (category_id, name, description, emails, created_by)
+    select ${sqlId(categoryId)}, 'Тестовий постачальник ' || lpad(i::text, 3, '0'),
+      case when i = 290 then 'Унікальний матеріал наприкінці каталогу' else repeat('Опис матеріалів і умов співпраці. ', 8) end,
+      array['vendor-' || i || '@example.test'], ${sqlId(accounts[0].id)}
+    from generate_series(1, 290) i;
+  `);
+  try {
+    const total = localSql(`select count(*) from public.contractors where category_id in (select id from public.contractor_categories where studio_id=${sqlId(studioId)});`);
+    await page.goto("/contractors");
+    const main = page.getByRole("main");
+    const rows = main.locator("[data-contractor-row]:visible");
+    const allRows = main.locator("[data-contractor-row]");
+    const pagination = main.getByRole("navigation", { name: t.pagination.label });
+    const previous = pagination.getByRole("button", { name: t.pagination.previous });
+    const next = pagination.getByRole("button", { name: t.pagination.next });
+    const range = (start: number, end: number) => t.pagination.range.replace("{start}", String(start)).replace("{end}", String(end)).replace("{total}", total);
+    await expect(allRows).toHaveCount(50);
+    await expect(rows).toHaveCount(25);
+    await expect(pagination.getByRole("status")).toHaveText(range(1, 25));
+    await expect(previous).toBeDisabled();
+    await next.press("Enter");
+    await expect(pagination.getByRole("status")).toHaveText(range(26, 50));
+    await expect(rows).toHaveCount(25);
+    const firstOnPage = rows.first().getByRole("link", { name: /Тестовий постачальник/u });
+    await expect(firstOnPage).toBeFocused();
+    await firstOnPage.press("Enter");
+    await expect(page.getByRole("heading", { name: /Тестовий постачальник/u })).toBeVisible();
+    await main.getByRole("link", { name: t.title, exact: true }).click();
+    await expect(pagination.getByRole("status")).toHaveText(range(26, 50));
+    await choose(page, pagination, t.pagination.pageSize, "50");
+    await expect(rows).toHaveCount(50);
+    await expect(pagination.getByRole("status")).toHaveText(range(1, 50));
+    await pagination.screenshot({ style: captureStyle, path: testInfo.outputPath("pagination-desktop.png") });
+    const sizeSelect = pagination.getByRole("combobox", { name: t.pagination.pageSize });
+    const sizeLabel = sizeSelect.locator("[data-select-label]");
+    await sizeSelect.press("Enter");
+    const largestSize = page.getByRole("option", { name: "100", exact: true }).locator("span:last-child").last();
+    await expect(largestSize).toBeInViewport();
+    const optionText = await largestSize.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { fits: element.scrollWidth <= element.clientWidth, size: style.fontSize, weight: style.fontWeight, numeric: style.fontVariantNumeric, x: element.getBoundingClientRect().left };
+    });
+    const triggerText = await sizeLabel.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { fits: element.scrollWidth <= element.clientWidth, size: style.fontSize, weight: style.fontWeight, numeric: style.fontVariantNumeric, x: element.getBoundingClientRect().left };
+    });
+    expect(optionText).toEqual({ ...triggerText, fits: true });
+    await page.screenshot({ style: captureStyle, path: testInfo.outputPath("pagination-desktop-open.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await expect(sizeSelect).toBeFocused();
+    const search = main.getByRole("searchbox", { name: t.searchLabel });
+    await search.fill("Унікальний матеріал наприкінці каталогу");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByRole("link", { name: "Тестовий постачальник 290" })).toBeVisible();
+    await search.clear();
+    await expect(rows).toHaveCount(50);
+
+    await main.getByRole("button", { name: t.actions, exact: true }).click();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: t.csv.export, exact: true }).click();
+    const download = await downloadPromise;
+    const csvPath = testInfo.outputPath("large-catalogue.csv");
+    await download.saveAs(csvPath);
+    expect(await readFile(csvPath, "utf8")).toContain("Тестовий постачальник 290");
+
+    await page.setViewportSize({ width: 320, height: 720 });
+    await choose(page, pagination, t.pagination.pageSize, "100");
+    await next.click();
+    await next.click();
+    await expect(rows).toHaveCount(Number(total) - 200);
+    await expect(pagination.getByRole("status")).toHaveText(range(201, Number(total)));
+    await expect(next).toBeDisabled();
+    await previous.click();
+    await expect(pagination.getByRole("status")).toHaveText(range(101, 200));
+    await page.evaluate(() => localStorage.setItem("studioflow-theme", "dark"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await pagination.screenshot({ style: captureStyle, path: testInfo.outputPath("pagination-mobile.png") });
+    await sizeSelect.click();
+    await expect(largestSize).toBeInViewport();
+    expect(await largestSize.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.screenshot({ style: captureStyle, path: testInfo.outputPath("pagination-mobile-open.png"), animations: "disabled" });
+    await page.getByRole("option", { name: "100", exact: true }).click();
+    await expect(sizeLabel).toHaveText("100");
+    expect(await sizeLabel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await assertViewport(page);
+  } finally {
+    localSql(`delete from public.contractors where category_id=${sqlId(categoryId)} and name like 'Тестовий постачальник %';`);
+  }
+});
+
+test("filters and sorts the directory and previews, imports and exports contractor CSV", async ({ page }, testInfo) => {
+  await signIn(page, accounts[0]);
+  localSql(`
+    update public.contractors set contact_source='Referral', designer_resources='{textures}'
+    where id=${sqlId(polishId)};
+    insert into public.contractor_projects(contractor_id,project_id) values (${sqlId(polishId)},${sqlId(projectId)}) on conflict do nothing;
+  `);
+  await page.goto("/contractors");
+  const main = page.getByRole("main");
+  const openFilters = main.getByRole("button", { name: t.mobile.filters, exact: true });
+  await expect(openFilters).toHaveAttribute("data-state", "closed");
+  await openFilters.click();
+  const filterPanel = page.getByRole("dialog", { name: t.mobile.filters });
+  await choose(page, filterPanel, p.source, "Рекомендація");
+  await choose(page, filterPanel, p.designerResources, p.designerResourceKinds.textures);
+  await choose(page, filterPanel, p.projectTitle, projectName);
+  await choose(page, filterPanel, t.mobile.sortBy, t.filterSections.sortProjects);
+  await expect(main.locator("[data-contractor-row]:visible")).toHaveCount(1);
+  await expect(main.getByRole("link", { name: polishName, exact: true })).toBeVisible();
+  await page.screenshot({ style: captureStyle, path: testInfo.outputPath("expanded-filters.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+
+  const menu = main.getByRole("button", { name: t.actions, exact: true });
+  await menu.click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: t.csv.export, exact: true }).click();
+  const download = await downloadPromise;
+  const path = testInfo.outputPath("filtered-export.csv");
+  await download.saveAs(path);
+  const exported = await readFile(path, "utf8");
+  expect(exported).toMatch(/^\uFEFFname;category;subcategory;emails;phone;/u);
+  expect(exported).toContain(polishName);
+  expect(exported).not.toContain(localName);
+  expect(exported).toContain("designer_resources");
+  expect(exported).not.toContain("commissions");
+
+  await menu.click();
+  await page.getByRole("button", { name: t.csv.import, exact: true }).click();
+  const importer = page.getByRole("dialog", { name: t.csv.import });
+  const contents = [
+    "name,category,emails,phone",
+    "Антикварна дільниця CSV,Контрольна категорія,csv@example.test,+48600111222",
+    "Повторний запис,Контрольна категорія,sales@example.test,",
+    "Помилка пошти,Контрольна категорія,bad,",
+  ].join("\n");
+  const file = { name: "test.csv", mimeType: "text/csv", buffer: Buffer.from(contents) };
+  await importer.getByLabel(t.csv.file).setInputFiles(file);
+  await expect(importer.getByText(t.csv.issues.duplicate, { exact: false })).toBeVisible();
+  await expect(importer.getByText(t.csv.issues.invalid, { exact: false })).toBeVisible();
+  expect(localSql(`select count(*) from public.contractors where category_id=${sqlId(categoryId)} and name='Антикварна дільниця CSV';`)).toBe("0");
+  await importer.screenshot({ style: captureStyle, path: testInfo.outputPath("csv-preview.png"), animations: "disabled" });
+  await importer.getByRole("button", { name: t.csv.confirm.replace("{count}", "1") }).click();
+  await expect(importer.getByRole("status")).toHaveText(t.csv.success.replace("{count}", "1"));
+  expect(localSql(`select phone from public.contractors where category_id=${sqlId(categoryId)} and name='Антикварна дільниця CSV';`)).toBe("+48600111222");
+  await importer.getByLabel(t.csv.file).setInputFiles(file);
+  await expect(importer.getByText("Антикварна дільниця CSV", { exact: true })).toBeVisible();
+  await expect(importer.getByRole("button", { name: /Імпортувати ·/u })).toHaveCount(0);
 });
 
 test.describe("narrow touch profile", () => {
@@ -659,23 +929,34 @@ test.describe("narrow touch profile", () => {
   test("rates a sparse contractor by touch and clears the saved rating", async ({ page }, testInfo) => {
     await signIn(page, accounts[0]);
     await page.goto(`/contractors/${showroomId}`);
+    await page.evaluate(() => localStorage.setItem("studioflow-theme", "dark"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const resources = page.getByRole("region", { name: p.designerResources });
+    await resources.getByRole("button", { name: p.editDesignerResources }).tap();
+    await resources.getByRole("checkbox", { name: p.designerResourceKinds.textures }).tap();
+    await assertViewport(page);
+    await resources.screenshot({ style: captureStyle, path: testInfo.outputPath("inline-resources-mobile.png") });
+    await resources.getByRole("button", { name: t.save, exact: true }).tap();
+    await expect(resources.getByRole("listitem").filter({ hasText: p.designerResourceKinds.textures })).toContainText(p.onStudioDrive);
     const rating = page.locator("section").filter({ has: page.getByRole("heading", { name: p.rating, exact: true }) }).last();
     const quality = rating.getByRole("radiogroup", { name: p.criteria.quality, exact: true });
     await quality.getByRole("radio").nth(3).tap();
     await expect(quality.getByRole("radio").nth(3)).toBeChecked();
-    await expect(quality.locator("svg.fill-amber-400")).toHaveCount(4);
+    await expect(quality.locator("svg[data-filled=\"true\"]")).toHaveCount(4);
     await assertViewport(page);
     await rating.screenshot({ style: captureStyle, path: testInfo.outputPath("touch-star-rating.png") });
     await rating.getByRole("button", { name: t.save, exact: true }).tap();
     await expect(rating.getByText("4,0 / 5", { exact: true })).toBeVisible();
+    await page.goto("/contractors");
+    const showroomRow = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Forma Studio", exact: true }) });
+    await expect(showroomRow.getByRole("img", { name: `${p.averageRating} 4,0 / 5 · 1 оцінка` })).toBeVisible();
+    await page.goto(`/contractors/${showroomId}`);
     await rating.getByRole("button", { name: p.clearRating }).tap();
     await expect(rating.getByRole("button", { name: t.save, exact: true })).toBeDisabled();
     await expect(rating.getByText(p.averageRating, { exact: true })).toHaveCount(0);
     await expect(quality.locator("input:checked")).toHaveCount(0);
     await page.setViewportSize({ width: 1440, height: 960 });
-    await page.evaluate(() => localStorage.setItem("studioflow-theme", "dark"));
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.screenshot({ style: captureStyle, path: testInfo.outputPath("sparse-profile-dark.png"), fullPage: true });
   });
 });

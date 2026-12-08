@@ -6,9 +6,10 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { getActiveStudioMembership } from "@/data/queries/active-studio-membership";
-import { getContractorDuplicateCandidates } from "@/data/queries/contractors";
+import { getContractorCategories, getContractorCountryUsage, getContractorDuplicateCandidates } from "@/data/queries/contractors";
 import { createClient } from "@/lib/supabase/server";
-import { CONTRACTOR_RATING_CRITERIA, canSaveContactPhones, canSaveContractorPhone, findPotentialContractorDuplicates, normalizeContractorPhone } from "@/lib/contractor-profile";
+import { CONTRACTOR_RATING_CRITERIA, canSaveContactPhones, canSaveContractorPhone, contractorDesignerResourcesSchema, findPotentialContractorDuplicates, normalizeContractorPhone, readContractorLinks } from "@/lib/contractor-profile";
+import { parseContractorCsv, planContractorCsv, type ContractorCsvResult } from "@/lib/contractor-csv";
 import { isContractorCategoryColorKey } from "@/lib/contractor-category-colors";
 import { createContractorCategoryNameSchema, createContractorSchema, getContractorFormInput, type ContractorFormActionState, type ContractorFormField, type ContractorFormValues } from "@/lib/validation/contractor";
 
@@ -28,6 +29,7 @@ async function parseForm(formData: FormData): Promise<ContractorFormActionState 
     emails: t("profile.emailsInvalid"), contacts: t("profile.contactsInvalid"), external_links: t("profile.linksInvalid"),
     country_code: t("profile.profileFieldsInvalid"), kind: t("profile.profileFieldsInvalid"), city: t("profile.profileFieldsInvalid"),
     brands: t("profile.profileFieldsInvalid"), tags: t("profile.profileFieldsInvalid"),
+    designer_resources: t("profile.profileFieldsInvalid"),
     contact_source: t("profile.profileFieldsInvalid"), price_segment: t("profile.profileFieldsInvalid"),
   };
   for (const field of Object.keys(flattened) as ContractorFormField[]) {
@@ -58,7 +60,7 @@ function getContractorValues(values: ContractorFormValues) {
     ...(values.contacts ? { contacts: values.contacts.map((contact) => ({
       ...contact, phone: contact.phone ? normalizeContractorPhone(contact.phone) ?? contact.phone : "",
     })) } : {}),
-    ...(values.external_links ? { external_links: values.external_links } : {}),
+    ...(values.designer_resources ? { designer_resources: values.designer_resources } : {}),
     description: nullable(values.description),
   };
 }
@@ -106,18 +108,79 @@ async function saveContractor(contractorId: string | null, formData: FormData): 
       .select("id").eq("category_id", category.id).eq("id", subcategoryId).maybeSingle();
     if (error || !subcategory) return { formError: t("validation.correctFields"), fieldErrors: { subcategory: t("profile.classificationInvalid") } };
   }
+  let externalLinks = values.external_links;
+  let previousLinks;
+  if (formData.has("social_links_present") && externalLinks) {
+    if (externalLinks.some(link => link.kind !== "social")) {
+      return { formError: t("profile.linksInvalid") };
+    }
+    if (contractorId) {
+      const { data, error } = await supabase.from("contractors").select("external_links").eq("id", contractorId).maybeSingle();
+      if (error || !data) return failure;
+      previousLinks = data.external_links;
+      const storedLinks = readContractorLinks(previousLinks);
+      const socialLinks = storedLinks.filter(link => link.kind === "social");
+      externalLinks = JSON.stringify(socialLinks) === JSON.stringify(externalLinks)
+        ? undefined
+        : [...storedLinks.filter(link => link.kind === "resource"), ...externalLinks];
+    }
+  }
   const fields = {
     ...getContractorValues(values), phone: phone ?? (values.phone ? current?.phone ?? values.phone : null),
     category_id: category.id, subcategory_id: subcategoryId,
+    ...(externalLinks ? { external_links: externalLinks } : {}),
   };
   const query = contractorId
     ? supabase.from("contractors").update(fields).eq("id", contractorId)
     : supabase.from("contractors").insert({ ...fields, created_by: membership.authenticatedUserId });
+  if (externalLinks && previousLinks) query.eq("external_links", JSON.stringify(previousLinks));
   const { data, error } = await query.select("id").maybeSingle();
   if (error || !data) return failure;
   revalidatePath("/contractors");
   revalidatePath("/contractors/[contractorId]", "page");
   return { contractorId: data.id };
+}
+
+export async function importContractorsCsv(source: string, confirmation?: string): Promise<ContractorCsvResult> {
+  const membership = await getActiveStudioMembership();
+  if (!membership) return { error: "permission" };
+
+  const parsed = parseContractorCsv(source);
+  if ("error" in parsed) return { error: parsed.error };
+
+  const [categories, candidates] = await Promise.all([
+    getContractorCategories(membership.studio_id), getContractorDuplicateCandidates(membership.studio_id),
+  ]);
+  if (categories.error || candidates.error) return { error: "load" };
+  const { rows, ready } = planContractorCsv(parsed, categories.categories, candidates.candidates, membership.system_role === "admin");
+  const snapshot = createHash("sha256").update(JSON.stringify([membership.studio_id, membership.authenticatedUserId, rows, ready])).digest("hex");
+
+  if (confirmation === undefined) return { rows, confirmation: ready.length ? snapshot : undefined };
+  if (confirmation !== snapshot || !ready.length) return { error: "changed", rows, confirmation: ready.length ? snapshot : undefined };
+
+  const db = await createClient();
+  const payload = ready.map(({ values, categoryId, subcategoryId }) => ({
+    ...getContractorValues(values),
+    phone: values.phone ? normalizeContractorPhone(values.phone) : null,
+    external_links: values.external_links,
+    category_id: categoryId,
+    subcategory_id: subcategoryId,
+    created_by: membership.authenticatedUserId,
+  }));
+  const { data, error } = await db.from("contractors").insert(payload).select("id");
+  if (error || !data) return { error: "save" };
+  revalidatePath("/contractors");
+  return { rows, imported: data.length };
+}
+
+export async function getContractorEditOptions() {
+  const member = await getActiveStudioMembership();
+  if (!member) return null;
+  const [classification, countryUsage] = await Promise.all([
+    getContractorCategories(member.studio_id),
+    getContractorCountryUsage(member.studio_id),
+  ]);
+  return classification.error ? null : { categories: classification.categories, countryUsage };
 }
 
 export async function createContractor(
@@ -276,6 +339,33 @@ type PrivateTermsActionState = { error?: string; saved?: boolean };
 
 
 export type ContractorProfileActionState = { error?: string; saved?: boolean };
+
+export async function updateContractorDesignerResources(contractorId: string, expected: string[], resources: string[]): Promise<ContractorProfileActionState> {
+  const [membership, t] = await Promise.all([getActiveStudioMembership(), getTranslations("Contractors.profile")]);
+  const failure = { error: t("saveError") };
+  const before = contractorDesignerResourcesSchema.safeParse(expected);
+  const after = contractorDesignerResourcesSchema.safeParse(resources);
+  if (!membership || !z.uuid().safeParse(contractorId).success || !before.success || !after.success) return failure;
+
+  const db = await createClient();
+  const { data: contractor, error: lookupError } = await db.from("contractors")
+    .select("category_id, category:contractor_categories!inner(studio_id)")
+    .eq("id", contractorId).eq("category.studio_id", membership.studio_id).maybeSingle();
+  if (lookupError || !contractor) return failure;
+
+  const { data, error } = await db.from("contractors").update({ designer_resources: after.data })
+    .eq("id", contractorId).eq("category_id", contractor.category_id)
+    .filter("designer_resources", "eq", `{${before.data.join(",")}}`).select("id").maybeSingle();
+  if (error) return failure;
+  if (!data) {
+    revalidatePath(`/contractors/${contractorId}`);
+    return { error: t("designerResourcesChanged") };
+  }
+
+  revalidatePath(`/contractors/${contractorId}`);
+  revalidatePath("/contractors");
+  return { saved: true };
+}
 
 export async function addContractorReview(contractorId: string, _state: ContractorProfileActionState, formData: FormData): Promise<ContractorProfileActionState> {
   const [membership, t] = await Promise.all([getActiveStudioMembership(), getTranslations("Contractors")]);

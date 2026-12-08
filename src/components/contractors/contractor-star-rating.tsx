@@ -3,6 +3,7 @@
 import { Star, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
+import { contractorRatingColor } from "./contractor-rating-color";
 import type { ContractorRatingCriterion } from "@/lib/contractor-profile";
 
 const scores = [1, 2, 3, 4, 5];
@@ -23,6 +24,7 @@ export function ContractorStarRating({ criterion, value, average, onChange, disa
   const label = t(`criteria.${criterion}`);
   const clearLabel = t("clearCriterion", { criterion: label });
   const displayedScore = (disabled ? null : preview) ?? value ?? 0;
+  const activeColor = displayedScore ? contractorRatingColor(displayedScore) : undefined;
 
   return <div className="grid min-w-0 gap-y-0.5 py-2 @min-[21rem]:grid-cols-[minmax(0,1fr)_auto] @min-[21rem]:items-center @min-[21rem]:gap-x-2">
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -42,9 +44,11 @@ export function ContractorStarRating({ criterion, value, average, onChange, disa
             className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
             onChange={() => { onChange(score); setPreview(null); }} />
           <span className="flex h-9 w-full items-center justify-center rounded-[var(--ui-radius-control)] peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--ui-focus)]">
-            <Star aria-hidden="true" strokeWidth={1.6} className={`size-[1.375rem] transition-colors duration-150 motion-reduce:transition-none ${score <= displayedScore
-              ? "fill-amber-400 text-[var(--ui-warning-border)]"
-              : "fill-transparent text-[var(--ui-text-muted)]"}`} />
+            <Star aria-hidden="true" strokeWidth={1.6} data-filled={score <= displayedScore}
+              className="size-[1.375rem] transition-colors duration-150 motion-reduce:transition-none"
+              style={score <= displayedScore
+                ? { fill: "currentColor", color: activeColor }
+                : { fill: "transparent", color: "var(--ui-text-muted)" }} />
           </span>
         </label>)}
       </div>

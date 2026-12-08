@@ -2,6 +2,10 @@ import { z } from "zod";
 import { formatContractorPhoneInput, phoneInputDisplay } from "@/lib/ukrainian-phone";
 
 export const CONTRACTOR_KINDS = ["contractor", "showroom", "manufacturer", "supplier"] as const;
+export const CONTRACTOR_DESIGNER_RESOURCES = ["models_3d", "textures", "bim_libraries"] as const;
+export const contractorDesignerResourcesSchema = z.array(z.enum(CONTRACTOR_DESIGNER_RESOURCES))
+  .transform(resources => [...new Set(resources)]);
+
 export const CONTRACTOR_LINK_KINDS = ["social", "resource"] as const;
 
 export function normalizeContractorPhone(value: string) {

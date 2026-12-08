@@ -32,7 +32,7 @@ export const studioReads = [
     async execute({ contractorId }, actor) {
       const db = await createClient();
       const { data, error } = await db.from("contractors")
-        .select("id,name,description,phone,website_url,cooperation_status,is_recommended,country_code,city,kind,emails,contacts,contact_source,price_segment,brands,tags,external_links,blacklist_reason,category:contractor_categories!inner(id,name),subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id,name)")
+        .select("id,name,description,phone,website_url,cooperation_status,is_recommended,country_code,city,kind,emails,contacts,contact_source,price_segment,brands,tags,external_links,designer_resources,blacklist_reason,category:contractor_categories!inner(id,name),subcategory:contractor_subcategories!contractors_subcategory_category_fkey(id,name)")
         .eq("id", contractorId).eq("category.studio_id", actor.studioId).maybeSingle();
       if (error) throw new Error("Contractor unavailable");
       if (!data) return null;
@@ -48,6 +48,7 @@ export const studioReads = [
         countryCode: data.country_code, city: data.city, kind: data.kind, emails: data.emails,
         contacts: readContractorContacts(data.contacts), links: readContractorLinks(data.external_links),
         contactSource: data.contact_source, priceSegment: data.price_segment, brands: data.brands, tags: data.tags,
+        designerResources: data.designer_resources,
         blacklisted: Boolean(data.blacklist_reason),
         rating: rating ? { average: rating.average_score, count: rating.rating_count } : null,
         projects: projects.data.map(({ project }) => ({ ...project, href: `/projects/${project.id}?view=overview` })),

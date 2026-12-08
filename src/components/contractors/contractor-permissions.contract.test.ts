@@ -38,7 +38,8 @@ describe("contractor permissions", () => {
   it("exposes category management only to administrators", async () => {
     const source = await readFile(directoryPath, "utf8");
 
-    expect(source).toContain("{isAdmin ? <Popover.Root");
+    expect(source).toContain("{canEdit ? <Popover.Root");
+    expect(source).toMatch(/\{isAdmin \? <button[^\n]+setManagingCategories\(true\)/u);
     expect(source).toContain("renameContractorCategory");
     expect(source).toContain("deleteContractorCategory");
     expect(source).not.toContain("window.confirm");

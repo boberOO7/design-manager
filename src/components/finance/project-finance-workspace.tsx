@@ -31,6 +31,8 @@ import { DirectionFinanceActions } from "./direction-finance-workspace";
 import { ProjectOrdersManager } from "./project-orders-manager";
 import { ProjectRevenueRecognition } from "./project-earning-milestones";
 import { ProjectIncomeForm } from "./project-income-form";
+import { ProjectCashTotals } from "./project-cash-workspace";
+import { ProjectReceiptAllocationDialog } from "./project-receipt-allocation-dialog";
 
 type Props = NonNullable<Awaited<ReturnType<typeof getFinanceData>>> & {
   planning: Promise<{ data: FinancePlanningData; display?: ProjectFinanceDisplay }> | null; surfaceKey: string; tab: ProjectFinanceTab; itemId?: string; children?: ReactNode; cashPending?: Promise<FinanceProjectCash | null>;
@@ -81,6 +83,13 @@ function PlanningContent({ workspace, pending, toolbar, toolbarActions, toolbarD
   return <FinanceExpectedWorkspace {...workspace} {...data} display={display} project={{ ...workspace.project, stream: workspace.stream, today: workspace.today }} toolbar={toolbar} toolbarActions={toolbarActions} toolbarDetails={toolbarDetails} onManageOrder={onManageOrder} onAddIncome={onAddIncome}/>;
 }
 
+function ProjectCashSummary({ pending, project, currencies, onAllocate }: {
+  pending: Promise<FinanceProjectCash | null>; project: FinanceProjectData; currencies: Props["currencies"]; onAllocate: () => void;
+}) {
+  const data = use(pending);
+  return data ? <ProjectCashTotals data={data} currencies={currencies} totals={project.totals} onAllocate={onAllocate}/> : null;
+}
+
 export function ProjectFinanceWorkspace(props: Props) {
   const router = useRouter();
   const navigation = useProjectWorkspaceNavigation();
@@ -90,6 +99,7 @@ export function ProjectFinanceWorkspace(props: Props) {
   const samePage = (search.get("page") ?? "1") === String(props.page);
   const t = useTranslations("Finance"), locale = useLocale();
   const [manager, setManager] = useState<string | null>(null);
+  const [allocating, setAllocating] = useState(false);
   const [managerEditor, setManagerEditor] = useState<"pricing" | "proposal" | undefined>();
   const openAgreement = (id: string, editor?: "pricing" | "proposal") => { setManagerEditor(editor); setManager(id); };
   const [editor, setEditor] = useState<"supervision" | "months" | "income" | null>(null), [historyOpen, setHistoryOpen] = useState(false), [pending, setPending] = useState(false);
@@ -147,7 +157,12 @@ export function ProjectFinanceWorkspace(props: Props) {
     <ProjectFinanceTabs projectId={props.project.projectId} directionId={props.directionId} tab={visibleTab} stream={props.stream} labels={{ label: t("projectWorkspace.navigation"), tabs: { payments: t("projectWorkspace.tabs.payments"), expenses: t("projectWorkspace.tabs.expenses"), result: t("projectWorkspace.tabs.result") } }}/>
     {changingTab ? <ProjectFinanceBodyBlueprint tab={visibleTab} direction={Boolean(props.directionId)} project={samePage ? props.project : undefined} page={props.page} stream={props.directionId ? "design" : search.get("stream") ?? "design"}/> : <>
     {props.directionId && props.tab !== "payments" ? <section className={panel}><p className="text-sm leading-6 text-[var(--ui-text-secondary)]">{t(props.tab === "expenses" ? "agreements.projectExpensesHelp" : "agreements.projectResultHelp")}</p><Link href={`/projects/${props.project.projectId}?view=finance&workDirection=all&financeTab=${props.tab}`} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium underline underline-offset-4">{t(props.tab === "expenses" ? "agreements.projectExpenses" : "agreements.projectResult")}<ArrowUpRight aria-hidden="true" className="size-4"/></Link></section> : null}
+    {props.cashPending ? <Suspense fallback={<div className="instaload-blueprint h-[4.5rem] rounded-[var(--ui-radius-panel)]" aria-busy="true"/>}><ProjectCashSummary pending={props.cashPending} project={props.project} currencies={props.currencies} onAllocate={() => setAllocating(true)}/></Suspense> : null}
     {props.planning ? <div id="project-payments"><Suspense fallback={<ProjectFinanceBodyBlueprint tab={props.tab} direction={Boolean(props.directionId)} project={props.project} page={props.page} stream={props.stream}/>}><PlanningContent workspace={props} pending={props.planning} toolbar={props.tab === "payments" ? props.directionId ? <h2 className="text-base font-semibold">{t("builder.schedule")}</h2> : incomeSelector : undefined} toolbarActions={incomeActions} toolbarDetails={incomeDetails} onManageOrder={(id, editor) => openAgreement(id ?? "", editor)} onAddIncome={props.directionId ? undefined : () => setEditor("income")}/></Suspense></div> : null}
+    {allocating && props.tab === "payments" ? <ProjectReceiptAllocationDialog projectId={props.project.projectId} currencies={props.currencies} onClose={() => setAllocating(false)} onSaved={() => {
+      setAllocating(false);
+      if (navigation) navigation.refresh(); else router.refresh();
+    }}/> : null}
     {props.children}
     {props.tab === "result" && !props.directionId ? <ProjectRevenueRecognition project={props.allProject} currencies={props.currencies}/> : null}
     {manager !== null ? <ProjectOrdersManager key={`${manager}-${managerEditor}`} initialOrderId={manager === "new" || manager === "history" ? undefined : manager || undefined} historyOnly={manager === "history"} initiallyAdding={manager === "new"} initialEditor={managerEditor} scopeDirectionId={props.directionId} project={props.allProject} currencies={props.currencies} reportingCurrency={props.settings.base_currency} display={props.display} onClose={() => setManager(null)}/> : null}

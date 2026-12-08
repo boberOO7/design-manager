@@ -28,6 +28,8 @@ alter table public.contractors enable trigger enforce_contractor_company_email;
 select is((select emails from public.contractors where id='72100000-0000-4000-8000-000000000030'), '{}'::text[], 'legacy profiles get empty optional collections');
 select is((select country_code from public.contractors where id='72100000-0000-4000-8000-000000000030'), null::text, 'legacy profiles do not get an inferred country');
 
+select is((select designer_resources from public.contractors where id='72100000-0000-4000-8000-000000000030'), '{}'::text[], 'existing profiles start with no checked resources');
+
 select set_config('request.jwt.claim.sub','72100000-0000-4000-8000-000000000010',true);
 set local role authenticated;
 select lives_ok($$update public.contractors set emails='{}' where id='72100000-0000-4000-8000-000000000030'$$,'a legacy empty-email row remains editable unchanged');
@@ -51,9 +53,18 @@ select throws_ok($$update public.contractors set emails=array['invalid'] where i
 select throws_ok($$update public.contractors set contacts='[{"name":"Anna","email":"invalid"}]' where id='72100000-0000-4000-8000-000000000030'$$,'23514','contractor_contact_channel_invalid','the database rejects malformed contact emails');
 select throws_ok($$update public.contractors set phone='malformed' where id='72100000-0000-4000-8000-000000000030'$$,'23514','contractor_phone_invalid','the database rejects new malformed phones');
 
+select lives_ok($$update public.contractors set designer_resources='{models_3d,textures}' where id='72100000-0000-4000-8000-000000000030'$$, 'employee can update resources on a visible contractor');
+select is((select designer_resources from public.contractors where id='72100000-0000-4000-8000-000000000030'), '{models_3d,textures}'::text[], 'employee can read the stored flags');
+select throws_like($$update public.contractors set designer_resources='{https://example.test}' where id='72100000-0000-4000-8000-000000000030'$$, '%contractors_designer_resources_valid%', 'the checklist only accepts known material types');
+select throws_like($$update public.contractors set designer_resources='{textures,textures}' where id='72100000-0000-4000-8000-000000000030'$$, '%contractors_designer_resources_valid%', 'the checklist rejects duplicates');
+select throws_like($$update public.contractors set designer_resources=array[null::text] where id='72100000-0000-4000-8000-000000000030'$$, '%contractors_designer_resources_valid%', 'the checklist rejects null categories');
+
 select set_config('request.jwt.claim.sub','72100000-0000-4000-8000-000000000012',true);
 select is((select count(*) from public.contractor_private_terms),0::bigint,'admin from another studio cannot see terms');
 select is((select count(*) from public.contractors where country_code='PL'),0::bigint,'admin from another studio cannot see profile fields');
+select is((select count(*) from public.contractors where designer_resources @> '{models_3d}'), 0::bigint, 'an administrator from another studio cannot read checked resources');
+select results_eq($$update public.contractors set designer_resources='{}' where id='72100000-0000-4000-8000-000000000030' returning id$$,
+  array[]::uuid[], 'an administrator from another studio cannot change checked resources');
 set local role anon;
 select throws_like($$select * from public.contractor_private_terms$$,'%permission denied%','anonymous users cannot read terms');
 select * from finish();

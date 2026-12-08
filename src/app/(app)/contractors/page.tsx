@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ContractorDirectory } from "@/components/contractors/contractor-directory";
+import { ContractorLoadingRows } from "@/components/contractors/contractor-loading-rows";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
@@ -13,6 +15,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ContractorsPage() {
-  const [{ categories, contractors, error }, membership, adminMembership, t] = await Promise.all([getContractors(), getActiveStudioMembership(), getActiveStudioAdmin(), getTranslations("Contractors")]);
-  return <div className="w-full min-w-0 space-y-5"><PageHeader title={t("title")} />{error ? <EmptyState title={t("errors.loadTitle")} description={t("errors.loadDescription")} /> : <ContractorDirectory categories={categories} contractors={contractors} canEdit={Boolean(membership)} isAdmin={Boolean(adminMembership)} />}</div>;
+  const t = await getTranslations("Contractors");
+  return <div className="w-full min-w-0 space-y-5">
+    <PageHeader title={t("title")} />
+    <Suspense fallback={<ContractorLoadingRows rows={8} />}>
+      <ContractorDirectoryContent />
+    </Suspense>
+  </div>;
+}
+
+async function ContractorDirectoryContent() {
+  const [{ categories, contractors, projects, error }, membership, adminMembership, t] = await Promise.all([getContractors(), getActiveStudioMembership(), getActiveStudioAdmin(), getTranslations("Contractors")]);
+  return error ? <EmptyState title={t("errors.loadTitle")} description={t("errors.loadDescription")} />
+    : <ContractorDirectory categories={categories} contractors={contractors} projects={projects} canEdit={Boolean(membership)} isAdmin={Boolean(adminMembership)} />;
 }
