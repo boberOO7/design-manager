@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowUpRight, CircleHelp } from "lucide-react";
+import { ArrowUpRight, CircleHelp, Clock } from "lucide-react";
 import { canChartFinanceAmount, formatFinanceAmount, formatFinanceDecimal } from "@/lib/finance";
 import type { OverviewEconomicsScope } from "@/lib/finance-overview-economics";
 import type { getFinanceOverviewProjectEconomics } from "@/data/queries/finance-overview-economics";
@@ -12,14 +12,66 @@ import { StatisticsMotion } from "@/components/statistics/statistics-motion";
 import { AnimatedDisclosure } from "@/components/ui/animated-form-content";
 import { Panel } from "@/components/ui/panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Tooltip } from "@/components/ui/tooltip";
 import { OverviewDetail } from "./overview-detail";
 import { cashOutColor } from "./overview-cash-chart";
 import { formatDateOnly } from "@/lib/utils";
 
 type EconomicsData = NonNullable<Awaited<ReturnType<typeof getFinanceOverviewProjectEconomics>>>;
+type EconomicsProject = EconomicsData["projects"][number];
 const scopes: OverviewEconomicsScope[] = ["all", "active", "completed"];
 const projectHref = (id: string) => `/projects/${id}?view=finance&financeTab=result`;
 const link = "rounded transition-colors duration-[180ms] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] motion-reduce:transition-none";
+
+const series = (project: EconomicsProject) => [
+  { key: "contract", value: project.contract, color: "var(--ui-info-accent)" },
+  { key: "knownCosts", value: project.knownCosts ?? "0", color: cashOutColor },
+] as const;
+
+function EconomicsPreview({ project, currency, money, percent }: {
+  project: EconomicsProject;
+  currency: string;
+  money: (value: string | null) => string;
+  percent: (value: string | null) => string;
+}) {
+  const t = useTranslations("Finance.overview.economics");
+  const breakdown = ([
+    ["costs", project.costs],
+    ["recordedCosts", project.recordedCosts],
+    ["provisionalCosts", project.provisionalCosts],
+    ["historicalCostsCompact", project.historicalCosts],
+    ["pendingExpenseCostsCompact", project.pendingExpenseCosts],
+  ] as const).filter(([, amount]) => amount !== null);
+
+  return <div data-testid="economics-tooltip">
+    <div className="flex items-start justify-between gap-3 px-3.5 py-3">
+      <p className="min-w-0 break-words text-sm font-semibold leading-snug">{project.name}</p>
+      <span className="shrink-0 text-xs text-[var(--ui-text-secondary)]">{currency}</span>
+    </div>
+    <dl className="grid grid-cols-2 divide-x divide-[var(--ui-border)] border-y border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]">
+      {series(project).map(({ key, value, color }) => <div key={key} className="min-w-0 px-3.5 py-2.5">
+        <dt className="flex items-baseline gap-1.5 text-xs leading-tight text-[var(--ui-text-secondary)]">
+          <span aria-hidden="true" className="size-1.5 shrink-0 self-center rounded-full" style={{ background: color }}/>{t(key)}
+        </dt>
+        <dd className="mt-1 text-base font-semibold leading-tight tabular-nums [overflow-wrap:anywhere]">
+          {money(key === "knownCosts" ? project.knownCosts : value)}
+        </dd>
+      </div>)}
+    </dl>
+    {breakdown.length > 0 ? <dl aria-label={t("costBreakdown")} className="space-y-1.5 px-3.5 py-2.5 text-xs leading-snug">
+      {breakdown.map(([key, amount]) => <div key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] gap-3">
+        <dt className="text-[var(--ui-text-secondary)]">{t(key)}</dt>
+        <dd className="max-w-28 text-right font-medium tabular-nums [overflow-wrap:anywhere]">{money(amount)}</dd>
+      </div>)}
+    </dl> : null}
+    <div className={`${breakdown.length > 0 ? "border-t border-[var(--ui-border)] " : ""}px-3.5 py-2.5`}>
+      {project.margin !== null ? <dl className="grid grid-cols-2 gap-3 text-xs leading-tight">
+        <div className="min-w-0"><dt className="text-[var(--ui-text-secondary)]">{t("contribution")}</dt><dd className="mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]">{money(project.contribution)}</dd></div>
+        <div className="min-w-0"><dt className="text-[var(--ui-text-secondary)]">{t("margin")}</dt><dd className="mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]">{percent(project.margin)}</dd></div>
+      </dl> : <p className="flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)]"><CircleHelp aria-hidden="true" className="size-3.5 shrink-0"/>{t("marginPending")}</p>}
+    </div>
+  </div>;
+}
 
 export function OverviewProjectEconomics({ data }: { data: EconomicsData }) {
   const t = useTranslations("Finance.overview.economics"), historical = useTranslations("Finance.historicalLabor"), locale = useLocale();
@@ -28,19 +80,6 @@ export function OverviewProjectEconomics({ data }: { data: EconomicsData }) {
   const [scope, setScope] = useState<OverviewEconomicsScope>("all");
   const summaryData = scope === "all" ? data : data.scopes[scope];
   const points = scope === "all" ? data.projects : data.projects.filter(project => scope === "completed" ? project.completed : project.status === "active");
-  const [selected, setSelected] = useState<string | null>(null);
-  const active = points.find(project => project.id === selected);
-  const series = (project: typeof points[number]) => [
-    { key: "contract", value: project.contract, color: "var(--ui-info-accent)" },
-    { key: "knownCosts", value: project.knownCosts ?? "0", color: cashOutColor },
-  ];
-  const costDetails = (project: typeof points[number]) => [
-    ...(project.costs !== null ? [{ key: "costs", value: project.costs }] : []),
-    ...(project.recordedCount ? [{ key: "recordedCosts", value: project.recordedCosts }] : []),
-    ...(project.provisionalCosts !== null || project.provisionalIncomplete ? [{ key: "provisionalCosts", value: project.provisionalCosts }] : []),
-    ...(project.historicalCosts !== null || project.historicalIncomplete ? [{ key: "historicalCosts", value: project.historicalCosts }] : []),
-    ...(project.pendingExpenseCosts !== null || project.pendingExpenseIncomplete ? [{ key: "pendingExpenseCosts", value: project.pendingExpenseCosts }] : []),
-  ];
   const chartable = (value: string | null): value is string => value !== null && canChartFinanceAmount(value, data.currency.minor_units);
   const values = points.flatMap(project => series(project).flatMap(item => chartable(item.value) ? [Number(item.value)] : []));
   const min = Math.min(0, ...values), max = Math.max(1, ...values);
@@ -60,7 +99,7 @@ export function OverviewProjectEconomics({ data }: { data: EconomicsData }) {
   const trackedTime = (minutes: number) => t("trackedTime", { duration: formatStatisticsDuration(minutes / 60) });
   const summary = (project: typeof points[number]) => `${project.name} · ${series(project).map(item => `${t(item.key)}: ${money(item.value)}`).join(" · ")} · ${t("margin")}: ${percent(project.margin)}${project.costsIncomplete ? ` · ${t("incompleteShort")}` : ""}${project.trackedMinutes ? ` · ${trackedTime(project.trackedMinutes)}` : ""}`;
   return <section aria-labelledby="overview-economics-heading" data-testid="overview-economics" className="min-w-0">
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1"><h2 id="overview-economics-heading" className="text-lg font-semibold">{t("title")}</h2><OverviewDetail info title={t("title")}><div className="space-y-2 text-xs leading-5 text-[var(--ui-text-secondary)]"><p>{t("basisHelp")}</p><p>{t("costHelp")}</p><p>{t("fxHelp", { date: formatDateOnly(data.asOf, locale) })}</p></div></OverviewDetail></div><SegmentedControl ariaLabel={t("scopeLabel")} items={scopes.map(value => ({ value, label: t(`scopes.${value}`) }))} value={scope} onValueChange={value => { setSelected(null); setScope(value); }} itemClassName="min-h-11 px-2 text-xs sm:min-h-9 sm:px-3"/></div>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1"><h2 id="overview-economics-heading" className="text-lg font-semibold">{t("title")}</h2><OverviewDetail info title={t("title")}><div className="space-y-2 text-xs leading-5 text-[var(--ui-text-secondary)]"><p>{t("basisHelp")}</p><p>{t("costHelp")}</p><p>{t("fxHelp", { date: formatDateOnly(data.asOf, locale) })}</p></div></OverviewDetail></div><SegmentedControl ariaLabel={t("scopeLabel")} items={scopes.map(value => ({ value, label: t(`scopes.${value}`) }))} value={scope} onValueChange={setScope} itemClassName="min-h-11 px-2 text-xs sm:min-h-9 sm:px-3"/></div>
     <StatisticsMotion section="overview" period="all">
       <Panel data-statistics-reveal="0" className="min-w-0">
         <dl className="grid grid-cols-2 divide-x divide-[var(--ui-border)] border-b border-[var(--ui-border)] lg:grid-cols-4">{metrics.map(metric => <div key={metric.key} className="min-w-0 p-4 odd:border-b even:border-b lg:border-b-0 xl:p-5 border-[var(--ui-border)]">
@@ -73,24 +112,43 @@ export function OverviewProjectEconomics({ data }: { data: EconomicsData }) {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{t("comparison")}</h3><span className="text-xs text-[var(--ui-text-muted)]">{t("sample", { count: points.length })} · {t("scope")}</span></div>
             <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--ui-text-secondary)]">{(["contract", "knownCosts"] as const).map(label => <span key={label} className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: label === "contract" ? "var(--ui-info-accent)" : cashOutColor }}/>{t(label)}</span>)}<span className="ml-auto text-[var(--ui-text-muted)]">{data.currency.code}</span></div>
             <p className="mb-4 text-xs leading-5 text-[var(--ui-text-muted)]">{t("knownCostHelp")}</p>
-            <div className="relative" onMouseLeave={() => setSelected(null)}>
-              <ol key={scope} className="max-h-[36rem] space-y-3 overflow-y-auto [scrollbar-gutter:stable]">{points.map(project => <li key={project.id} className={`rounded-[var(--ui-radius-control)] px-2 py-1.5 transition-colors duration-[180ms] motion-reduce:transition-none ${selected === project.id ? "bg-[var(--ui-surface-muted)]" : "hover:bg-[var(--ui-surface-subtle)]"}`}>
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><Link href={projectHref(project.id)} prefetch={false} title={project.name} className={`${link} inline-flex min-w-0 items-center gap-1 text-xs font-medium text-[var(--ui-text-secondary)]`}><span className="truncate">{project.name}</span><ArrowUpRight aria-hidden="true" className="size-3 shrink-0"/></Link><span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-[var(--ui-text-muted)]">{project.trackedMinutes ? <span>{trackedTime(project.trackedMinutes)}</span> : null}<span>{project.costsIncomplete ? t("incompleteShort") : percent(project.margin)}</span></span></div>
-                <button type="button" data-economics-point={project.id} aria-label={summary(project)} className="block min-h-10 w-full rounded text-left focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]" onMouseEnter={() => setSelected(project.id)} onFocus={() => setSelected(project.id)} onBlur={() => setSelected(null)} onClick={() => setSelected(project.id)} onKeyDown={event => { if (event.key === "Escape") setSelected(null); }}>
-                  {series(project).map(({ key, value, color }) => <span key={key} data-cost-kind={key} className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-3 py-1">
-                    <span className="min-w-0"><span className="mb-1 block text-[10px] text-[var(--ui-text-muted)]">{t(key)}</span><span aria-hidden="true" className={`relative block h-2.5 rounded-sm ${value === null ? "border border-dashed border-[var(--ui-border-strong)]" : "bg-[var(--ui-surface-muted)]"}`}>{chartable(value) ? <span data-statistics-progress className="absolute inset-y-0 block rounded-sm" style={{ color, background: color, left: `${(Math.min(0, Number(value)) - min) / (max - min) * 100}%`, width: `${Math.abs(Number(value)) / (max - min) * 100}%` }}/> : null}</span></span>
-                    <span className="text-right text-xs font-medium tabular-nums" style={{ color: value === null ? "var(--ui-text-muted)" : undefined }}>{money(value)}</span>
-                  </span>)}
-                </button>
-                {project.historicalIssues.includes("missing_capacity") ? <p className="mt-1 text-xs leading-5 text-[var(--ui-text-muted)]">{historical("issue.missing_capacity")}. <Link href="/finance/reports#labor" className={`${link} underline underline-offset-2`}>{t("configureLabor")}</Link></p> : null}
-              </li>)}</ol>
-              {values.length ? <div aria-hidden="true" className="mt-3 mr-[7.75rem] flex justify-between px-2 text-[10px] tabular-nums text-[var(--ui-text-muted)]">{[min, (min + max) / 2, max].map((value, index) => <span key={index}>{new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value)}</span>)}</div> : null}
-              {active ? <div data-testid="economics-tooltip" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 z-10 w-72 max-w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 text-xs shadow-[var(--ui-shadow-popover)]">
-                <p className="mb-2 font-medium">{active.name}</p><dl className="space-y-2">{([...series(active).map(item => [item.key, money(item.value)]), ...costDetails(active).map(item => [item.key, money(item.value)]), ["contribution", money(active.contribution)], ["margin", percent(active.margin)]]).map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-3"><dt className="text-[var(--ui-text-secondary)]">{t(label)}</dt><dd className="tabular-nums">{value}{label !== "margin" ? ` ${data.currency.code}` : ""}</dd></div>)}</dl>
-                {active.costsIncomplete ? <p className="mt-3 leading-5 text-[var(--ui-text-muted)]">{active.reasons.map(reason => t(`reasons.${reason}`)).join(" · ")}</p> : null}
-              </div> : null}
-              <p className="sr-only" aria-live="polite">{active ? summary(active) : ""}</p>
-            </div>
+            <ol key={scope} className="max-h-[36rem] divide-y divide-[var(--ui-border-subtle)] overflow-y-auto [scrollbar-gutter:stable]">
+              {points.map(project => <li key={project.id} className="rounded-[var(--ui-radius-control)] px-2.5 py-2.5 transition-colors duration-[180ms] hover:bg-[var(--ui-surface-subtle)] focus-within:bg-[var(--ui-surface-subtle)] motion-reduce:transition-none">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                  <Link href={projectHref(project.id)} prefetch={false} title={project.name} className={`${link} inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-[var(--ui-text)]`}>
+                    <span className="truncate">{project.name}</span>
+                    <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-[var(--ui-text-muted)]"/>
+                  </Link>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {project.trackedMinutes > 0 ? <span title={trackedTime(project.trackedMinutes)} data-economics-worklog className="inline-flex items-center gap-1.5 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-2 py-0.5 text-[var(--ui-text)]">
+                      <Clock aria-hidden="true" className="size-3.5 shrink-0 text-[var(--ui-text-secondary)]"/>
+                      <span className="text-sm font-semibold tabular-nums">{formatStatisticsDuration(project.trackedMinutes / 60)}</span>
+                      <span className="text-xs font-medium text-[var(--ui-text-secondary)]">{t("worklogLabel")}</span>
+                    </span> : null}
+                    {project.costsIncomplete ? <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)]">
+                      <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--ui-warning-accent)]"/>{t("incompleteShort")}
+                    </span> : project.margin !== null ? <span className="text-xs font-semibold tabular-nums text-[var(--ui-text-secondary)]">{percent(project.margin)}</span> : null}
+                  </div>
+                </div>
+                <Tooltip align="end" openOnClick interactive contentLabel={t("costBreakdown")}
+                  contentClassName="w-[21rem] max-w-[min(21rem,var(--radix-tooltip-content-available-width))] whitespace-normal rounded-[var(--ui-radius-panel)] p-0"
+                  content={<EconomicsPreview project={project} currency={data.currency.code} money={money} percent={percent}/>}>
+                  <button type="button" data-economics-point={project.id} aria-label={summary(project)} className="block min-h-11 w-full rounded-[var(--ui-radius-control)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]">
+                    {series(project).map(({ key, value, color }) => <span key={key} data-cost-kind={key} className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2.5 py-1 sm:grid-cols-[minmax(0,1fr)_7rem] sm:gap-3">
+                      <span className="min-w-0">
+                        <span className="mb-1 block text-xs leading-tight text-[var(--ui-text-secondary)]">{t(key)}</span>
+                        <span aria-hidden="true" className={`relative block h-2 rounded-sm ${value === null ? "border border-dashed border-[var(--ui-border-strong)]" : "bg-[var(--ui-surface-muted)]"}`}>
+                          {chartable(value) ? <span data-statistics-progress className="absolute inset-y-0 block rounded-sm" style={{ color, background: color, left: `${(Math.min(0, Number(value)) - min) / (max - min) * 100}%`, width: `${Math.abs(Number(value)) / (max - min) * 100}%` }}/> : null}
+                        </span>
+                      </span>
+                      <span className={`text-right text-sm font-semibold tabular-nums [overflow-wrap:anywhere] ${value === null ? "text-[var(--ui-text-muted)]" : "text-[var(--ui-text)]"}`}>{money(value)}</span>
+                    </span>)}
+                  </button>
+                </Tooltip>
+                {project.historicalIssues.includes("missing_capacity") ? <p className="mt-1 text-xs leading-5 text-[var(--ui-text-secondary)]">{historical("issue.missing_capacity")}. <Link href="/finance/reports#labor" className={`${link} underline underline-offset-2`}>{t("configureLabor")}</Link></p> : null}
+              </li>)}
+            </ol>
+            {values.length ? <div aria-hidden="true" className="mt-3 mr-[6.75rem] flex justify-between px-2.5 text-[10px] tabular-nums text-[var(--ui-text-muted)] sm:mr-[7.75rem]">{[min, (min + max) / 2, max].map((value, index) => <span key={index}>{new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value)}</span>)}</div> : null}
           </div>
           <div className="self-start border-t border-[var(--ui-border)] p-4 xl:border-t-0 xl:border-l xl:p-5" data-testid="economics-highlights">
             <div className="grid grid-cols-2 gap-x-4 gap-y-5">

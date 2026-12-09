@@ -4603,6 +4603,7 @@
         "scopes": { "all": "All", "active": "Active", "completed": "Completed" },
         "submittedTime": "Submitted Worklog time (h:mm)",
         "trackedTime": "{duration} in Worklog",
+        "worklogLabel": "Worklog",
         "averageContract": "Average project value",
         "averageMargin": "Average contribution margin",
         "contractPerArea": "Contract value per m²",
@@ -4620,6 +4621,7 @@
         "costs": "Recognized costs",
         "contribution": "Contribution",
         "margin": "Contribution margin",
+        "marginPending": "Final margin unavailable",
         "comparison": "Contracts and costs",
         "marginsUnavailable": "Final margins are not available yet. See data coverage for the reasons.",
         "incompleteShort": "Costs incomplete",
@@ -4634,10 +4636,12 @@
         "provisionalShort": "Provisional economics",
         "activeHelp": "This project is unfinished. Confirmed contract value is known, but complete costs and a final contribution margin are not yet confirmed.",
         "knownCosts": "Known costs",
+        "costBreakdown": "Known cost breakdown",
         "pendingExpenseCosts": "Accrued services · pending recognition",
+        "pendingExpenseCostsCompact": "Services pending recognition",
         "recordedCosts": "Recorded · unrecognized",
         "provisionalCosts": "Provisional labor",
-        "knownCostHelp": "One known-cost total; see the tooltip and details for its components. When no costs are known yet, 0 is shown. Known amounts may be incomplete.",
+        "knownCostHelp": "The chart shows 0 while cost data is unavailable.",
         "directExpenseHelp": "Expected direct expenses, payments and salary obligations alone do not establish incurred costs and are not included here.",
         "coverageHelp": "Projects with recognized costs: {recognized}; with recorded unrecognized costs: {recorded}; with provisional labor: {provisional}. These groups may overlap.",
         "unavailableReasons": "What prevents final margin",
@@ -4662,7 +4666,8 @@
           "review": "Financial result completeness has not been confirmed.",
           "historicalLabor": "Historical calculated labor is not recognized yet."
         },
-        "historicalCosts": "Historically calculated labor"
+        "historicalCosts": "Historically calculated labor",
+        "historicalCostsCompact": "Historical labor"
       },
       "analytics": {
         "headline": "Performance",

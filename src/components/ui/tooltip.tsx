@@ -4,13 +4,15 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export function Tooltip({ children, content, onlyWhenTruncated, openOnClick = false, interactive = false, contentClassName }: {
+export function Tooltip({ children, content, onlyWhenTruncated, openOnClick = false, interactive = false, contentClassName, contentLabel, align }: {
   children: ReactElement;
   content: ReactNode;
   onlyWhenTruncated?: boolean | string;
   openOnClick?: boolean;
   interactive?: boolean;
   contentClassName?: string;
+  contentLabel?: string;
+  align?: "start" | "center" | "end";
 }) {
   const [open, setOpen] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
@@ -43,7 +45,7 @@ export function Tooltip({ children, content, onlyWhenTruncated, openOnClick = fa
         if (contentRef.current?.contains(event.relatedTarget)) event.preventDefault();
       } : undefined} onClick={openOnClick ? (event) => { event.preventDefault(); changeOpen(true); } : undefined}>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal container={trigger?.closest("dialog") ?? undefined}>
-        <TooltipPrimitive.Content ref={contentRef} onBlurCapture={interactive ? event => {
+        <TooltipPrimitive.Content ref={contentRef} aria-label={contentLabel} align={align} onBlurCapture={interactive ? event => {
           if (!event.currentTarget.contains(event.relatedTarget) && !trigger?.contains(event.relatedTarget)) setOpen(false);
         } : undefined} sideOffset={6} collisionPadding={8} data-interactive={interactive} className={cn("ui-tooltip z-[100] max-h-[var(--radix-tooltip-content-available-height)] max-w-[min(20rem,var(--radix-tooltip-content-available-width))] overflow-y-auto whitespace-pre-line break-words rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-normal normal-case leading-5 tracking-normal text-[var(--ui-text)] shadow-[var(--ui-shadow-popover)]", contentClassName)}>
           {content}
