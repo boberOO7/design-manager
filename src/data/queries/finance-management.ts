@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getActiveStudioAdmin } from "./active-studio-admin";
 import { getFinanceDisplayCurrency } from "./finance-display-currency";
+import { requestFinanceProjectEconomics } from "./finance-overview-rpc";
 import { createClient } from "@/lib/supabase/server";
 import { resolveFinanceFxDates } from "@/lib/finance-fx";
 import { recognitionEntrySchema, recognitionSourceSchema, reportCoverageSchema, managementAmountRows, managementDisplayEntries, parseManagementFilters } from "@/lib/finance-management";
@@ -127,7 +128,7 @@ export async function getFinanceProjectEconomicsReport() {
   if (!admin) return null;
   const client = await createClient();
   const [foundation, displayCurrency, report] = await Promise.all([
-    getFinanceReportingFoundation(), getFinanceDisplayCurrency(), readFinanceReport(historicalFx => client.rpc("get_finance_project_economics", {
+    getFinanceReportingFoundation(), getFinanceDisplayCurrency(), readFinanceReport(historicalFx => requestFinanceProjectEconomics(client, {
       p_studio_id: admin.studio_id, ...(historicalFx ? { p_historical_fx: historicalFx } : {}),
     }), overviewReportSchema),
   ]);

@@ -3,6 +3,8 @@ import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database.types";
 
+type FinanceOverviewRpc = "get_finance_overview_after_refresh" | "prepare_finance_overview_fx_context" | "get_finance_project_economics";
+
 export async function requestFinanceOverviewAfterRefresh(
   client: Awaited<ReturnType<typeof createClient>>,
   args: Database["public"]["Functions"]["get_finance_overview_after_refresh"]["Args"],
@@ -17,15 +19,23 @@ export async function prepareFinanceOverviewFxContext(
   return requestOverviewRpc(client, "prepare_finance_overview_fx_context", args);
 }
 
-async function requestOverviewRpc(
+export async function requestFinanceProjectEconomics(
   client: Awaited<ReturnType<typeof createClient>>,
-  name: "get_finance_overview_after_refresh" | "prepare_finance_overview_fx_context",
-  args: Database["public"]["Functions"]["get_finance_overview_after_refresh"]["Args"],
+  args: Database["public"]["Functions"]["get_finance_project_economics"]["Args"],
+) {
+  return requestOverviewRpc(client, "get_finance_project_economics", args);
+}
+
+async function requestOverviewRpc<Name extends FinanceOverviewRpc>(
+  client: Awaited<ReturnType<typeof createClient>>,
+  name: Name,
+  args: Database["public"]["Functions"][Name]["Args"],
 ) {
   const request = async (attempt: number) => {
     const started = performance.now();
     const response = await client.rpc(name, args);
     if (response.error) console.warn("Finance Overview RPC failed.", {
+      rpc: name,
       attempt,
       status: response.status,
       code: response.error.code,
@@ -38,7 +48,7 @@ async function requestOverviewRpc(
   };
 
   let response = await request(1);
-  // Both compatibility RPCs are read-only; occurrence maintenance belongs to the worker.
+  // Overview RPCs are read-only; occurrence maintenance belongs to the worker.
   // POST RPCs are not retried by the SDK. Give a resetting upstream time to
   // recover, but never retry a PostgreSQL/PostgREST error or invalid JSON.
   for (const [index, delay] of [500, 1000, 2000].entries()) {

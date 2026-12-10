@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(7);
+select plan(11);
 
 create function pg_temp.eid(n integer) returns uuid language sql immutable as $$
   select ('8e000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
@@ -41,8 +41,27 @@ insert into public.work_log_days(studio_id,user_id,work_date) values
 update public.work_log_entries set minutes = 75 where id = pg_temp.eid(40);
 update public.work_log_days set submitted_at = submitted_at + interval '1 minute' where studio_id = pg_temp.eid(1) and user_id = pg_temp.eid(11) and work_date = pg_temp.today()-2;
 
+-- Include a historical assignment that starts before today's membership row.
+-- A same-timestamp removal wins by ID, starting at midnight Kyiv time.
+insert into public.project_activity(id,studio_id,project_id,entity_type,action_type,changes,created_at) values
+  (pg_temp.eid(50),pg_temp.eid(1),pg_temp.eid(21),'project_member','project_member_added',jsonb_build_object('member_id',pg_temp.eid(11)),
+    ((pg_temp.today()-5)::timestamp + interval '23 hours') at time zone 'Europe/Kyiv'),
+  (pg_temp.eid(51),pg_temp.eid(1),pg_temp.eid(21),'project_member','project_member_added',jsonb_build_object('member_id',pg_temp.eid(11)),
+    (pg_temp.today()-4)::timestamp at time zone 'Europe/Kyiv'),
+  (pg_temp.eid(52),pg_temp.eid(1),pg_temp.eid(21),'project_member','project_member_removed',jsonb_build_object('member_id',pg_temp.eid(11)),
+    (pg_temp.today()-4)::timestamp at time zone 'Europe/Kyiv');
+
+select set_eq($$select * from private.finance_employee_projects_on_days(pg_temp.eid(1),pg_temp.eid(11),array[pg_temp.today()-5,pg_temp.today()-3])$$,
+  $$values (pg_temp.eid(20)), (pg_temp.eid(21))$$, 'the batch includes current fallback assignments and historically active projects');
+select is_empty($$select * from private.finance_employee_projects_on_days(pg_temp.eid(1),pg_temp.eid(11),array[pg_temp.today()-4])$$,
+  'the latest Kyiv-day event wins, including removals at midnight');
+select is_empty($$select * from private.finance_employee_projects_on_days(pg_temp.eid(2),pg_temp.eid(11),array[pg_temp.today()-5,pg_temp.today()-3])$$,
+  'the batch does not use another studio membership');
 select ok(not has_function_privilege('anon','public.get_finance_project_economics(uuid,jsonb)','EXECUTE'), 'anonymous callers have no execute grant');
 select ok(not has_function_privilege('authenticated','private.finance_management_report_inputs(uuid,jsonb)','EXECUTE'), 'shared input helper has no direct authenticated grant');
+select ok(not has_function_privilege('authenticated','private.finance_employee_projects_on_days(uuid,uuid,date[])','EXECUTE')
+  and not has_function_privilege('authenticated','private.finance_management_base_report(uuid,boolean)','EXECUTE'),
+  'the batch and base report helpers have no direct authenticated grants');
 set local role authenticated;
 select set_config('request.jwt.claim.sub',pg_temp.eid(11)::text,true);
 select throws_ok($$select public.get_finance_project_economics(pg_temp.eid(1))$$, 'P0001', 'finance_admin_required', 'an employee cannot read project economics');
@@ -62,6 +81,7 @@ with reports as materialized (select public.get_finance_project_economics(pg_tem
 select is(overview - 'projectMetadata', (management - array['sources','expenseAutomation','months']) || jsonb_build_object(
   'projectReporting', (management->'projectReporting') - array['receipts','events','matched','cashHistory']
 ), 'overview and full reporting agree on canonical economic facts') from reports;
-select ok(public.get_finance_management_reporting(pg_temp.eid(1)) ? 'months', 'full reporting retains monthly evidence');
+select ok(public.get_finance_management_reporting(pg_temp.eid(1)) ?& array['months','sources','expenseAutomation'],
+  'full reporting retains monthly evidence and audit queues');
 select * from finish();
 rollback;

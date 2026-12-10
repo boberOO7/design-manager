@@ -48,18 +48,16 @@ export async function getFinanceDisplayOverview(
   const admin = await getActiveStudioAdmin();
   if (!admin) return null;
   const client = await createClient();
-  const [unit, openings] = await Promise.all([
+  const actualsFrom = financeDisplayActualsFrom(data);
+  const [unit, openings, actuals, cash] = await Promise.all([
     minorUnits ?? getFinanceDisplayUnit(currency),
     client.from("finance_accounts").select("currency,opening_balance::text,opening_reporting_amount::text").eq("studio_id", admin.studio_id),
-  ]);
-  if (openings.error) throw new Error("Unable to load display currency context.", { cause: openings.error });
-  const actualsFrom = financeDisplayActualsFrom(data);
-  const [actuals, cash] = await Promise.all([
     readActuals ? readActuals(actualsFrom) : getFinanceOverviewActuals(actualsFrom, data.forecast.asOf),
     loadAllRows((first, last) => client.from("finance_cash_effects").select("financial_date,reporting_amount::text")
       .eq("studio_id", admin.studio_id).gte("financial_date", data.forecast.cutover).lte("financial_date", data.forecast.asOf)
       .order("financial_date").order("id").range(first, last)),
   ]);
+  if (openings.error) throw new Error("Unable to load display currency context.", { cause: openings.error });
   if (!actuals) return null;
   if (cash.error || !cash.data) throw new Error("Unable to load historical Finance valuations.", { cause: cash.error });
   const cashEffects = z.array(z.object({ financial_date: z.iso.date(), reporting_amount: z.string().nullable() }))

@@ -38,14 +38,14 @@ export async function getFinanceOverviewPayments(source: FinanceOverview, curren
   const client = await createClient();
   const payments: OverviewPayment[] = [];
   const displayRate = currency.code === source.forecast.currency ? "1"
-    : await getFinanceDisplayRate(source.forecast.currency, currency.code, source.forecast.asOf);
+    : getFinanceDisplayRate(source.forecast.currency, currency.code, source.forecast.asOf);
   for (let offset = 0; ; offset += 100) {
     // No horizon filter: overdue and undated obligations must remain visible.
-    const page = await client.from("finance_expected_balances")
+    const [page, displayRateValue] = await Promise.all([client.from("finance_expected_balances")
       .select("id,description,direction,currency,remaining_amount::text,due_date,expected_payment_date,commitment,certainty")
       .eq("studio_id", admin.studio_id).gt("remaining_amount", 0)
       .in("commitment", source.forecast.scenario === "planned" ? ["agreed", "tentative"] : ["agreed"])
-      .order("id").range(offset, offset + 99);
+      .order("id").range(offset, offset + 99), displayRate]);
     if (page.error || !page.data) throw new Error("Unable to load Overview payments.", { cause: page.error });
     const ids = page.data.flatMap(item => item.id ? [item.id] : []);
     const [projects, obligations, rates] = await Promise.all([
@@ -68,7 +68,7 @@ export async function getFinanceOverviewPayments(source: FinanceOverview, curren
       payments.push(overviewPaymentSchema.parse({ id: item.id, description: item.description, direction: item.direction,
         currency: item.currency, amount: item.remaining_amount, dueDate: item.due_date, expectedDate: item.expected_payment_date,
         commitment: item.commitment, certainty: item.certainty,
-        reportingAmount: baseAmount === null ? null : convertFinanceDisplayAmount(baseAmount, displayRate, currency.minor_units),
+        reportingAmount: baseAmount === null ? null : convertFinanceDisplayAmount(baseAmount, displayRateValue, currency.minor_units),
         project: project?.project ? { id: project.project_id, name: project.project.name } : null,
         obligation: obligation?.obligation ?? null, component: obligation?.component ?? null,
       }));

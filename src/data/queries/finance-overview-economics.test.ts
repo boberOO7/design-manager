@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getFinanceOverviewProjectEconomics } from "./finance-overview-economics";
 
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), rpc: vi.fn(), client: vi.fn() }));
@@ -12,12 +12,22 @@ const studioId = "82000000-0000-4000-8000-000000000001";
 const tracked = "82000000-0000-4000-8000-000000000002";
 const completed = "82000000-0000-4000-8000-000000000003";
 const date = "2026-12-08";
+const emptyReport = {
+  asOf: date, recognitionStart: null, entries: [], coverage: [], projects: [], projectMetadata: [],
+  projectReporting: { estimates: [], contracts: [] },
+  labor: { sources: [], pools: [], allocations: [] }, tripSources: [],
+  historicalLabor: { asOf: date, reportingCurrency: "UAH", periods: [] },
+};
 
 describe("Overview project economics read boundary", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.admin.mockResolvedValue({ studio_id: studioId });
     mocks.client.mockResolvedValue({ rpc: mocks.rpc });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("stops before reading financial data when the user is not a studio admin", async () => {
@@ -48,5 +58,31 @@ describe("Overview project economics read boundary", () => {
     ]);
     expect(result?.scopes.active.counts.priced).toBe(0);
     expect(result?.scopes.completed).toMatchObject({ averageContract: "1000.00", contractPerArea: "5.00", counts: { completed: 1, priced: 1 } });
+  });
+
+  it("recovers from a transient gateway failure on the economics RPC", async () => {
+    vi.useFakeTimers();
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.rpc
+      .mockResolvedValueOnce({ data: null, error: { code: "", message: "Bad gateway" }, status: 502 })
+      .mockResolvedValueOnce({ data: emptyReport, error: null, status: 200 });
+
+    const result = getFinanceOverviewProjectEconomics();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect((await result)?.projects).toEqual([]);
+    expect(mocks.rpc.mock.calls).toEqual(Array.from({ length: 2 }, () => ["get_finance_project_economics", { p_studio_id: studioId }]));
+    expect(warning).toHaveBeenCalledWith("Finance Overview RPC failed.", expect.objectContaining({
+      rpc: "get_finance_project_economics", status: 502, attempt: 1,
+    }));
+  });
+
+  it("surfaces a missing economics RPC without a retry", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = { code: "PGRST202", message: "Function missing" };
+    mocks.rpc.mockResolvedValueOnce({ data: null, error, status: 404 });
+
+    await expect(getFinanceOverviewProjectEconomics()).rejects.toMatchObject({ cause: error });
+    expect(mocks.rpc).toHaveBeenCalledOnce();
   });
 });

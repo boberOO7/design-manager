@@ -1210,6 +1210,15 @@ Sources: `src/lib/finance-trips.ts`, `src/data/queries/finance-trips.ts`,
   Missing/ambiguous salary and capacity, incomplete payroll components and project
   time remain explicit. Known unattributed salary stays at studio level. Only the
   unrecognized native delta is calculated; existing pools retain their original FX.
+- Closed labor periods can reuse prepared Worklog, capacity, leave and project
+  scope evidence. The private database job `studioflow-finance-labor-period-work`
+  backfills and refreshes canonical periods in batches, including inferred periods.
+  Worklog mutations change the affected employee-month revisions in the same
+  transaction. Shared calendar, capacity, employment and project membership
+  changes update a studio revision. Reports use live evidence when a row is absent
+  or its inputs have changed. Open periods and capacity previews also use live
+  evidence. Payroll, recognition and FX use their canonical sources on every read.
+  The prepared rows can be rebuilt independently of the recognition worker.
 - `get_finance_source_calculations` reads confirmed contractual earning events,
   service-policy coverage, actual receipts and net trip actuals. It never treats
   contracts, payment timing, tasks or plans as evidence of earned revenue/receipt.
