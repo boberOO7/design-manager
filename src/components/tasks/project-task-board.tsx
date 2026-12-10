@@ -24,6 +24,7 @@ import { BulkTaskReviewerEditor } from "@/components/tasks/bulk-task-reviewer-ed
 import { canConfigureTaskReview, getActiveTaskReview } from "@/lib/task-reviews";
 import { getActiveCorrection } from "@/lib/task-corrections";
 import { TaskReviewBadge } from "@/components/tasks/task-review-badge";
+import { ProjectTaskBoardHelp } from "@/components/tasks/project-task-board-help";
 import { isTaskSelectionGesture, TaskSelectionButton } from "@/components/tasks/task-selection-button";
 import { TaskDetailsDrawer } from "@/components/tasks/task-details-drawer";
 import { TaskPriorityIcon, taskPriorityLabel } from "@/components/tasks/task-select-presentation";
@@ -415,43 +416,35 @@ function TaskCardContent({
         {showGrip ? <GripVertical className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" /> : null}
         <Tooltip content={compact ? undefined : task.title}><h4 className={cn("min-w-0 flex-1 text-sm font-medium leading-5 text-[var(--ui-text)] [overflow-wrap:anywhere]", !compact && "line-clamp-2")} tabIndex={compact || mobile ? undefined : 0}>{task.title}</h4></Tooltip>
       </div>
-      <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] text-xs leading-4", compact ? "mt-1.5 items-center gap-1.5" : "mt-2 items-center gap-2")}>
-        <div className="flex min-w-0 items-center gap-1.5 text-[var(--ui-text-muted)]">
-          {hasTaskParticipants ? <span className="flex shrink-0 -space-x-1.5" aria-label={[task.assignee, ...task.collaborators].filter(Boolean).map((person) => person!.full_name).join(", ")}>
-            {task.assignee ? <Tooltip content={task.assignee.full_name}><span tabIndex={mobile ? undefined : 0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={task.assignee.avatar_url} name={task.assignee.full_name} size="boardCard" decorative /></span></Tooltip> : null}
-            {task.collaborators.slice(0, visibleCollaboratorCount).map((collaborator) => <Tooltip content={collaborator.full_name} key={collaborator.id}><span tabIndex={mobile ? undefined : 0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={collaborator.avatar_url} name={collaborator.full_name} size="boardCard" decorative /></span></Tooltip>)}
-            {task.collaborators.length > visibleCollaboratorCount ? <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--ui-surface-strong)] text-[9px] font-semibold text-[var(--ui-text-secondary)] ring-2 ring-[var(--board-card-surface)]">+{task.collaborators.length - visibleCollaboratorCount}</span> : null}
-          </span> : <UserAvatar decorative size="boardCard" />}
-          <span className="truncate">{task.assignee?.full_name ?? t("unassigned")}</span>
-          {compact && progress ? <span className="ui-numeric shrink-0 whitespace-nowrap font-medium text-[var(--ui-text-secondary)]">{progress.kind === "checklist"
+      <div className={cn(styles.cardMetadata, compact && styles.compactCardMetadata, "text-xs leading-4")}>
+        <div className={styles.cardPeopleAndProgress}>
+          <div className={cn(styles.cardPeople, "text-[var(--ui-text-muted)]")}>
+            {hasTaskParticipants ? <span className="flex shrink-0 -space-x-1.5" aria-label={[task.assignee, ...task.collaborators].filter(Boolean).map((person) => person!.full_name).join(", ")}>
+              {task.assignee ? <Tooltip content={task.assignee.full_name}><span tabIndex={mobile ? undefined : 0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={task.assignee.avatar_url} name={task.assignee.full_name} size="boardCard" decorative /></span></Tooltip> : null}
+              {task.collaborators.slice(0, visibleCollaboratorCount).map((collaborator) => <Tooltip content={collaborator.full_name} key={collaborator.id}><span tabIndex={mobile ? undefined : 0} className="rounded-full ring-2 ring-[var(--board-card-surface)]"><UserAvatar imageUrl={collaborator.avatar_url} name={collaborator.full_name} size="boardCard" decorative /></span></Tooltip>)}
+              {task.collaborators.length > visibleCollaboratorCount ? <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--ui-surface-strong)] text-[9px] font-semibold text-[var(--ui-text-secondary)] ring-2 ring-[var(--board-card-surface)]">+{task.collaborators.length - visibleCollaboratorCount}</span> : null}
+            </span> : <UserAvatar decorative size="boardCard" />}
+            <span className="truncate">{task.assignee?.full_name ?? t("unassigned")}</span>
+          </div>
+          {progress ? <span className={cn(styles.cardProgress, "ui-numeric font-medium text-[var(--ui-text-secondary)]")}>{progress.kind === "checklist"
             ? card("checklistProgress", { completed: progress.completed, total: progress.total, percent: formatNumber(progress.percent, locale) })
             : card("manualProgress", { percent: formatNumber(progress.percent, locale) })}</span> : null}
         </div>
-        {!compact && progress ? <span className="ui-numeric whitespace-nowrap font-medium text-[var(--ui-text-secondary)]">{progress.kind === "checklist"
-          ? card("checklistProgress", { completed: progress.completed, total: progress.total, percent: formatNumber(progress.percent, locale) })
-          : card("manualProgress", { percent: formatNumber(progress.percent, locale) })}</span> : null}
-        {compact ? <div className="flex shrink-0 items-center justify-end gap-1.5 text-[var(--ui-text-muted)]">
-          <span className="whitespace-nowrap">{task.due_date ? t("due", { date: formatDateShort(task.due_date, locale) }) : t("noDueDate")}</span>
-          {overdue ? <span className="rounded-full bg-[var(--ui-danger-surface)] px-1.5 py-0.5 font-medium leading-4 text-[var(--ui-danger-text)]">{t("overdue")}</span> : null}
-          {scheduleLabel ? <span className="rounded-full bg-[var(--ui-info-surface)] px-1.5 py-0.5 font-medium leading-4 text-[var(--ui-info-text)]">{scheduleLabel}</span> : null}
-          <TaskReviewBadge task={task} />
-          {task.status === "cancelled" ? <span className={`rounded-full px-1.5 py-0.5 font-medium leading-4 ${getTaskStatusBadgeStyle(task.status).className}`}>{status("cancelled")}</span> : null}
-          {isPending ? <LoaderCircle className="size-3 animate-spin text-[var(--ui-info-text)]" aria-label={t("saving")} /> : null}
+        <div className={cn(styles.cardFooter, "text-[var(--ui-text-muted)]")}>
+          <div className={styles.cardBadges}>
+            <span>{task.due_date ? t("due", { date: formatDateShort(task.due_date, locale) }) : t("noDueDate")}</span>
+            {overdue ? <span className="rounded-full bg-[var(--ui-danger-surface)] px-1.5 py-0.5 font-medium leading-4 text-[var(--ui-danger-text)]">{t("overdue")}</span> : null}
+            {scheduleLabel ? <span className="rounded-full bg-[var(--ui-info-surface)] px-1.5 py-0.5 font-medium leading-4 text-[var(--ui-info-text)]">{scheduleLabel}</span> : null}
+            <TaskReviewBadge task={task} />
+            {task.status === "cancelled" ? <span className={`rounded-full px-1.5 py-0.5 font-medium leading-4 ${getTaskStatusBadgeStyle(task.status).className}`}>{status("cancelled")}</span> : null}
+            {isPending ? <span className={cn("inline-flex items-center gap-1 text-[var(--ui-info-text)]", !compact && "min-h-4 rounded-full bg-[var(--ui-info-surface)] px-1.5 font-medium")}>
+              <LoaderCircle className="size-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <span className={compact ? "sr-only" : undefined}>{t("saving")}</span>
+            </span> : null}
+          </div>
           {priorityIndicator}
-        </div> : null}
+        </div>
       </div>
-      {!compact ? <div className="mt-1.5 flex items-center justify-between gap-2 text-xs leading-4 text-[var(--ui-text-muted)]"><div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {task.due_date ? <span>{t("due", { date: formatDateShort(task.due_date, locale) })}</span> : <span>{t("noDueDate")}</span>}
-        {overdue ? <span className="rounded-full bg-[var(--ui-danger-surface)] px-1.5 py-0.5 font-medium leading-4 text-[var(--ui-danger-text)]">{t("overdue")}</span> : null}
-        {scheduleLabel ? <span className="rounded-full bg-[var(--ui-info-surface)] px-1.5 py-0.5 font-medium leading-4 text-[var(--ui-info-text)]">{scheduleLabel}</span> : null}
-        <TaskReviewBadge task={task} />
-        {task.status === "cancelled" ? <span className={`rounded-full px-1.5 py-0.5 font-medium leading-4 ${getTaskStatusBadgeStyle(task.status).className}`}>{status("cancelled")}</span> : null}
-        {isPending ? (
-          <span className="inline-flex h-4 items-center gap-1 rounded-full bg-[var(--ui-info-surface)] px-1.5 font-medium leading-4 text-[var(--ui-info-text)]">
-            <LoaderCircle className="size-3 animate-spin" aria-hidden="true" /> {t("saving")}
-          </span>
-        ) : null}
-      </div>{priorityIndicator}</div> : null}
     </div>
   );
 }
@@ -1557,9 +1550,9 @@ export function ProjectTaskBoard({
   return (
     <section aria-labelledby="project-board-heading" data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={cn(styles.board, minimalistBoard && styles.minimalBoard)}>
       <div className={cn("mb-4", styles.boardHeader, visibleStages ? directionWorkspaceHeaderClass : "flex flex-wrap items-center justify-between gap-4")}>
-        <div>
+        <div className="flex min-w-0 items-center gap-1">
           <h2 id="project-board-heading" className={visibleStages ? directionWorkspaceHeadingClass : "font-semibold text-[var(--ui-text)]"}>{visibleStages ? t("directionBoard") : t("board")}</h2>
-          <p className={cn("text-sm text-[var(--ui-text-muted)]", styles.boardInstructions)}>{!visibleStages ? `${t("boardInstructions")} ` : null}{t("boardSelectionHelp")}</p>
+          <ProjectTaskBoardHelp mobile={isMobileBoard} showDragHint={!isProjectReadOnly} />
         </div>
         <div className={cn("flex flex-wrap items-center justify-end gap-2", styles.boardHeaderActions)}>
           {process.env.NODE_ENV === "development" ? <div role="group" aria-label={locale === "uk" ? "Порівняння прогресу етапів" : "Compare stage progress"} className={styles.variantSwitch}>
@@ -1590,7 +1583,7 @@ export function ProjectTaskBoard({
       {boardError ? <ActionErrorToast key={boardError.id} message={boardError.message} dismissLabel={t("dismissActionError")} onDismiss={() => setBoardError(null)} /> : null}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
       <DragDropProvider sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-        <div key={visibleStages?.join(":") ?? "all"} className="space-y-3">
+        <div key={visibleStages?.join(":") ?? "all"} className={cn("space-y-3", styles.stageList)}>
           {stages.filter((item) => item.isEnabled && (!visibleStages || visibleStages.includes(item.stage))).map(({ stage }) => {
             const isStageReadOnly = isProjectReadOnly || (projectStatus === "completed" && isWorkingStage(stage));
             const canCreateInStage = canCreate && taskCreationStages.includes(stage);
@@ -1630,13 +1623,13 @@ export function ProjectTaskBoard({
                     {pause ? <Tooltip content={`${t("schedulePausedStage")}${pauseReason ? ` · ${pauseReason}` : ""} · ${formatDateOnly(pause.startedOn, locale)}`}><span className={cn("min-w-0 max-w-64 truncate rounded-full bg-[var(--ui-info-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-info-text)]", styles.stagePauseBadge)} tabIndex={0}>{t("schedulePausedStage")}{pauseReason ? ` · ${pauseReason}` : ""}</span></Tooltip> : null}
                   </div>
                   {progress || workTime ? <div className={styles.stageMetrics} data-show-progress={showProgress}>
-                    {progress ? <span className="inline-flex shrink-0 flex-col whitespace-nowrap">
+                    {progress ? <span className={cn("inline-flex shrink-0 flex-col whitespace-nowrap", styles.stageProgress)}>
                       <span className="flex items-center gap-1.5 text-xs leading-4 text-[var(--ui-text-secondary)]"><Gauge className="size-3 shrink-0" aria-hidden="true" />{t("progress")}</span>
                       <span className="text-xl leading-5 font-semibold tabular-nums text-[var(--ui-text)]">{progress.progressPercent}<span className="ms-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">%</span></span>
                     </span> : null}
                     {workTime ? <ProjectWorkTimeSummary className={styles.stageWorkTime} minutes={workTimeByStage.get(stage) ?? { taskMinutes: 0, reviewMinutes: 0 }} ownTimeOnly={workTime.ownTimeOnly} /> : null}
                   </div> : null}
-                  <span onClick={(event) => event.stopPropagation()} className="ui-numeric ms-auto shrink-0 rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]">{taskCount}</span>
+                  <span onClick={(event) => event.stopPropagation()} className={cn("ui-numeric ms-auto shrink-0 rounded-full bg-[var(--ui-surface)] px-2 py-0.5 text-xs font-medium text-[var(--ui-text-secondary)]", styles.stageCount)}>{taskCount}</span>
                   <div className={cn("flex shrink-0 items-center gap-2", styles.stageHeaderActions)} onClick={(event) => event.stopPropagation()}>
                   {canManageTasks && !isStageReadOnly ? <StageAssigneePopover currentUserId={currentUserId} members={members} onAssign={assignStageTasks} stage={stage} tasks={localTasks.filter((task) => task.stage === stage)} /> : null}
                   {canCreateInStage ? <Tooltip content={t("addTask")}><button type="button" onClick={() => addTaskDialogRef.current?.open(stage)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]" aria-label={t("addTask")}>

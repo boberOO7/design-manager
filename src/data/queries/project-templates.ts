@@ -31,11 +31,11 @@ async function loadStudioProjectTemplates(page?: { offset: number; limit: number
   const validTemplates = (templates ?? []).filter((template): template is typeof template & { project_type: ProjectTypeKey } => isProjectTypeKey(template.project_type));
   const total = count ?? validTemplates.length;
   if (!validTemplates.length) return { items: [], total };
-  const { data: tasks, error: taskError } = await supabase.from("project_template_tasks").select("id, template_id, stage, title, priority, position, checklist_template_id, expected_workdays, dependency_mode, depends_on_positions").in("template_id", validTemplates.map((template) => template.id)).order("stage").order("position").order("id");
+  const { data: tasks, error: taskError } = await supabase.from("project_template_tasks").select("id, template_id, stage, title, priority, position, checklist_template_id, include_in_productivity, expected_workdays, dependency_mode, depends_on_positions").in("template_id", validTemplates.map((template) => template.id)).order("stage").order("position").order("id");
   if (taskError) throw new Error("Unable to load project template tasks.", { cause: taskError });
   const validTasks = (tasks ?? []).flatMap((task): Array<Omit<ProjectTemplateTask, "dependsOnIds"> & { templateId: string; dependsOnPositions: number[] }> => {
     if (!isProjectTemplateStage(task.stage) || !isProjectPriority(task.priority) || !isProjectTemplateDependencyMode(task.dependency_mode)) return [];
-    return [{ id: task.id, templateId: task.template_id, stage: task.stage, title: task.title, priority: task.priority, position: task.position, checklistTemplateId: task.checklist_template_id, expectedWorkdays: task.expected_workdays, dependencyMode: task.dependency_mode, dependsOnPositions: task.depends_on_positions }];
+    return [{ id: task.id, templateId: task.template_id, stage: task.stage, title: task.title, priority: task.priority, position: task.position, checklistTemplateId: task.checklist_template_id, includeInProductivity: task.include_in_productivity, expectedWorkdays: task.expected_workdays, dependencyMode: task.dependency_mode, dependsOnPositions: task.depends_on_positions }];
   });
   const items = validTemplates.map((template) => {
     const templateTasks = validTasks.filter((task) => task.templateId === template.id);
@@ -47,6 +47,7 @@ async function loadStudioProjectTemplates(page?: { offset: number; limit: number
       priority: task.priority,
       position: task.position,
       checklistTemplateId: task.checklistTemplateId,
+      includeInProductivity: task.includeInProductivity,
       expectedWorkdays: task.expectedWorkdays,
       dependencyMode: task.dependencyMode,
       dependsOnIds: task.dependencyMode === "custom" ? task.dependsOnPositions.flatMap((position) => {

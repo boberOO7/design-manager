@@ -83,14 +83,20 @@ rows without `voided_at`.
 - Multiple stages with the same direction/role share one allowance. On first
   completion, remaining allowance after latest historical task snapshots
   (including reopened/deleted tasks) is divided equally among current noncancelled
-  tasks without history. Earned snapshots stay fixed; changed scope/share/roster
-  affects only the remainder, floored at zero if old credit exceeds the new scope.
+  tasks with `include_in_productivity` enabled and without history. Earned snapshots
+  stay fixed. Changes to scope, shares, or tasks affect only the remainder, floored
+  at zero if old credit exceeds the new scope.
   Design attributions snapshot additional scope in `source_components`; later
   direction edits never restate earned area or its source snapshot.
 - `visualization` snapshots task `completed_area_m2` × direction coefficient;
   `none` records count-only completion. No whole-project/direction completion
   creates additional area. `project_stage_productivity_budgets` and
   `tasks.productivity_area_m2` remain legacy data, not current allocation inputs.
+- An administrator can disable `tasks.include_in_productivity` before the first
+  recorded completion. The setting stays with the task when its stage changes.
+  An excluded completion records zero area for Leaderboard and piecework payroll
+  while retaining its eligible completion count. Project progress and Work Log
+  continue to use their own inputs.
 - Unassigned productivity-bearing completion is allowed only where current
   database rules can safely create no contributor attribution; assigned work
   must resolve to an active project member.

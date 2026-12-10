@@ -68,6 +68,7 @@ export const AddTaskDialog = forwardRef<AddTaskDialogHandle, {
   const [deadlines, setDeadlines] = useState<TaskDeadlineInput[]>([]);
   const [completedAreaM2, setCompletedAreaM2] = useState("");
   const [progressWeight, setProgressWeight] = useState("1");
+  const [includeInProductivity, setIncludeInProductivity] = useState(true);
   const progressField = getTaskCreationProgressField(selectedStage, productivityRoles[selectedStage]);
   const selectedTemplate = templates.find((template) => template.id === templateId);
   const isCustomized = templateId !== "" && isChecklistTemplateDraftCustomized(selectedTemplate, checklistItems);
@@ -89,6 +90,7 @@ export const AddTaskDialog = forwardRef<AddTaskDialogHandle, {
     setDeadlines([]);
     setCompletedAreaM2("");
     setProgressWeight("1");
+    setIncludeInProductivity(true);
     setTemplateId("");
     setChecklistItems([]);
     setIsCustomizerOpen(false);
@@ -149,6 +151,14 @@ export const AddTaskDialog = forwardRef<AddTaskDialogHandle, {
           {progressField === "weight" ? <FormField label={t("progressWeight")} error={state.fieldErrors?.progress_weight ? validation("correctFields") : undefined}>
             <Input type="number" name="progress_weight" min="0.01" max="1000" step="0.01" inputMode="decimal" value={progressWeight} onChange={(event) => setProgressWeight(event.target.value)} disabled={isPending} autoComplete="off" />
           </FormField> : null}
+          <div>
+            <label className="flex min-h-9 items-center gap-2 text-sm">
+              <input type="checkbox" checked={includeInProductivity} disabled={isPending} aria-describedby="task-create-productivity-help" onChange={(event) => setIncludeInProductivity(event.target.checked)} className="size-4 shrink-0 accent-[var(--ui-action-primary)]" />
+              <span>{t("includeInProductivity")}</span>
+            </label>
+            <p id="task-create-productivity-help" className="pl-6 text-xs text-[var(--ui-text-muted)]">{t("includeInProductivityHelp")}</p>
+          </div>
+          <input type="hidden" name="include_in_productivity" value={String(includeInProductivity)} />
           <section aria-labelledby="checklist-template-heading" className="border-t border-[var(--ui-border-subtle)] pt-4">
             <div className="flex flex-wrap items-end justify-between gap-2"><div><h3 id="checklist-template-heading" className="text-sm font-medium text-[var(--ui-text)]">{templatesT("checklistTemplate")}</h3><p className="mt-1 text-xs leading-5 text-[var(--ui-text-muted)]">{templatesT("optionalStages")}</p></div></div>
             <label className="mt-3 grid gap-1 text-sm font-medium text-[var(--ui-text-secondary)]"><span className="sr-only">{templatesT("checklistTemplate")}</span><Select value={templateId} disabled={isPending} onValueChange={(nextTemplateId) => { if (templateId && nextTemplateId !== templateId && isCustomized && !window.confirm(templatesT("changingConfirm"))) return; const nextTemplate = templates.find((template) => template.id === nextTemplateId); setTemplateId(nextTemplateId); setChecklistItems(cloneChecklistTemplateStages(nextTemplate)); setIsCustomizerOpen(false); }}><SelectItem value="">{templatesT("noChecklistTemplate")}</SelectItem>{templates.filter((template) => !template.archivedAt).map((template) => <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>)}</Select></label>

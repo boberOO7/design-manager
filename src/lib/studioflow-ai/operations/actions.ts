@@ -59,7 +59,7 @@ const createTaskCorrectionInput = z.strictObject({
   dueDate: z.iso.date().nullable(),
   reviewerIds: z.array(z.uuid()).max(10).default([]),
 });
-const editTaskInput = z.strictObject({ taskId: z.uuid(), ...taskEditSchema.shape });
+const editTaskInput = z.strictObject({ taskId: z.uuid(), ...taskEditSchema.shape }).omit({ include_in_productivity: true });
 
 const rescheduleEventInput = z.strictObject({
   eventId: z.uuid(),

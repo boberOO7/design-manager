@@ -60,6 +60,7 @@ export async function createProjectTask(
       stage: flattened.stage?.[0],
       deadlines: flattened.deadlines?.[0],
       completed_area_m2: flattened.completed_area_m2?.[0],
+      include_in_productivity: flattened.include_in_productivity?.[0],
       progress_weight: flattened.progress_weight?.[0],
       checklist_items: flattened.checklist_items?.[0],
       checklist_template_id: flattened.checklist_template_id?.[0],
@@ -106,6 +107,7 @@ export async function createProjectTask(
     assignee_id: parsed.data.assignee_id,
     collaborator_ids: parsed.data.collaborator_ids,
     deadlines: parsed.data.deadlines,
+    include_in_productivity: parsed.data.include_in_productivity,
     ...(progressField === "area" ? { completed_area_m2: parsed.data.completed_area_m2 ?? null } : {}),
     ...(progressField === "weight" ? { progress_weight: parsed.data.progress_weight ?? 1 } : {}),
   };

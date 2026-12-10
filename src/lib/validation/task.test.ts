@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TASK_PRIORITY_VALUES } from "../../types/tasks";
 import { toTaskStatusActionState } from "../task-status-mutation";
-import { checklistItemCreateSchema, checklistItemUpdateSchema, taskChecklistTemplateSchema, taskBulkAssignmentPayloadSchema, taskBulkDeadlinePayloadSchema, taskBulkPriorityPayloadSchema, taskBulkStageAssignmentPayloadSchema, taskBulkStatusMovePayloadSchema, taskCreationSchema, taskEditSchema, taskStatusPayloadSchema, taskStatusUpdateSchema } from "./task";
+import { checklistItemCreateSchema, checklistItemUpdateSchema, getTaskCreationInput, taskChecklistTemplateSchema, taskBulkAssignmentPayloadSchema, taskBulkDeadlinePayloadSchema, taskBulkPriorityPayloadSchema, taskBulkStageAssignmentPayloadSchema, taskBulkStatusMovePayloadSchema, taskCreationSchema, taskEditSchema, taskStatusPayloadSchema, taskStatusUpdateSchema } from "./task";
 
 const validTask = {
   title: "  Prepare lighting plan  ",
@@ -18,6 +18,18 @@ describe("task creation validation", () => {
   it("trims a task title", () => {
     const result = taskCreationSchema.parse(validTask);
     expect(result.title).toBe("Prepare lighting plan");
+  });
+
+  it("defaults to counting m² and preserves a submitted opt-out", () => {
+    const form = new FormData();
+    form.set("title", "Client coordination");
+    form.set("priority", "normal");
+    form.set("stage", "stage_1");
+
+    expect(taskCreationSchema.parse(getTaskCreationInput(form)).include_in_productivity).toBe(true);
+
+    form.set("include_in_productivity", "false");
+    expect(taskCreationSchema.parse(getTaskCreationInput(form)).include_in_productivity).toBe(false);
   });
 
   it("accepts an empty assignee as an unassigned task", () => {

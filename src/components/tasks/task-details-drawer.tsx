@@ -17,7 +17,7 @@ import { TaskPriorityIcon, taskPrioritySelectItem, taskStatusSelectItem } from "
 import type { AssignableProjectMember } from "@/data/queries/project-members";
 import { isValidChecklistWeightInput } from "@/lib/checklist-interaction";
 import { getChecklistAutosaveStore, type ChecklistChange } from "@/lib/checklist-autosave";
-import { BOARD_COLUMNS, canEditTaskDetails, canEditTaskWork, getOptimisticTaskForStatus, isTaskStatus } from "@/lib/tasks";
+import { BOARD_COLUMNS, canEditTaskDetails, canEditTaskWork, getOptimisticTaskForStatus, isTaskFinished, isTaskStatus } from "@/lib/tasks";
 import { getTaskDeadlinePresentation, toTaskDeadlineInputs, type TaskDeadlineInput } from "@/lib/task-deadlines";
 import { TaskCollaboratorMultiSelect } from "@/components/tasks/task-collaborator-multi-select";
 import { TaskFieldLabel } from "@/components/tasks/task-field-label";
@@ -65,6 +65,7 @@ function makeFormValues(task: ProjectTask): {
   stage: ProjectTask["stage"];
   deadlines: TaskDeadlineInput[];
   completed_area_m2: string;
+  include_in_productivity: boolean;
   progress_weight: string;
   completed_at: string;
   reviewer_ids: string[];
@@ -78,6 +79,7 @@ function makeFormValues(task: ProjectTask): {
     stage: task.stage,
     deadlines: toTaskDeadlineInputs(task.deadlines ?? []),
     completed_area_m2: task.completed_area_m2?.toString() ?? "",
+    include_in_productivity: task.include_in_productivity ?? true,
     progress_weight: task.progress_weight.toString(),
     completed_at: task.completed_at ?? "",
     reviewer_ids: getTaskReviewerIds(task),
@@ -223,7 +225,7 @@ export function TaskDetailsDrawer({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(canEditTaskFields
-          ? { ...values, deadlines: toTaskDeadlineInputs(values.deadlines), review_round_id: getActiveTaskReview(task)?.id, review_reviewer_id: getActiveTaskReview(task)?.reviewer_id }
+          ? { ...values, include_in_productivity: values.include_in_productivity === (task.include_in_productivity ?? true) ? undefined : values.include_in_productivity, deadlines: toTaskDeadlineInputs(values.deadlines), review_round_id: getActiveTaskReview(task)?.id, review_reviewer_id: getActiveTaskReview(task)?.reviewer_id }
           : { completed_at: values.completed_at }),
       });
       let result: unknown = null;
@@ -244,7 +246,7 @@ export function TaskDetailsDrawer({
         setSuccessMessage(t("taskChangesSaved"));
       } else {
         const errorResult = isTaskEditResponse(result) && !result.success ? result : null;
-        setFormError(errorResult?.formError ?? t("updateFailed"));
+        setFormError(errorResult?.fieldErrors?.include_in_productivity ? null : errorResult?.formError ?? t("updateFailed"));
         setFieldErrors(errorResult?.fieldErrors ?? {});
       }
     } catch {
@@ -454,6 +456,13 @@ export function TaskDetailsDrawer({
                     <DatePicker value={values.completed_at} disabled={isSaving} invalid={Boolean(fieldErrors.completed_at)} locale={locale} onValueChange={(completed_at) => setValues((current) => ({ ...current, completed_at }))} />
                   </FormField> : null}
                 </div>
+                {!isTaskFinished(task.status) ? <div className="mt-3">
+                  <label className="flex min-h-9 items-center gap-2 text-sm">
+                    <input type="checkbox" checked={values.include_in_productivity} disabled={isSaving} aria-describedby="task-edit-productivity-help" onChange={(event) => setValues((current) => ({ ...current, include_in_productivity: event.target.checked }))} className="size-4 shrink-0 accent-[var(--ui-action-primary)]" />
+                    <span>{t("includeInProductivity")}</span>
+                  </label>
+                  <p id="task-edit-productivity-help" role={fieldErrors.include_in_productivity ? "alert" : undefined} className="pl-6 text-xs text-[var(--ui-text-muted)]">{fieldErrors.include_in_productivity ? t("productivityAlreadyRecorded") : t("includeInProductivityHelp")}</p>
+                </div> : null}
                 <TaskDeadlineEditor className="mt-4 border-t-0 pt-0" deadlines={values.deadlines} disabled={isSaving} scheduledReview={Boolean(task.schedule)} error={fieldErrors.deadlines} locale={locale} onChange={(deadlines) => setValues((current) => ({ ...current, deadlines }))} statusLabel={statusLabel} />
               </section>
               <section aria-labelledby="task-edit-checklist" className="border-t border-[var(--ui-border-subtle)] pt-4">

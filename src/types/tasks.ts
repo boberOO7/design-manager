@@ -59,6 +59,7 @@ export type ProjectTask = Pick<
   | "production_completion"
   | "progress_weight"
 > & {
+  include_in_productivity?: TaskRow["include_in_productivity"];
   requires_review?: TaskRow["requires_review"];
   reviewer_id?: TaskRow["reviewer_id"];
   reviewer?: ProfileSummary | null;

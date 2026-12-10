@@ -4,6 +4,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import en from "../../messages/en.json";
+import uk from "../../messages/uk.json";
 import type { Database } from "../../src/types/database.types";
 
 const settings = z.object({ EQUIPMENT_TEST_SUPABASE_URL: z.url(), EQUIPMENT_TEST_SERVICE_KEY: z.string() }).parse(process.env);
@@ -17,8 +18,8 @@ const kyivToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", ye
 const accounts = ["admin", "employee"].map((role) => ({ role, id: "", email: `board-ui-${randomUUID()}@example.test`, password: `Ui-${randomUUID()}` }));
 function id(value: string) { return `'${z.uuid().parse(value)}'`; }
 function sql(statement: string) { return execFileSync("docker", ["exec", "-i", "supabase_db_design-manager", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], { input: statement, encoding: "utf8" }); }
-async function login(page: Page, index = 0) {
-  await page.context().addCookies([{ name: "studioflow-locale", value: "en", url: "http://127.0.0.1:3100" }]);
+async function login(page: Page, index = 0, locale: "en" | "uk" = "en") {
+  await page.context().addCookies([{ name: "studioflow-locale", value: locale, url: "http://127.0.0.1:3100" }]);
   await page.goto("/login"); await page.locator('input[type="email"]').fill(accounts[index].email); await page.locator('input[type="password"]').fill(accounts[index].password); await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
@@ -238,6 +239,60 @@ test('My Tasks inbox aligns metadata, styles filters, and switches task states',
   await expect(page).toHaveURL(`/projects/${projectId}?task=${taskId}`);
   drawer = page.getByRole('dialog', { name: en.Tasks.taskDetails });
   await expect(drawer.getByRole('heading', { name: taskTitle, exact: true })).toBeVisible();
+});
+
+test('task card metadata fits at 1280px in both density modes', async ({ page }) => {
+  const taskId = randomUUID();
+  const title = 'Розробити пакет креслень для інформаційної стійки';
+  try {
+    sql(`insert into public.tasks(id,project_id,title,stage,status,priority,assignee_id,created_by,manual_progress_override,production_completion)
+      values (${id(taskId)},${id(smallProjectId)},'${title}','stage_1','in_progress','normal',${id(accounts[0].id)},${id(accounts[0].id)},true,70);
+      insert into public.task_deadlines(task_id,target_status,due_date) values (${id(taskId)},'completed',('${kyivToday}'::date - 3));
+      insert into public.task_review_rounds(task_id,project_id,round_number,reviewer_id,submitted_at,completed_at,result,rework_comment)
+      values (${id(taskId)},${id(smallProjectId)},1,${id(accounts[1].id)},now() - interval '2 days',now() - interval '1 day','rework','Виправити креслення');`);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await login(page, 0, "uk");
+    await page.goto(`/projects/${smallProjectId}`);
+    await expect(stageContent(page).locator('[data-task-board-scroll] > div > section')).toHaveCount(5);
+    const task = card(page, title);
+    const labels = [
+      task.getByText('Task admin', { exact: true }),
+      task.getByText(uk.BoardTaskCard.manualProgress.replace('{percent}', '70'), { exact: true }),
+      task.getByText(uk.Tasks.due.split('{date}')[0]),
+      task.getByText(uk.Tasks.overdue, { exact: true }),
+      task.getByText(uk.Tasks.reviewReworkBadge, { exact: true }),
+      task.getByRole('img', { name: `${uk.Tasks.priority}: ${uk.Priority.normal}` }),
+    ];
+    const boardActions = page.getByRole('button', { name: 'Дії дошки' });
+    const density = page.getByRole('menuitemcheckbox', { name: 'Компактні картки' });
+    for (const compact of [false, true]) {
+      await boardActions.click();
+      if (compact) await density.click();
+      await expect(density).toHaveAttribute('aria-checked', String(compact));
+      await page.keyboard.press('Escape');
+
+      const bounds = await task.boundingBox();
+      if (!bounds) throw new Error('Expected a visible task card');
+      const boxes = [];
+      for (const label of labels) {
+        await expect(label).toBeVisible();
+        const box = await label.boundingBox();
+        if (!box) throw new Error('Expected visible task metadata');
+        expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+        expect(box.y).toBeGreaterThanOrEqual(bounds.y);
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+        expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+        for (const previous of boxes) {
+          const overlapX = Math.min(box.x + box.width, previous.x + previous.width) - Math.max(box.x, previous.x);
+          const overlapY = Math.min(box.y + box.height, previous.y + previous.height) - Math.max(box.y, previous.y);
+          expect(Math.min(overlapX, overlapY)).toBeLessThanOrEqual(0);
+        }
+        boxes.push(box);
+      }
+    }
+  } finally {
+    sql(`delete from public.tasks where id=${id(taskId)};`);
+  }
 });
 
 test('selection, bulk move, pointer and keyboard drag, and drawer survive remounting', async ({ page }) => {

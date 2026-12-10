@@ -21,6 +21,7 @@ export type ProjectTemplateTask = {
   priority: "low" | "normal" | "high" | "urgent";
   position: number;
   checklistTemplateId: string | null;
+  includeInProductivity?: boolean;
   expectedWorkdays: number | null;
   dependencyMode: ProjectTemplateDependencyMode;
   dependsOnIds: string[];

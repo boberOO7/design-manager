@@ -451,6 +451,7 @@ function templateTaskPayload(tasks: ProjectTemplateTask[]) {
   return ["stage_1", "stage_2", "stage_3", "stage_4"].flatMap((stage) => {
     const ordered = tasks.filter((task) => task.stage === stage).sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
     return ordered.map((task, index) => ({
+      id: task.id,
       stage: task.stage,
       title: task.title,
       priority: task.priority,

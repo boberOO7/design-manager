@@ -108,6 +108,10 @@ does not attest that a human accepted the preview.
 
 ## Known limitations and exclusions
 
+- **Task area inclusion.** Administrators set the flag in StudioFlow. MCP
+  statistics reflect the resulting recorded area. MCP template saves preserve
+  the flag on tasks referenced by their existing IDs.
+
 - **Project receipt distribution.** Project-wide balances and confirmed batches
   of existing receipts across currencies are available in StudioFlow. The MCP
   `allocate_finance_payment` tool continues to match one existing movement to

@@ -7468,6 +7468,7 @@ export type Database = {
           depends_on_positions: number[]
           expected_workdays: number | null
           id: string
+          include_in_productivity: boolean
           position: number
           priority: string
           stage: string
@@ -7482,6 +7483,7 @@ export type Database = {
           depends_on_positions?: number[]
           expected_workdays?: number | null
           id?: string
+          include_in_productivity?: boolean
           position: number
           priority?: string
           stage: string
@@ -7496,6 +7498,7 @@ export type Database = {
           depends_on_positions?: number[]
           expected_workdays?: number | null
           id?: string
+          include_in_productivity?: boolean
           position?: number
           priority?: string
           stage?: string
@@ -9205,6 +9208,7 @@ export type Database = {
           description: string | null
           due_date: string | null
           id: string
+          include_in_productivity: boolean
           manual_progress_override: boolean
           priority: string
           production_completion: number
@@ -9230,6 +9234,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          include_in_productivity?: boolean
           manual_progress_override?: boolean
           priority?: string
           production_completion?: number
@@ -9255,6 +9260,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          include_in_productivity?: boolean
           manual_progress_override?: boolean
           priority?: string
           production_completion?: number

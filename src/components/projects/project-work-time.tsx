@@ -28,7 +28,7 @@ export function ProjectWorkTimeSummary({
 
   return <span className={className}>
     {showTotal ? <span className="mb-2 block text-xl leading-tight font-semibold tabular-nums">{duration(minutes.taskMinutes + minutes.reviewMinutes)}</span> : null}
-    <span className="flex flex-wrap gap-x-4 gap-y-1.5 sm:gap-x-5">
+    <span data-work-time-metrics className="flex flex-wrap gap-x-4 gap-y-1.5 sm:gap-x-5">
       {metrics.map(({ label, icon: Icon, value, color }) => <span key={label} className="inline-flex flex-col whitespace-nowrap sm:min-w-24">
         <span className="flex items-center gap-1.5 text-xs leading-4 font-normal text-[var(--ui-text-secondary)]"><Icon className="size-3 shrink-0" aria-hidden="true" />{label}</span>
         <span className={`text-base leading-5 tabular-nums ${value ? `font-semibold ${color}` : "font-medium text-[var(--ui-text-secondary)]"}`}>{duration(value)}</span>

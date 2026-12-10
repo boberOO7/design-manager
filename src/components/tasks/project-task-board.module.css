@@ -1,3 +1,47 @@
+.boardHelp {
+  --board-help-offset: -3px;
+  z-index: 70;
+  width: min(28rem, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-popover);
+}
+.boardHelp[data-side="top"] { --board-help-offset: 3px; }
+.boardHelp[data-state="open"] { animation: boardHelpEnter 180ms ease-out; }
+.boardHelp[data-state="closed"] { pointer-events: none; animation: boardHelpExit 120ms ease-in; }
+@keyframes boardHelpEnter {
+  from { opacity: 0.85; transform: translateY(var(--board-help-offset)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes boardHelpExit {
+  to { opacity: 0; transform: translateY(var(--board-help-offset)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boardHelp[data-state] { animation: none; }
+}
+.boardHelpKey {
+  display: inline-flex;
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding-inline: 0.375rem;
+  border: 1px solid var(--ui-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+.board { container: task-board / inline-size; }
 .stagePanel { background: var(--ui-surface-subtle); }
 .stageHeader { position: relative; isolation: isolate; border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0; background: var(--ui-surface-muted); }
 .stageHeader[data-stage-expanded="false"] { border-radius: var(--ui-radius-panel); }
@@ -5,15 +49,42 @@
 .stageMetrics { display: flex; min-width: 0; align-items: start; gap: 16px; padding-block: 6px; }
 .stageWorkTime { min-width: 0; }
 @media (width >= 768px) {
-  .stageHeading { flex-basis: 11.5rem; }
-  .stageMetrics[data-show-progress="true"] { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .stageHeading { flex-basis: max-content; min-width: min(11.5rem, 25%); }
+  .stageMetrics { min-width: min-content; }
+  .stageMetrics[data-show-progress="true"] { display: grid; grid-template-columns: 4.5rem minmax(min-content, 1fr); }
   .stageMetrics[data-show-progress="true"] .stageWorkTime { grid-column: 2; }
+}
+@container task-board (width >= 44rem) {
+  .stageList {
+    display: grid;
+    grid-template-columns: [heading] fit-content(40%) [progress] max-content [work] max-content [review] max-content [count] minmax(max-content, 1fr) [actions] max-content;
+  }
+  .stagePanel, .stageHeader { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0; }
+  .stageHeader { column-gap: 0; }
+  .stageHeader + * { grid-column: 1 / -1; contain: inline-size; }
+  .stageHeading { grid-column: heading; min-width: 0; flex-wrap: wrap; row-gap: 0; padding-inline-end: 0.75rem; }
+  .stageMetrics[data-show-progress], .stageWorkTime, .stageWorkTime [data-work-time-metrics] { display: contents; }
+  .stageProgress, .stageWorkTime [data-work-time-metrics] > span { position: relative; z-index: 1; }
+  .stageProgress { grid-column: progress; padding-block: 0.375rem; padding-inline-end: 1rem; }
+  .stageWorkTime [data-work-time-metrics] > :first-child { grid-column: work; padding-inline-end: 1.25rem; }
+  .stageWorkTime [data-work-time-metrics] > :last-child { grid-column: review; }
+  .stageCount { grid-column: count; margin-inline: 0.5rem; justify-self: end; }
+  .stageHeaderActions { grid-column: actions; justify-self: end; }
 }
 .columnSurface {
   background: color-mix(in srgb, var(--ui-surface-muted) 70%, var(--ui-surface-strong));
   border-color: color-mix(in srgb, var(--ui-border) 60%, var(--ui-border-strong));
 }
 .taskCard { --board-card-surface: var(--ui-surface); background: var(--board-card-surface); }
+.cardMetadata { display: flex; flex-direction: column; gap: 0.375rem 0.5rem; margin-top: 0.5rem; }
+.compactCardMetadata { flex-flow: row wrap; align-items: center; margin-top: 0.375rem; }
+.cardPeopleAndProgress, .cardFooter { display: flex; min-width: 0; max-width: 100%; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; }
+.compactCardMetadata > * { flex: 1 1 auto; }
+.cardPeopleAndProgress { flex-wrap: wrap; }
+.cardPeople { display: flex; flex: 1 1 auto; min-width: 0; max-width: 100%; align-items: center; gap: 0.375rem; }
+.cardProgress { max-width: 100%; margin-inline-start: auto; text-align: end; overflow-wrap: anywhere; }
+.cardBadges { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.cardBadges > * { max-width: 100%; overflow-wrap: anywhere; }
 .desktopTaskCard:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .globalTaskCreate { display: contents; }
 .stageToggleIcon { display: none; }
@@ -39,7 +110,7 @@
   .boardHeader > :first-child { min-width: 0; }
   .boardHeaderActions { flex-shrink: 0; flex-wrap: nowrap; gap: 0; }
   .boardHeaderActions > button { width: 44px; height: 44px; }
-  .boardInstructions, .board .variantSwitch, .globalTaskCreate > button { display: none; }
+  .board .variantSwitch, .globalTaskCreate > button { display: none; }
   .board .stageHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; padding: 2px 8px; }
   .stageHeading { flex-wrap: wrap; column-gap: 4px; row-gap: 0; }
   .stageHeading > button { display: flex; min-height: 44px; min-width: 0; align-items: center; gap: 4px; padding: 8px 0; font-size: 14px; line-height: 20px; }
