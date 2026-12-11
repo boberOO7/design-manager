@@ -6953,9 +6953,11 @@ export type Database = {
           created_at: string
           credited_area_m2: number
           direction_id: string | null
+          effective_area_m2: number | null
           id: string
           productivity_role: string | null
           project_id: string
+          redistributed_area_m2: number
           source_area_m2: number | null
           source_coefficient: number | null
           source_components: Json | null
@@ -6975,9 +6977,11 @@ export type Database = {
           created_at?: string
           credited_area_m2: number
           direction_id?: string | null
+          effective_area_m2?: number | null
           id?: string
           productivity_role?: string | null
           project_id: string
+          redistributed_area_m2?: number
           source_area_m2?: number | null
           source_coefficient?: number | null
           source_components?: Json | null
@@ -6997,9 +7001,11 @@ export type Database = {
           created_at?: string
           credited_area_m2?: number
           direction_id?: string | null
+          effective_area_m2?: number | null
           id?: string
           productivity_role?: string | null
           project_id?: string
+          redistributed_area_m2?: number
           source_area_m2?: number | null
           source_coefficient?: number | null
           source_components?: Json | null

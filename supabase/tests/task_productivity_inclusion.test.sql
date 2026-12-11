@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(41);
+select plan(45);
 
 create function pg_temp.fid(n integer) returns uuid language sql immutable as $$
   select ('9b000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -133,11 +133,27 @@ select ok((select area_excluded and voided_at is null from public.productivity_a
 select ok(exists(select 1 from public.project_activity where entity_id=pg_temp.fid(30)
   and actor_id=pg_temp.fid(10) and changes#>>'{include_in_productivity,to}'='false'),
   'the correction is recorded with its administrator actor');
+select is((select effective_area_m2 from public.productivity_attributions where task_id=pg_temp.fid(31)),
+  20::numeric, 'the sole included completion receives the excluded share');
 select pg_temp.edit_task((select id from public.tasks where project_id=pg_temp.fid(20) and title='Copy of client support'),'stage_1',true);
 select is((select w.area_m2 from public.get_direction_productivity_workload(array[pg_temp.fid(20)]) w
-  join public.tasks t on t.id=w.task_id where t.title='Copy of client support'),0::numeric,
-  'historical exclusions leave existing stage reservations intact');
-delete from public.tasks where project_id=pg_temp.fid(20) and title='Copy of client support';
+  join public.tasks t on t.id=w.task_id where t.title='Copy of client support'),5::numeric,
+  'an open included task shares the released area with the completed task');
+update public.tasks set assignee_id=pg_temp.fid(11) where project_id=pg_temp.fid(20) and title='Copy of client support';
+update public.tasks set status='completed' where project_id=pg_temp.fid(20) and title='Copy of client support';
+select is((select a.effective_area_m2 from public.productivity_attributions a join public.tasks t on t.id=a.task_id
+  where t.project_id=pg_temp.fid(20) and t.title='Copy of client support'),5::numeric,
+  'the pending share is awarded once and matches workload');
+select public.update_task_details_with_collaborators(pg_temp.fid(30),'{"include_in_productivity":true}');
+select is((select a.effective_area_m2 from public.productivity_attributions a join public.tasks t on t.id=a.task_id
+  where t.project_id=pg_temp.fid(20) and t.title='Copy of client support'),0::numeric,
+  're-enabling the donor reclaims the transferred area even after another task completes');
+select is((select sum(effective_area_m2) from public.productivity_attributions where project_id=pg_temp.fid(20) and voided_at is null),
+  20::numeric, 'the allocation never spends the released area twice');
+select public.update_task_details_with_collaborators(
+  (select id from public.tasks where project_id=pg_temp.fid(20) and title='Copy of client support'),
+  '{"include_in_productivity":false}');
+select public.update_task_details_with_collaborators(pg_temp.fid(30),'{"include_in_productivity":false}');
 
 select lives_ok($$select public.update_task_correction(pg_temp.fid(30),'cancel_completion')$$,
   'admin can reopen an excluded completed design task');
@@ -183,10 +199,11 @@ create function pg_temp.payroll_period() returns jsonb language sql as $$
 $$;
 select public.update_task_details_with_collaborators(pg_temp.fid(31),'{"include_in_productivity":false}');
 set constraints finance_piecework_attribution_refresh immediate;
-select is((pg_temp.payroll_period()->'current'->>'area')::numeric,10::numeric,
-  'the live payroll basis excludes completed-task area');
-select is((select amount from public.finance_expected_items where id=(pg_temp.payroll_period()->>'expectedItemId')::uuid),
-  1000::numeric,'the deferred refresh updates the unconfirmed payout');
+select is((pg_temp.payroll_period()->'current'->>'area')::numeric,20::numeric,
+  'the live payroll basis uses the redistributed area');
+select results_eq(
+  $$select (source->>'area')::numeric from jsonb_array_elements(pg_temp.payroll_period()->'current'->'sources') source$$,
+  $$values (20::numeric)$$,'only the eligible completion funds the draft payout');
 select public.update_task_details_with_collaborators(pg_temp.fid(31),'{"include_in_productivity":true}');
 select public.confirm_finance_payroll_earning(pg_temp.fid(1),pg_temp.fid(51),jsonb_build_object(
   'obligationId',pg_temp.payroll_period()->>'obligationId','revision',0,'digest',pg_temp.payroll_period()->'current'->>'digest',

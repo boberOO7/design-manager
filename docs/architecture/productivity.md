@@ -104,9 +104,14 @@ rows without `voided_at`.
   completed tasks. Before first completion it excludes the task from allocation
   and the completion records zero area. After completion the exclusion is
   recorded on the attribution and applies to Leaderboard totals and the live
-  piecework basis. Completion counts, frozen area, attribution dates and stage
-  reservations are preserved. Re-enabling restores only the recorded amount.
-  The exclusion survives reopening and deletion. Confirmed payroll revisions
+  piecework basis. Completion counts, original area and attribution dates are
+  preserved. For pooled `initial` and `final` roles, an explicit toggle distributes
+  excluded original area equally among eligible tasks still in the same
+  direction and role, including recorded and pending work. Any share for pending tasks is awarded
+  as those tasks finish; actual-task-area visualization has no shared allowance.
+  The effective credit is the original plus the redistributed share, or zero
+  for excluded rows. Re-enabling recomputes the released pool. Exclusion and
+  redistribution survive reopening and deletion. Confirmed payroll revisions
   and recorded payments use the existing Finance confirmation workflow.
 - Unassigned productivity-bearing completion is allowed only where current
   database rules can safely create no contributor attribution; assigned work

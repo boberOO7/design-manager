@@ -106,7 +106,7 @@ does not attest that a human accepted the preview.
 | Finance and project proposals · separate read/write scopes | `finance_balances`, `finance_movements`, `finance_expected_items`, `finance_actuals`, `finance_budgets`, `finance_saved_forecasts`, `finance_project_reports`, `finance_recognized_profitability`, `finance_payment_availability`, `project_proposals`, `calculate_project_proposal` | `record_finance_movement`, `save_finance_expected_item`, `cancel_finance_project_expectation`, `record_finance_expected_payment`, `allocate_finance_payment`, `transfer_finance_funds`, `reverse_finance_movement`, `create_project_proposal` |
 | Action lifecycle · current write grant | `get_action_status` returns a recorded outcome for an intent from the same grant. | Prepared actions use `execute_action` or `cancel_action` with the saved intent ID and fingerprint. The MCP App presents the preview and recorded result in the client. These calls express delegated authority and do not attest to human confirmation. |
 
-Administrator productivity reads respect task-level area exclusions while
+Administrator productivity reads reflect exclusions and redistributed area while
 preserving completion counts. The task-area inclusion setting is managed in
 StudioFlow and is outside the `edit_task` write contract.
 
