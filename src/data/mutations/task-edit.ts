@@ -9,8 +9,14 @@ import { createClient } from "@/lib/supabase/server";
 import { getProjectTaskStage } from "@/data/queries/project-stage-columns";
 import { canWorkOnTaskInProject } from "@/lib/project-lifecycle";
 import type { TaskEditMutationResult } from "@/lib/task-status-mutation";
-import { taskBulkPriorityPayloadSchema, taskCompletionDateEditSchema, taskEditSchema } from "@/lib/validation/task";
+import { completedTaskAccountingEditSchema, taskBulkPriorityPayloadSchema, taskEditSchema } from "@/lib/validation/task";
 import type { TaskUpdate } from "@/types/tasks";
+
+function revalidateAccountingViews() {
+  revalidatePath("/statistics");
+  revalidatePath("/team/[userId]", "page");
+  revalidatePath("/finance", "layout");
+}
 
 export async function updateTaskDetailsMutation(
   taskId: string,
@@ -83,7 +89,7 @@ export async function updateTaskDetailsMutation(
 
   if (error) {
     if (error.message === "task_productivity_locked") {
-      return { success: false, formError: "The area setting is locked after completion is recorded.", fieldErrors: { include_in_productivity: error.message } };
+      return { success: false, formError: "Cancelled tasks are not eligible for area changes.", fieldErrors: { include_in_productivity: error.message } };
     }
     console.error("Unable to update task details", error);
     return { success: false, formError: "The task could not be updated. Please try again." };
@@ -93,6 +99,7 @@ export async function updateTaskDetailsMutation(
   revalidatePath("/dashboard");
   revalidatePath(`/projects/${authorization.task.project_id}`);
   revalidatePath("/my-tasks");
+  if (parsed.data.include_in_productivity !== undefined || parsed.data.completed_at) revalidateAccountingViews();
 
   try {
     const task = await getProjectTaskById(authorization.task.id);
@@ -106,16 +113,20 @@ export async function updateTaskDetailsMutation(
   }
 }
 
-export async function updateTaskCompletionDateMutation(
+export async function updateCompletedTaskAccountingMutation(
   taskId: string,
   input: unknown,
 ): Promise<TaskEditMutationResult> {
-  const parsed = taskCompletionDateEditSchema.safeParse(input);
+  const parsed = completedTaskAccountingEditSchema.safeParse(input);
   if (!parsed.success) {
+    const { completed_at, include_in_productivity } = parsed.error.flatten().fieldErrors;
     return {
       success: false,
       formError: "Please correct the highlighted fields.",
-      fieldErrors: { completed_at: "Enter a valid completion date." },
+      fieldErrors: {
+        ...(completed_at?.[0] ? { completed_at: completed_at[0] } : {}),
+        ...(include_in_productivity?.[0] ? { include_in_productivity: include_in_productivity[0] } : {}),
+      },
     };
   }
 
@@ -123,35 +134,37 @@ export async function updateTaskCompletionDateMutation(
     getActiveStudioAdmin(),
     getTaskForStatusUpdate(taskId),
   ]).catch((error: unknown) => {
-    console.error("Unable to verify task completion date authorization", error);
+    console.error("Unable to verify completed task accounting authorization", error);
     return null;
   });
   if (!verification) return { success: false, formError: "The task could not be verified." };
   const [adminMembership, task] = verification;
   if (!adminMembership || !task || task.project.studio_id !== adminMembership.studio_id) {
-    return { success: false, formError: "Only active studio administrators can edit task completion dates." };
+    return { success: false, formError: "Only active studio administrators can edit completed task accounting." };
   }
   if (task.project.status === "archived" || task.project.archived_at) {
     return { success: false, formError: "Archived project tasks are read-only." };
   }
   if (task.status !== "completed") {
-    return { success: false, formError: "Only completed tasks may have a completion date." };
+    return { success: false, formError: "This correction requires a completed task." };
   }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_task_details_with_collaborators", {
     p_task_id: task.id,
-    p_task: { completed_at: parsed.data.completed_at },
+    p_task: parsed.data,
   });
   if (error) {
-    console.error("Unable to update task completion date", error);
-    return { success: false, formError: "The task completion date could not be updated. Please try again." };
+    console.error("Unable to update completed task accounting", error);
+    return { success: false, formError: "The completed task could not be updated. Please try again." };
   }
 
   revalidatePath("/leaderboard");
   revalidatePath("/projects");
   revalidatePath("/dashboard");
   revalidatePath("/my-tasks");
+  revalidatePath(`/projects/${task.project_id}`);
+  revalidateAccountingViews();
 
   const updatedTask = await getProjectTaskById(task.id);
   if (!updatedTask) return { success: false, formError: "The task was updated, but could not be refreshed. Please refresh the page." };

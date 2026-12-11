@@ -157,6 +157,18 @@ describe("task details drawer contract", () => {
     expect(uk.Tasks.completionDate).toBe("Дата завершення");
   });
 
+  it("shows area inclusion in both completed-task edit modes and sends an accounting-only correction", async () => {
+    const source = await readFile(drawerPath, "utf8");
+    const restricted = source.slice(source.indexOf('aria-labelledby="task-edit-completion-date"'), source.indexOf('aria-labelledby="task-edit-main-information"'));
+    const planning = source.slice(source.indexOf('aria-labelledby="task-edit-planning"'), source.indexOf('aria-labelledby="task-edit-checklist"'));
+
+    expect(restricted).toContain("{productivitySetting}");
+    expect(planning).toContain("{productivitySetting}");
+    expect(source).toContain('canManageTasks && task.status === "completed" && projectStatus !== "archived"');
+    expect(source).toContain('accountingOnly ? `${endpoint}/completion-date` : endpoint');
+    expect(source).toContain('{ completed_at: values.completed_at === original.completed_at ? undefined : values.completed_at, include_in_productivity: updatedInclusion }');
+  });
+
   it("keeps active deadline rows aligned, grows descriptions, and summarizes collaborators in details", async () => {
     const source = await readFile(drawerPath, "utf8");
     const deadlineSummary = source.slice(source.indexOf("function TaskDeadlineSummary"), source.indexOf("function AutoGrowingTextarea"));

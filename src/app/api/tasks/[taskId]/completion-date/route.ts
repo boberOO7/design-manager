@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { updateTaskCompletionDateMutation } from "@/data/mutations/task-edit";
+import { updateCompletedTaskAccountingMutation } from "@/data/mutations/task-edit";
 
 export async function PATCH(
   request: Request,
@@ -13,6 +13,6 @@ export async function PATCH(
   }
 
   const { taskId } = await params;
-  const result = await updateTaskCompletionDateMutation(taskId, body);
+  const result = await updateCompletedTaskAccountingMutation(taskId, body);
   return NextResponse.json(result, { status: result.success ? 200 : 400 });
 }

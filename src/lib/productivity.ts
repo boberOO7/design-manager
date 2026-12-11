@@ -70,6 +70,7 @@ export type ProductivityAttribution = {
   contributor_name: string;
   contributor_job_title: string;
   credited_area_m2: number | string;
+  area_excluded?: boolean;
   source_type: "task" | "project_fallback";
   task_stage?: TaskStage | null;
 };
@@ -278,11 +279,11 @@ export function projectProductivityLeaderboard(
   });
 }
 
-/** Keep task attribution eligibility intact while excluding only configured project area. */
+/** Preserve completion counts when the task or its project excludes area. */
 export function selectLeaderboardAttributions<T extends ProductivityAttribution & { project_id: string }>(
   attributions: T[], excludedProjectIds: ReadonlySet<string>,
 ): T[] {
-  return attributions.map((attribution) => excludedProjectIds.has(attribution.project_id)
+  return attributions.map((attribution) => attribution.area_excluded || excludedProjectIds.has(attribution.project_id)
     ? { ...attribution, credited_area_m2: 0 }
     : attribution);
 }

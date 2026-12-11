@@ -132,9 +132,10 @@ export const taskEditSchema = z.object({
   review_reviewer_id: z.uuid().optional(),
 }).strict().refine(value => Boolean(value.review_round_id) === Boolean(value.review_reviewer_id), "Provide the current review round and reviewer together");
 
-export const taskCompletionDateEditSchema = z.object({
-  completed_at: dateSchema,
-}).strict();
+export const completedTaskAccountingEditSchema = z.object({
+  completed_at: dateSchema.optional(),
+  include_in_productivity: z.boolean().optional(),
+}).strict().refine(value => value.completed_at !== undefined || value.include_in_productivity !== undefined);
 
 export const taskProductionProgressSchema = z.object({
   production_completion: z.coerce.number().finite("Enter a valid percentage").min(0).max(100),

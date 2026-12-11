@@ -6945,6 +6945,7 @@ export type Database = {
       }
       productivity_attributions: {
         Row: {
+          area_excluded: boolean
           completed_at: string
           contributor_id: string
           contributor_job_title: string
@@ -6966,6 +6967,7 @@ export type Database = {
           voided_at: string | null
         }
         Insert: {
+          area_excluded?: boolean
           completed_at?: string
           contributor_id: string
           contributor_job_title: string
@@ -6987,6 +6989,7 @@ export type Database = {
           voided_at?: string | null
         }
         Update: {
+          area_excluded?: boolean
           completed_at?: string
           contributor_id?: string
           contributor_job_title?: string

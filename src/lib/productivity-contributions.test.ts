@@ -50,6 +50,16 @@ const ledger: Fixture[] = [
 ];
 
 describe("Leaderboard contribution selector", () => {
+  it("keeps an excluded completion in the count and removes its area from the breakdown", () => {
+    const recorded = row("excluded-task", "2026-05-02T10:00:00.000Z", 12, { area_excluded: true });
+    const selected = selectLeaderboardAttributions([recorded], new Set());
+
+    expect(projectProductivityLeaderboard(selected, members).find((entry) => entry.user_id === "ada"))
+      .toMatchObject({ completed_area_m2: 0, completed_tasks: 1 });
+    expect(projectProductivityContributions(selected, members, new Map(), new Map()).ada).toBeUndefined();
+    expect(recorded.credited_area_m2).toBe(12);
+  });
+
   it("uses the current title when available and preserves the snapshot for deleted tasks", () => {
     const contributions = projectProductivityContributions([
       row("renamed", "2026-05-01T10:00:00.000Z", 10, { task_title: "Original name" }),

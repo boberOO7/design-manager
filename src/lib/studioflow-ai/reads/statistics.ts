@@ -199,7 +199,7 @@ async function loadAttributions(
 ) {
   const loadPage = (offset: number) => {
     let query = client.from("productivity_attributions")
-      .select("id,project_id,task_id,contributor_id,contributor_name,contributor_job_title,credited_area_m2,source_type,task_stage,completed_at")
+      .select("id,project_id,task_id,contributor_id,contributor_name,contributor_job_title,credited_area_m2,source_type,task_stage,completed_at,area_excluded")
       .eq("studio_id", studioId).is("voided_at", null);
     if (bounds) query = query.gte("completed_at", bounds.start).lt("completed_at", bounds.end);
     if (userId) query = query.eq("contributor_id", userId);

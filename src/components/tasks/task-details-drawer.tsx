@@ -17,7 +17,7 @@ import { TaskPriorityIcon, taskPrioritySelectItem, taskStatusSelectItem } from "
 import type { AssignableProjectMember } from "@/data/queries/project-members";
 import { isValidChecklistWeightInput } from "@/lib/checklist-interaction";
 import { getChecklistAutosaveStore, type ChecklistChange } from "@/lib/checklist-autosave";
-import { BOARD_COLUMNS, canEditTaskDetails, canEditTaskWork, getOptimisticTaskForStatus, isTaskFinished, isTaskStatus } from "@/lib/tasks";
+import { BOARD_COLUMNS, canEditTaskDetails, canEditTaskWork, getOptimisticTaskForStatus, isTaskStatus } from "@/lib/tasks";
 import { getTaskDeadlinePresentation, toTaskDeadlineInputs, type TaskDeadlineInput } from "@/lib/task-deadlines";
 import { TaskCollaboratorMultiSelect } from "@/components/tasks/task-collaborator-multi-select";
 import { TaskFieldLabel } from "@/components/tasks/task-field-label";
@@ -158,8 +158,8 @@ export function TaskDetailsDrawer({
   const currentStatusDurationLabel = currentStatusDuration === null ? null : currentStatusDuration.days === 0 && currentStatusDuration.hours === 0 ? t("statusDurationUnderHour") : currentStatusDuration.days === 0 ? t("statusDurationHours", { count: currentStatusDuration.hours }) : t("statusDurationDaysHours", { days: currentStatusDuration.days, hours: currentStatusDuration.hours });
 
   const canEditTaskFields = canEditTaskDetails({ isAdmin: canManageTasks, isProjectReadOnly });
-  const canEditCompletionDate = canManageTasks && task.status === "completed" && projectStatus !== "archived";
-  const canEdit = canEditTaskFields || canEditCompletionDate;
+  const canEditCompletionAccounting = canManageTasks && task.status === "completed" && projectStatus !== "archived";
+  const canEdit = canEditTaskFields || canEditCompletionAccounting;
   const canUpdateStatus = task.status !== "completed" && !isProjectReadOnly
     && (canManageTasks || task.assignee_id === currentUserId);
   const canEditWork = canEditTaskWork({ assigneeId: task.assignee_id, currentUserId, isAdmin: canManageTasks, isProjectReadOnly, status: task.status });
@@ -215,18 +215,29 @@ export function TaskDetailsDrawer({
   }
 
   async function saveTaskDetails() {
+    if (canEditCompletionAccounting && !isDirty) {
+      setIsEditing(false);
+      setShowDiscardPrompt(false);
+      return;
+    }
     setIsSaving(true);
     setFormError(null);
     setFieldErrors({});
     setSuccessMessage(null);
 
     try {
-      const response = await fetch(canEditTaskFields ? `/api/tasks/${encodeURIComponent(task.id)}` : `/api/tasks/${encodeURIComponent(task.id)}/completion-date`, {
+      const original = makeFormValues(task);
+      const updatedInclusion = values.include_in_productivity === original.include_in_productivity ? undefined : values.include_in_productivity;
+      const accountingOnly = canEditCompletionAccounting && (!canEditTaskFields || JSON.stringify({
+        ...values, completed_at: original.completed_at, include_in_productivity: original.include_in_productivity,
+      }) === JSON.stringify(original));
+      const endpoint = `/api/tasks/${encodeURIComponent(task.id)}`;
+      const response = await fetch(accountingOnly ? `${endpoint}/completion-date` : endpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(canEditTaskFields
-          ? { ...values, include_in_productivity: values.include_in_productivity === (task.include_in_productivity ?? true) ? undefined : values.include_in_productivity, deadlines: toTaskDeadlineInputs(values.deadlines), review_round_id: getActiveTaskReview(task)?.id, review_reviewer_id: getActiveTaskReview(task)?.reviewer_id }
-          : { completed_at: values.completed_at }),
+        body: JSON.stringify(accountingOnly
+          ? { completed_at: values.completed_at === original.completed_at ? undefined : values.completed_at, include_in_productivity: updatedInclusion }
+          : { ...values, include_in_productivity: updatedInclusion, deadlines: toTaskDeadlineInputs(values.deadlines), review_round_id: getActiveTaskReview(task)?.id, review_reviewer_id: getActiveTaskReview(task)?.reviewer_id }),
       });
       let result: unknown = null;
       try {
@@ -362,6 +373,13 @@ export function TaskDetailsDrawer({
     }
   }
 
+  const productivitySetting = task.status !== "cancelled" ? <div className="mt-3">
+    <label className="flex min-h-9 items-center gap-2 text-sm">
+      <input type="checkbox" checked={values.include_in_productivity} disabled={isSaving} aria-describedby="task-edit-productivity-help" aria-invalid={Boolean(fieldErrors.include_in_productivity)} onChange={(event) => setValues((current) => ({ ...current, include_in_productivity: event.target.checked }))} className="size-4 shrink-0 accent-[var(--ui-action-primary)]" />
+      <span>{t("includeInProductivity")}</span>
+    </label>
+    <p id="task-edit-productivity-help" role={fieldErrors.include_in_productivity ? "alert" : undefined} className="pl-6 text-xs text-[var(--ui-text-muted)]">{t(fieldErrors.include_in_productivity ? "productivityChangeFailed" : task.status === "completed" ? "completedTaskProductivityHelp" : "includeInProductivityHelp")}</p>
+  </div> : null;
   const reviewSection = <TaskReviewSection task={task} canManageTasks={canManageTasks} currentUserId={currentUserId} isEditing={isEditing} isReadOnly={isProjectReadOnly} disabled={isSaving} reviewerIds={values.reviewer_ids} onReviewersChange={(reviewer_ids) => setValues((current) => ({ ...current, reviewer_ids }))} className={isEditing ? "mt-3 border-b-0 border-t border-[var(--ui-border-subtle)] pt-3 pb-0" : undefined} fieldError={fieldErrors.reviewer_ids} onPendingChange={setIsSaving} onUpdated={(updatedTask, updatedProjectStatus) => {
     onTaskUpdated(updatedTask);
     checklistStore.seed(updatedTask);
@@ -408,6 +426,7 @@ export function TaskDetailsDrawer({
                     <DatePicker value={values.completed_at} disabled={isSaving} invalid={Boolean(fieldErrors.completed_at)} locale={locale} onValueChange={(completed_at) => setValues((current) => ({ ...current, completed_at }))} />
                   </FormField>
                 </div>
+                {productivitySetting}
               </section> : null}
               {canEditTaskFields ? <>
               <section aria-labelledby="task-edit-main-information">
@@ -456,13 +475,7 @@ export function TaskDetailsDrawer({
                     <DatePicker value={values.completed_at} disabled={isSaving} invalid={Boolean(fieldErrors.completed_at)} locale={locale} onValueChange={(completed_at) => setValues((current) => ({ ...current, completed_at }))} />
                   </FormField> : null}
                 </div>
-                {!isTaskFinished(task.status) ? <div className="mt-3">
-                  <label className="flex min-h-9 items-center gap-2 text-sm">
-                    <input type="checkbox" checked={values.include_in_productivity} disabled={isSaving} aria-describedby="task-edit-productivity-help" onChange={(event) => setValues((current) => ({ ...current, include_in_productivity: event.target.checked }))} className="size-4 shrink-0 accent-[var(--ui-action-primary)]" />
-                    <span>{t("includeInProductivity")}</span>
-                  </label>
-                  <p id="task-edit-productivity-help" role={fieldErrors.include_in_productivity ? "alert" : undefined} className="pl-6 text-xs text-[var(--ui-text-muted)]">{fieldErrors.include_in_productivity ? t("productivityAlreadyRecorded") : t("includeInProductivityHelp")}</p>
-                </div> : null}
+                {productivitySetting}
                 <TaskDeadlineEditor className="mt-4 border-t-0 pt-0" deadlines={values.deadlines} disabled={isSaving} scheduledReview={Boolean(task.schedule)} error={fieldErrors.deadlines} locale={locale} onChange={(deadlines) => setValues((current) => ({ ...current, deadlines }))} statusLabel={statusLabel} />
               </section>
               <section aria-labelledby="task-edit-checklist" className="border-t border-[var(--ui-border-subtle)] pt-4">
