@@ -6962,6 +6962,7 @@ export type Database = {
           studio_id: string
           task_id: string | null
           task_stage: string | null
+          task_title: string | null
           voided_at: string | null
         }
         Insert: {
@@ -6982,6 +6983,7 @@ export type Database = {
           studio_id: string
           task_id?: string | null
           task_stage?: string | null
+          task_title?: string | null
           voided_at?: string | null
         }
         Update: {
@@ -7002,6 +7004,7 @@ export type Database = {
           studio_id?: string
           task_id?: string | null
           task_stage?: string | null
+          task_title?: string | null
           voided_at?: string | null
         }
         Relationships: [

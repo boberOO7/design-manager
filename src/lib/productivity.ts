@@ -80,6 +80,7 @@ export type ProductivityContributionAttribution = CompletedProductivityAttributi
   id: string;
   project_id: string;
   task_id: string | null;
+  task_title?: string | null;
 };
 
 export type ProductivityProjectContribution = {
@@ -307,7 +308,7 @@ export function projectProductivityContributions(
     project.completed_area_m2 += area;
     project.records.push({
       id: attribution.id,
-      task_title: attribution.task_id ? taskTitles.get(attribution.task_id) ?? null : null,
+      task_title: attribution.task_id ? taskTitles.get(attribution.task_id) ?? attribution.task_title ?? null : null,
       task_stage: attribution.task_stage ?? null,
       source_type: attribution.source_type,
       completed_at: attribution.completed_at,

@@ -59,6 +59,9 @@ rows without `voided_at`.
   and ledger. It neither duplicates credit nor shifts earned area between months.
 - Contributor ID, name, and professional title are snapshots. They are not
   foreign keys whose later deletion or membership change rewrites history.
+- The ledger retains the task title at completion. The Leaderboard uses the
+  current title when available and the snapshot for historical detail. Older
+  credits without a recoverable title use a generic history label.
 - Task and project deletion do not erase completed-work history or release earned
   production allowance. Reusing a historical task UUID in another project is rejected.
   Studio deletion is the tenant-wide deletion boundary.
@@ -80,6 +83,11 @@ rows without `voided_at`.
   separately. Design shares use the full equivalent area, including components.
   There is deliberately no
   combined cap that consumes visualization credit from design work.
+- Facade gives `initial` design and `final` drawings separate allowances of 100%
+  of the direction's equivalent area, including components. A Facade template
+  containing only the first two work stages creates them as `initial` and
+  `final`. Without a template those two roles come first, followed by a
+  `visualization` stage that retains task-area credit.
 - Multiple stages with the same direction/role share one allowance. On first
   completion, remaining allowance after latest historical task snapshots
   (including reopened/deleted tasks) is divided equally among current noncancelled

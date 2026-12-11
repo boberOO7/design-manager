@@ -95,7 +95,13 @@ async function prepareCreate(request: z.infer<typeof createRequest>, actor: Doma
     stage_4: "equal",
   } as const;
   const stageKinds = { stage_1: "work", stage_2: "work", stage_3: "work", stage_4: "additional" } as const;
-  const productivityRoles = { stage_1: "initial", stage_2: "visualization", stage_3: "final", stage_4: "none" } as const;
+  const isFacade = request.kind === "facade";
+  const productivityRoles = {
+    stage_1: "initial",
+    stage_2: isFacade ? "final" : "visualization",
+    stage_3: isFacade ? "visualization" : "final",
+    stage_4: "none",
+  } as const;
   const stageWeights = { stage_1: 1, stage_2: 2, stage_3: 2, stage_4: 1 } as const;
   const startOrder = Math.max(0, ...stagesResult.data.map((row) => row.display_order)) + 1;
   const newStages = (["stage_1", "stage_2", "stage_3", "stage_4"] as const).map((stage, index) => ({

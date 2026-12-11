@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 
 const menuPath = new URL("./leaderboard-bonus-menu.tsx", import.meta.url);
 
-describe("leaderboard admin action menu", () => {
+describe("leaderboard admin settings", () => {
   it("keeps bonus configuration without exposing a leaderboard visibility toggle", async () => {
     const source = await readFile(menuPath, "utf8");
 
-    expect(source).toContain('t("configureBonuses")');
+    expect(source).toContain('t("openSettings")');
     expect(source).not.toContain('rpc("set_leaderboard_employee_visibility"');
     expect(source).not.toContain("toggleEmployeeVisibility");
     expect(source).toContain("router.refresh()");

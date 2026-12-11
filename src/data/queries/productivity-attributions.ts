@@ -18,7 +18,7 @@ export async function getCanonicalProductivityAttributions(studioId: string, opt
   const supabase = await createClient();
   const page = (offset: number) => {
     let query = supabase.from("productivity_attributions")
-      .select("id, project_id, task_id, contributor_id, contributor_name, contributor_job_title, credited_area_m2, source_type, task_stage, completed_at", { count: "exact" })
+      .select("id, project_id, task_id, contributor_id, contributor_name, contributor_job_title, credited_area_m2, source_type, task_stage, completed_at, task_title", { count: "exact" })
       .eq("studio_id", studioId).is("voided_at", null);
     if (options.contributorId) query = query.eq("contributor_id", options.contributorId);
     if (options.bounds) query = query.gte("completed_at", options.bounds.start).lt("completed_at", options.bounds.end);

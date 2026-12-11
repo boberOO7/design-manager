@@ -21,6 +21,7 @@ function row(id: string, completedAt: string, area: number, overrides: Partial<F
     id,
     project_id: "project-a",
     task_id: id,
+    task_title: null,
     contributor_id: "ada",
     contributor_name: "Ada",
     contributor_job_title: "Architect",
@@ -49,6 +50,17 @@ const ledger: Fixture[] = [
 ];
 
 describe("Leaderboard contribution selector", () => {
+  it("uses the current title when available and preserves the snapshot for deleted tasks", () => {
+    const contributions = projectProductivityContributions([
+      row("renamed", "2026-05-01T10:00:00.000Z", 10, { task_title: "Original name" }),
+      row("deleted", "2026-05-02T10:00:00.000Z", 5, { task_title: "Deleted task name" }),
+      row("legacy", "2026-05-03T10:00:00.000Z", 2),
+    ], members, new Map(), new Map([["renamed", "Current name"]]));
+
+    expect(contributions.ada[0].records.map((record) => record.task_title))
+      .toEqual(["Current name", "Deleted task name", null]);
+  });
+
   it("keeps qualifying task counts while removing only excluded project area", () => {
     const selected = selectLeaderboardAttributions([
       row("included", "2026-05-01T10:00:00.000Z", 12),

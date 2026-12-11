@@ -17,7 +17,7 @@ describe("leaderboard productivity query", () => {
     expect(source).toContain('.in("profile.job_title", PROFESSIONAL_ROLES)');
     expect(source).toContain("projectProductivityLeaderboard(selected, eligibleMembers)");
     expect(source).toContain("projectProductivityContributions(selected, eligibleMembers, projectNames, taskTitles)");
-    expect(source).toContain('select("id, project_id, task_id, contributor_id, contributor_name, contributor_job_title, credited_area_m2, source_type, task_stage, completed_at"');
+    expect(source).toContain('select("id, project_id, task_id, contributor_id, contributor_name, contributor_job_title, credited_area_m2, source_type, task_stage, completed_at, task_title"');
     expect(source).toContain("selectLeaderboardAttributions(attributions, excludedProjectIds)");
     expect(source).toContain('.eq("studio_id", studioId).in("id", projectIds.slice(index, index + 100))');
     expect(source).toContain('.is("voided_at", null)');
