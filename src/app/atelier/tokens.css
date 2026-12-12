@@ -79,6 +79,7 @@
   --ui-action-primary-hover: #463bc8;
   --ui-action-primary-text: white;
   --ui-focus: var(--at-accent);
+  --ui-focus-ring: var(--at-accent);
   --ui-focus-soft: var(--at-tint);
   --ui-focus-offset: var(--at-surface);
   --ui-overlay: rgb(11 12 32 / 46%);

@@ -66,10 +66,20 @@ export function ThemeSwitch() {
       applyTheme(resolved, "system");
     }
 
+    function syncStoredTheme(event: StorageEvent) {
+      if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
+      const stored = parseThemePreference(event.newValue);
+      applyTheme(resolveTheme(stored, media.matches), stored);
+    }
+
     const resolved = resolveTheme(preference, media.matches);
     applyTheme(resolved, preference);
     media.addEventListener("change", syncSystemTheme);
-    return () => media.removeEventListener("change", syncSystemTheme);
+    window.addEventListener("storage", syncStoredTheme);
+    return () => {
+      media.removeEventListener("change", syncSystemTheme);
+      window.removeEventListener("storage", syncStoredTheme);
+    };
   }, []);
 
   const nextTheme = getNextTheme(theme);

@@ -46,7 +46,7 @@ export async function AdminDashboardView({ birthday, ...sources }: AdminDashboar
     <div data-dashboard-grid className="grid items-start gap-4 xl:grid-cols-12">
       <div className="grid min-w-0 content-start gap-4 xl:col-span-7">
         <DashboardSection className="dashboard-attention" title={t("needsAttention")}><Suspense fallback={<BlueprintRows kind="attention" rows={6} />}><Attention sources={sources} /></Suspense></DashboardSection>
-        <div id="team-workload" className="scroll-mt-5"><DashboardSection flushContent title={t("teamWorkload")}><Suspense fallback={<BlueprintRows kind="workload" rows={10} />}><Workload pending={sources.dashboard} /></Suspense></DashboardSection></div>
+        <div id="team-workload" tabIndex={-1} className="scroll-mt-5"><DashboardSection flushContent title={t("teamWorkload")}><Suspense fallback={<BlueprintRows kind="workload" rows={10} />}><Workload pending={sources.dashboard} /></Suspense></DashboardSection></div>
       </div>
       <aside className="grid min-w-0 content-start gap-4 xl:col-span-5">
         <DashboardSection className="dashboard-upcoming" title={t("upcoming")}><Suspense fallback={<BlueprintRows rows={6} />}><Upcoming sources={sources} /></Suspense></DashboardSection>
@@ -61,7 +61,12 @@ export async function AdminDashboardView({ birthday, ...sources }: AdminDashboar
 async function TaskMetrics({ pending }: { pending: AdminDashboardSources["dashboard"] }) {
   const dashboard = await pending;
   if (!dashboard) return null;
-  return <DashboardReady name="task-metrics" className="contents">{getAdminDashboardMetrics({ ...dashboard.metrics, activeLeads: 0, expectedInflow: "—", profitAndLoss: "—" }).slice(0, 3).map(metric => <MetricCell key={metric.labelKey} metric={metric} />)}</DashboardReady>;
+  const metrics = getAdminDashboardMetrics({ ...dashboard.metrics, activeLeads: 0, expectedInflow: "—", profitAndLoss: "—" });
+  return <DashboardReady name="task-metrics" className="contents">{metrics.slice(0, 3).map(metric => {
+    const field = metric.labelKey === "metricOpenTasks" ? "inProgressCount" : metric.labelKey === "metricOverdueTasks" ? "overdueCount" : null;
+    const bars = field && dashboard.workload.map(member => ({ id: member.id, label: member.full_name, value: member[field] }));
+    return <MetricCell key={metric.labelKey} metric={metric} bars={bars ?? undefined} />;
+  })}</DashboardReady>;
 }
 
 async function CrmMetric({ pending }: { pending: AdminDashboardSources["operations"] }) {

@@ -121,6 +121,7 @@
   }
   :is([aria-labelledby="profile-projects-heading"],[aria-labelledby="profile-milestones-heading"]) > h2 { font-size: 17px; }
   :is([aria-labelledby="profile-activity-heading"],[aria-labelledby="profile-contribution-heading"],[aria-labelledby="profile-current-heading"]) { box-shadow: var(--at-shadow); }
+  [aria-labelledby="profile-activity-heading"] { --ui-category-bronze-border: var(--at-accent); }
   [data-contractor-directory] {
     box-shadow: var(--at-shadow);
     border-color: transparent;

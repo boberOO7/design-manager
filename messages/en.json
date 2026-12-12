@@ -991,6 +991,7 @@
     "metricOpenTasksHint": "Excludes completed and cancelled",
     "metricOverdueTasks": "Overdue",
     "metricOverdueTasksHint": "Open work past due",
+    "metricChartInstructions": "Bars by team member. Use the arrow keys to browse team members.",
     "metricDueThisWeek": "Due this week",
     "metricDueThisWeekHint": "Today through Sunday",
     "metricDueToday": "Due today",

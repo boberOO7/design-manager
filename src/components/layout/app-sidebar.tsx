@@ -1,13 +1,13 @@
 "use client";
 
 import { Pin } from "lucide-react";
-import { toggleRail } from "./atelier-heading";
+import { toggleRail, useCompactRail, useInterfaceVersion } from "./interface-preference";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import Link from "next/link";
 import { ProjectsListLink } from "@/components/projects/projects-list-link";
 import { usePathname } from "next/navigation";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { StudioFlowMark } from "@/components/brand/studioflow-mark";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,16 @@ import { Tooltip } from "@/components/ui/tooltip";
 
 const labelSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+function trackLink(nav: HTMLElement, target: EventTarget | null) {
+  const link = target instanceof Element ? target.closest("a") : null;
+  if (!link || link.hasAttribute("aria-current")) {
+    delete nav.dataset.tracking;
+    return;
+  }
+  nav.style.setProperty("--at-link-top", `${link.offsetTop}px`);
+  nav.dataset.tracking = "";
+}
+
 export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmployees, systemRole }: { account: { name: string; role: string; avatar: string | null; href: string; birthday: boolean }; crmAttentionCount: number; leaderboardVisibleToEmployees: boolean; systemRole: string }) {
   const pathname = usePathname();
   const t = useTranslations("Navigation");
@@ -23,46 +33,80 @@ export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmp
   const items = useMemo(() => getNavigationItems(systemRole, leaderboardVisibleToEmployees), [leaderboardVisibleToEmployees, systemRole]);
   const [isHovering, setIsHovering] = useState(false);
   const [hasFocusWithin, setHasFocusWithin] = useState(false);
-  const pointerLeaveTimeoutRef = useRef<number | null>(null);
+  const atelier = useInterfaceVersion() === "atelier";
+  const compact = useCompactRail() && atelier;
+  const pointerTimer = useRef<number | null>(null);
   const isExpanded = isHovering || hasFocusWithin;
 
-  const clearPointerLeaveTimeout = () => {
-    if (!pointerLeaveTimeoutRef.current) return;
-    window.clearTimeout(pointerLeaveTimeoutRef.current);
-    pointerLeaveTimeoutRef.current = null;
-  };
+  const clearPointerTimer = useCallback(() => {
+    if (pointerTimer.current !== null) window.clearTimeout(pointerTimer.current);
+    pointerTimer.current = null;
+  }, []);
 
-  const expandForInteraction = () => {
-    clearPointerLeaveTimeout();
-    setIsHovering(true);
+  const expandForInteraction = (event: PointerEvent<HTMLElement>) => {
+    clearPointerTimer();
+    if (!atelier) return setIsHovering(true);
+    if (!compact || event.pointerType === "touch" || !window.matchMedia("(any-hover: hover)").matches) return;
+    // Ignore brief crossings of the compact rail on the way to a control.
+    pointerTimer.current = window.setTimeout(() => setIsHovering(true), 68);
   };
 
   const collapseAfterPointerLeave = () => {
-    clearPointerLeaveTimeout();
-    pointerLeaveTimeoutRef.current = window.setTimeout(() => {
-      setIsHovering(false);
-      pointerLeaveTimeoutRef.current = null;
-    }, 80);
+    clearPointerTimer();
+    if (isHovering) pointerTimer.current = window.setTimeout(() => setIsHovering(false), 80);
   };
 
   const blurAfterPointerNavigation = (event: PointerEvent<HTMLAnchorElement>) => {
     event.currentTarget.blur();
   };
 
-  useEffect(() => () => clearPointerLeaveTimeout(), []);
+  useEffect(() => clearPointerTimer, [clearPointerTimer]);
 
+  const dismissPeek = useCallback(() => {
+    clearPointerTimer();
+    setIsHovering(false);
+    setHasFocusWithin(false);
+    if (document.activeElement?.closest("[data-app-sidebar]")) {
+      document.querySelector<HTMLButtonElement>("[data-atelier-heading] button")?.focus({ preventScroll: true });
+    }
+  }, [clearPointerTimer]);
+
+  useEffect(() => {
+    if (!compact || !isExpanded) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      dismissPeek();
+    }
+    function outside(event: globalThis.PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest("[data-app-sidebar]")) dismissPeek();
+    }
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [compact, dismissPeek, isExpanded]);
+
+  const brand = <>
+    <StudioFlowMark className="absolute left-[17.5px] h-7 text-[var(--ui-text)]" />
+    <span aria-hidden className="hidden">StudioFlow</span>
+  </>;
   const logo = (
     <div data-rail-brand className="flex h-[var(--ui-shell-header-height)] shrink-0 items-center border-b border-[var(--ui-border)] px-2">
-      <Link
+      {atelier ? <button type="button" className="relative flex h-11 w-full items-center rounded-[var(--ui-radius-control)]"
+        aria-label={labels(compact ? "pinNavigation" : "collapseNavigation")} aria-expanded={!compact || isExpanded}
+        onClick={() => { dismissPeek(); toggleRail(); }}>
+        {brand}<Pin size={15} aria-hidden />
+      </button> : <Link
         href="/dashboard"
         aria-label={t("home")}
         onPointerUp={blurAfterPointerNavigation}
         className="relative flex h-11 w-full items-center rounded-[var(--ui-radius-control)] text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"
       >
-        <StudioFlowMark className="absolute left-[17.5px] h-7 text-[var(--ui-text)]" />
-        <span aria-hidden className="hidden">StudioFlow</span>
-      </Link>
-      <button className="hidden" type="button" aria-label={labels("pinNavigation")} onClick={toggleRail}><Pin size={15} aria-hidden /></button>
+        {brand}
+      </Link>}
     </div>
   );
 
@@ -74,8 +118,11 @@ export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmp
       data-state={isExpanded ? "open" : "closed"}
       onPointerEnter={expandForInteraction}
       onPointerLeave={collapseAfterPointerLeave}
-      onFocusCapture={() => {
-        setHasFocusWithin(true);
+      onClickCapture={event => {
+        if (compact && event.target instanceof Element && event.target.closest("a")) dismissPeek();
+      }}
+      onFocusCapture={event => {
+        setHasFocusWithin(!atelier || (compact && event.target.matches(":focus-visible")));
       }}
       onBlurCapture={(event) => {
         if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
@@ -91,34 +138,36 @@ export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmp
         )}
         style={{ width: isExpanded ? "18rem" : "5rem" }}
       >
-        <nav aria-label={t("main")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-4">
+        <nav aria-label={t("main")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-4"
+          onPointerOver={event => { if (atelier && event.pointerType !== "touch") trackLink(event.currentTarget, event.target); }}
+          onPointerLeave={event => trackLink(event.currentTarget, null)}
+          onFocus={event => { if (atelier && event.target.matches(":focus-visible")) trackLink(event.currentTarget, event.target); }}
+          onBlur={event => trackLink(event.currentTarget, null)}
+        >
           {items.map((item) => {
             const Icon = navigationIcons[item.href];
             const NavigationLink = item.href === "/projects" ? ProjectsListLink : Link;
             const active = isNavigationItemActive(pathname, item.href);
             const attentionCount = item.href === "/crm" ? crmAttentionCount : 0;
             const label = t(item.messageKey);
-            const letters = Array.from(labelSegmenter.segment(label), ({ segment }) => segment);
-
-            return (
-              <Tooltip content={label} contentClassName={isExpanded ? "hidden" : undefined} key={item.href}>
-                <NavigationLink href={item.href} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
-                  <Icon className="absolute left-[23px] top-1/2 size-[18px] -translate-y-1/2" aria-hidden="true" />
-                  <span className="sr-only">{label}</span>
-                  <span data-nav-label aria-hidden="true" className="pointer-events-none ml-[52px] shrink-0 whitespace-nowrap">
-                    {letters.map((letter, index) => (
-                      <span
-                        key={index}
-                        style={{ opacity: `clamp(0, calc(var(--sidebar-label-progress) * ${letters.length} - ${index}), 1)` }}
-                      >
-                        {letter}
-                      </span>
-                    ))}
-                  </span>
-                  {attentionCount > 0 ? <><span data-nav-count aria-hidden="true" className="absolute right-3 top-1/2 min-w-4 -translate-y-1/2 rounded-full border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-1 text-center text-[10px] font-bold leading-[14px] text-[var(--ui-danger-text)]">{formatNavigationAttentionCount(attentionCount)}</span><span className="sr-only">{t("crmAttention", { count: attentionCount })}</span></> : null}
-                </NavigationLink>
-              </Tooltip>
+            const link = (
+              <NavigationLink key={item.href} href={item.href} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
+                <Icon className="absolute left-[23px] top-1/2 size-[18px] -translate-y-1/2" aria-hidden="true" />
+                <span className="sr-only">{label}</span>
+                <span data-nav-label aria-hidden="true" className="pointer-events-none ml-[52px] shrink-0 whitespace-nowrap">
+                  {atelier ? label : Array.from(labelSegmenter.segment(label)).map(({ segment: letter }, index, letters) => (
+                    <span
+                      key={index}
+                      style={{ opacity: `clamp(0, calc(var(--sidebar-label-progress) * ${letters.length} - ${index}), 1)` }}
+                    >
+                      {letter}
+                    </span>
+                  ))}
+                </span>
+                {attentionCount > 0 ? <><span data-nav-count aria-hidden="true" className="absolute right-3 top-1/2 min-w-4 -translate-y-1/2 rounded-full border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-1 text-center text-[10px] font-bold leading-[14px] text-[var(--ui-danger-text)]">{formatNavigationAttentionCount(attentionCount)}</span><span className="sr-only">{t("crmAttention", { count: attentionCount })}</span></> : null}
+              </NavigationLink>
             );
+            return atelier ? link : <Tooltip content={label} contentClassName={isExpanded ? "hidden" : undefined} key={item.href}>{link}</Tooltip>;
           })}
         </nav>
         <div data-rail-account className="hidden">

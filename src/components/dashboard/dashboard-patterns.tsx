@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { MetricAction, type MetricBar } from "./dashboard-metric-cell";
 import { Panel } from "@/components/ui/panel";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ArrowUpRight, Banknote, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleAlert, Handshake, Info, ListChecks, Play, TrendingUp, ClipboardCheck, type LucideIcon } from "lucide-react";
@@ -31,13 +32,13 @@ export function MetricPanel({ children, count = 6 }: { children: ReactNode; coun
   return <Panel className={cn("dashboard-metric-panel", count === 5 && "dashboard-metric-panel--five")}>{children}</Panel>;
 }
 
-export function MetricCell({ metric }: { metric: DashboardMetric }) {
+export function MetricCell({ metric, bars }: { metric: DashboardMetric; bars?: MetricBar[] }) {
   const t = useTranslations("Dashboard");
   const locale = useLocale();
   const value = typeof metric.value === "number" ? formatNumber(metric.value, locale) : metric.value;
   const groupSeparator = new Intl.NumberFormat(locale).formatToParts(1000).find(part => part.type === "group")?.value;
   const Icon = metricIcons[metric.labelKey];
-  return <div className="dashboard-metric-cell" data-dashboard-arrival={metric.labelKey}>
+  return <MetricAction labelKey={metric.labelKey} label={`${t(metric.labelKey)} · ${value}`} bars={bars}>
     {Icon ? <Icon className="dashboard-metric-icon hidden" aria-hidden="true" /> : null}
     <p className="text-xs font-medium leading-4 text-[var(--ui-text-muted)]">{t(metric.labelKey)}</p>
     <p data-dashboard-value data-tone={metric.tone} className={cn("ui-numeric mt-auto pt-2 text-xl font-semibold tracking-tight", metricToneClasses[metric.tone])}>
@@ -46,7 +47,7 @@ export function MetricCell({ metric }: { metric: DashboardMetric }) {
         {(groupSeparator ? part.split(groupSeparator) : [part]).map((group, groupIndex) => <Fragment key={groupIndex}>{groupIndex > 0 ? <>{groupSeparator}<wbr /></> : null}{group}</Fragment>)}
       </span>)}
     </p>
-  </div>;
+  </MetricAction>;
 }
 
 export function MetricStrip({ metrics }: { metrics: DashboardMetric[] }) {

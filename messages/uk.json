@@ -991,6 +991,7 @@
     "metricOpenTasksHint": "Без виконаних і скасованих",
     "metricOverdueTasks": "Прострочені",
     "metricOverdueTasksHint": "Відкрита робота після дедлайну",
+    "metricChartInstructions": "Стовпчики за учасниками. Використовуйте клавіші зі стрілками, щоб переглянути учасників.",
     "metricDueThisWeek": "Цього тижня",
     "metricDueThisWeekHint": "Від сьогодні до неділі",
     "metricDueToday": "На сьогодні",

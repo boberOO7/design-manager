@@ -31,16 +31,39 @@
   }
   .dashboard-metric-cell {
     position: relative;
+    color: inherit;
     border: none;
     padding: 15px clamp(12px,1.25vw,21px);
     min-height: 100px;
+    text-align: left;
+    text-decoration: none;
+    --tone: var(--at-accent);
+    &:is(a,button) {
+      isolation: isolate;
+      cursor: pointer;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 5px;
+        z-index: -1;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--tone) 7%, transparent);
+        opacity: 0;
+        transform: translateY(2px);
+        transition: opacity 160ms, transform 180ms var(--at-ease);
+      }
+      &:is(:hover,:focus-visible)::after { opacity: 1; transform: none; }
+      &:focus-visible { outline: 2px solid var(--tone); outline-offset: -5px; border-radius: 15px; }
+      &:active::after { opacity: 1; background: color-mix(in srgb, var(--tone) 13%, transparent); }
+      &:active [data-dashboard-value] { translate: 0 1px; }
+    }
     & > p:first-of-type {
       color: var(--at-secondary);
       font-size: 12.5px;
       padding-left: 22px;
       line-height: 16px;
     }
-    & + .dashboard-metric-cell::before {
+    & + .dashboard-metric-cell::before, &[data-dashboard-arrival="metricActiveLeads"]::before {
       content: "";
       position: absolute;
       inset: 16px auto 16px 0;
@@ -48,6 +71,115 @@
       background: var(--at-line);
     }
     & [data-dashboard-value] { font-size: 22px; line-height: 1.15; padding-top: 6px; letter-spacing: -.04em; }
+  }
+  .dashboard-metric-action {
+    position: absolute;
+    right: 18px;
+    bottom: 20px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    background: var(--at-soft);
+    color: var(--at-muted);
+    border-radius: 8px;
+    transition: color 160ms, background-color 160ms;
+    & svg { transition: transform 180ms var(--at-ease); }
+  }
+  .dashboard-metric-cell:is(:hover,:focus-visible) .dashboard-metric-action {
+    background: var(--at-surface);
+    color: var(--tone);
+    & svg { transform: translate(1px,-1px); }
+  }
+  .dashboard-finance-metrics .dashboard-metric-action, [data-dashboard-arrival="metricProductivity"] .dashboard-metric-action { display: none; }
+  .dashboard-metric-cell:has(.dashboard-metric-bars) {
+    --tone: var(--at-blue);
+    &[data-dashboard-arrival="metricOverdueTasks"] { --tone: var(--at-red); }
+    & .dashboard-metric-icon, & .dashboard-metric-people {
+      transition: transform 180ms var(--at-ease), opacity 150ms;
+    }
+    & .dashboard-metric-people { position: absolute; top: 16px; color: var(--tone); opacity: 0; transform: translateY(-5px); }
+    &:is(:hover,:focus-visible) {
+      & .dashboard-metric-icon { opacity: 0; transform: translateY(5px); }
+      & .dashboard-metric-people { opacity: 1; transform: none; }
+    }
+  }
+  .dashboard-metric-bars {
+    position: absolute;
+    right: clamp(10px,1.25vw,21px);
+    bottom: 19px;
+    display: flex;
+    width: min(40%, 76px);
+    height: 25px;
+    & > span {
+      display: flex;
+      flex: 1;
+      align-items: end;
+      padding-inline: min(1.25px, 1.5%);
+    }
+    & i {
+      width: 100%;
+      min-height: 2px;
+      border-radius: 2px;
+      background: var(--tone);
+      opacity: .72;
+      transition: opacity 150ms;
+    }
+    &:has([data-selected]) i { opacity: .42; }
+    & [data-selected] i { opacity: 1; }
+  }
+  #team-workload {
+    position: relative;
+    &:focus-visible { outline: 2px solid var(--at-accent); outline-offset: 2px; border-radius: var(--ui-radius-panel); }
+    &[data-trace="in_progress"] { --trace-color: var(--at-blue); }
+    &[data-trace="overdue"] { --trace-color: var(--at-red); }
+    &[data-trace="in_progress"] [data-category="in_progress"],
+    &[data-trace="overdue"] [data-category="overdue"] {
+      &[data-workload-metric] { background: color-mix(in srgb,var(--trace-color) 8%,transparent); border-radius: 9px; }
+      &:not([data-workload-metric]) { box-shadow: 0 2px var(--trace-color); }
+    }
+    & [data-tracked] [data-workload-member] { background: var(--at-tint); }
+  }
+  .dashboard-trace {
+    position: absolute;
+    inset: 0 20px auto auto;
+    height: 54px;
+    max-width: 53%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    white-space: nowrap;
+    font-size: 12.5px;
+    pointer-events: none;
+    & b { overflow: hidden; text-overflow: ellipsis; font-weight: 570; }
+    & > span:first-child:not(:only-child) { width: 26px; height: 26px; border-radius: 9px; }
+    & > span:last-child { color: var(--trace-color); background: color-mix(in srgb,currentColor 8%,transparent); padding: 5px 8px; border-radius: 8px; }
+  }
+  .dashboard-metric-chart-label { display: none; }
+  @media (max-width: 1239px) {
+    .dashboard-counts { overflow: visible; }
+    .dashboard-trace { display: none; }
+    .dashboard-metric-cell:has(.dashboard-metric-chart-label) { z-index: 2; }
+    .dashboard-metric-chart-label {
+      display: block;
+      position: absolute;
+      bottom: calc(100% - 4px);
+      inset-inline: 4px;
+      padding: 7px 9px;
+      z-index: 1;
+      font-size: 12px;
+      border-radius: 9px;
+      background: var(--at-surface);
+      box-shadow: var(--at-lift);
+      pointer-events: none;
+    }
+  }
+  @media (max-width: 400px) {
+    .dashboard-metric-bars { width: 32%; }
+    .dashboard-metric-action { right: 12px; bottom: 13px; }
+  }
+  @media (max-width: 767px) {
+    .dashboard-metric-cell:nth-child(3)::before { display: none; }
   }
   .dashboard-metric-icon {
     display: block;
@@ -60,10 +192,10 @@
   [data-dashboard-arrival="metricOverdueTasks"] .dashboard-metric-icon { color: var(--at-red); }
   .dashboard-counts {
     & [data-dashboard-value] { font-family: var(--at-display); font-size: 27px; font-weight: 500; }
-    & [data-dashboard-ready="crm-metric"] > div { border-left: 1px solid var(--at-line); }
   }
   .dashboard-finance-metrics {
     --at-line: #ffffff38;
+    & .dashboard-metric-cell { --tone: white; }
     position: relative;
     isolation: isolate;
     color: white;
@@ -219,11 +351,29 @@
   }
   @media (max-width: 639px) {
     .dashboard-metric-cell { min-height: 92px; padding: 12px; }
-    .dashboard-metric-icon { top: 13px; }
+    .dashboard-metric-icon, .dashboard-metric-cell:has(.dashboard-metric-bars) .dashboard-metric-people { top: 13px; }
     .dashboard-counts [data-dashboard-value] { font-size: 22px; }
     .dashboard-finance-metrics [data-dashboard-value] { font-size: clamp(14px,4.2vw,20px); }
     .dashboard-finance-metrics [data-currency] { font-size: 10px; }
+    [data-dashboard-arrival^="workload:"] li > a {
+      grid-template-columns: minmax(0,1fr);
+      gap: 4px;
+      & > span:last-child {
+        flex-flow: row wrap;
+        gap: 2px 10px;
+        justify-content: space-between;
+        align-items: center;
+      }
+      & time { margin-inline-start: auto; }
+    }
     [data-upcoming-kind] a { grid-template-columns: auto minmax(0,1fr); gap: 0 10px; }
     [data-upcoming-kind] time { grid-column: 2; text-align: left; color: var(--at-muted); }
+  }
+  @media (max-width: 379px) {
+    [data-workload-dock] {
+      margin-inline: -10px;
+      grid-template-columns: minmax(max-content,1.6fr) repeat(5,minmax(0,1fr));
+      font-size: 13px;
+    }
   }
 }

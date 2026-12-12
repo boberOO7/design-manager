@@ -61,7 +61,7 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
   return <>
     <div className="dashboard-workload-header hidden" aria-hidden="true">
       <span>{t("workloadMember")}</span>
-      <div><span>{t("workloadAreaColumn")}</span>{METRICS.map(metric => <span key={metric.category}>{headerCategoryLabel(metric.category)}</span>)}</div>
+      <div><span>{t("workloadAreaColumn")}</span>{METRICS.map(metric => <span data-category={metric.category} key={metric.category}>{headerCategoryLabel(metric.category)}</span>)}</div>
     </div>
     <ul className="space-y-1">
     {members.map((member) => {
@@ -117,8 +117,8 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
               const color = value === 0 ? "text-[var(--ui-text-muted)]" : activeRisk ? "text-[var(--ui-danger-text)]" : "text-[var(--ui-text)]";
               const content = <WorkloadMetricContent><metric.icon aria-hidden="true" className={`size-4 ${value > 0 && !activeRisk ? metric.iconClassName ?? "" : ""}`} /><span className="ui-numeric tabular-nums">{value}</span></WorkloadMetricContent>;
               return value > 0
-                ? <Tooltip content={title} key={metric.category}><button data-workload-metric type="button" onClick={() => expand(member.id, metric.category)} aria-label={t("openWorkloadTasks", { count: value, name: member.full_name, category: label })} className={`${metricButtonClassName} ${color}`}>{content}</button></Tooltip>
-                : <Tooltip content={title} key={metric.category}><span data-workload-metric role="img" tabIndex={0} aria-label={title} className={`relative z-10 pointer-events-auto inline-flex min-h-11 items-center justify-center gap-1 sm:min-h-8 ${color}`}>{content}</span></Tooltip>;
+                ? <Tooltip content={title} key={metric.category}><button data-workload-metric data-category={metric.category} type="button" onClick={() => expand(member.id, metric.category)} aria-label={t("openWorkloadTasks", { count: value, name: member.full_name, category: label })} className={`${metricButtonClassName} ${color}`}>{content}</button></Tooltip>
+                : <Tooltip content={title} key={metric.category}><span data-workload-metric data-category={metric.category} role="img" tabIndex={0} aria-label={title} className={`relative z-10 pointer-events-auto inline-flex min-h-11 items-center justify-center gap-1 sm:min-h-8 ${color}`}>{content}</span></Tooltip>;
             })}
           </WorkloadMetricDock>
         </div>

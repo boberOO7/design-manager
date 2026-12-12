@@ -28,7 +28,7 @@ const defaultFilters: InboxFilters = { period: "all", search: "", project: "all"
 // Keep the hidden rows laid out at their natural width so they can still be measured.
 const hiddenPreviewClass = "invisible h-0 overflow-hidden";
 
-export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, stageNames, today }: { currentUserId: string; tasks: MyTask[]; assignments: MyOfficeAssignment[]; stageNames: Record<string, string>; today: string }) {
+export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, stageNames, today, initialFilter }: { currentUserId: string; tasks: MyTask[]; assignments: MyOfficeAssignment[]; stageNames: Record<string, string>; today: string; initialFilter?: "overdue" | "completed" }) {
   const t = useTranslations("Tasks");
   const status = useTranslations("Status");
   const priority = useTranslations("Priority");
@@ -37,7 +37,11 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
   const common = useTranslations("Common");
   const locale = useLocale();
   const [tasks, setTasks] = useState(initialTasks);
-  const [filters, setFilters] = useState<InboxFilters>(defaultFilters);
+  const [filters, setFilters] = useState<InboxFilters>(() => ({
+    ...defaultFilters,
+    period: initialFilter === "overdue" ? initialFilter : defaultFilters.period,
+    state: initialFilter === "completed" ? initialFilter : defaultFilters.state,
+  }));
   const [sort, setSort] = useState<InboxSort>("deadline");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
