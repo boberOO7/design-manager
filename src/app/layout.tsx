@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./atelier/index.css";
 import { DocumentBootstrap } from "@/components/layout/document-bootstrap";
 import { DARK_THEME_COLOR, LIGHT_THEME_COLOR } from "@/lib/theme";
 import { NextIntlClientProvider } from "next-intl";

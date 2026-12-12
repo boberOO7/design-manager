@@ -31,17 +31,19 @@ export type AdminDashboardSources = {
 
 export async function AdminDashboardView({ birthday, ...sources }: AdminDashboardSources & { birthday?: ReactNode }) {
   const t = await getTranslations("Dashboard");
-  return <div className="space-y-5" data-dashboard-shell="streaming">
+  return <div className="space-y-5" data-dashboard-shell="streaming" data-dashboard-variant="admin">
     <section className="space-y-3"><h1 className="text-2xl font-semibold tracking-tight text-[var(--ui-text)]">{t("title")}</h1>
       <MetricPanel>
+        <div className="contents dashboard-counts">
         <Suspense fallback={<>{(["metricActiveProjects", "metricOpenTasks", "metricOverdueTasks"] as const).map(labelKey => <MetricBlueprint key={labelKey} labelKey={labelKey} />)}</>}><TaskMetrics pending={sources.dashboard} /></Suspense>
         <Suspense fallback={<MetricBlueprint labelKey="metricActiveLeads" />}><CrmMetric pending={sources.operations} /></Suspense>
-        <Suspense fallback={<><MetricBlueprint labelKey="metricExpectedInflow" /><MetricBlueprint labelKey="metricProfitLoss" /></>}><FinanceMetrics pending={sources.finance} /></Suspense>
+        </div>
+        <Suspense fallback={<div className="contents dashboard-finance-metrics"><MetricBlueprint labelKey="metricExpectedInflow" /><MetricBlueprint labelKey="metricProfitLoss" /></div>}><FinanceMetrics pending={sources.finance} /></Suspense>
       </MetricPanel>
     </section>
     {birthday}
     <Suspense fallback={null}><FinanceStatus pending={sources.finance} /></Suspense>
-    <div className="grid items-start gap-4 xl:grid-cols-12">
+    <div data-dashboard-grid className="grid items-start gap-4 xl:grid-cols-12">
       <div className="grid min-w-0 content-start gap-4 xl:col-span-7">
         <DashboardSection className="dashboard-attention" title={t("needsAttention")}><Suspense fallback={<BlueprintRows kind="attention" rows={6} />}><Attention sources={sources} /></Suspense></DashboardSection>
         <div id="team-workload" className="scroll-mt-5"><DashboardSection flushContent title={t("teamWorkload")}><Suspense fallback={<BlueprintRows kind="workload" rows={10} />}><Workload pending={sources.dashboard} /></Suspense></DashboardSection></div>
@@ -72,7 +74,7 @@ export async function FinanceMetrics({ pending }: { pending: Promise<DashboardFi
   const month = result.finance?.month;
   const money = (value: string | null | undefined) => month && value != null ? formatFinanceDecimal(value, locale, { style: "currency", currency: month.currency, currencyDisplay: "code" }) : "—";
   const profit = money(month?.profitAndLoss);
-  return <DashboardReady name="finance-metrics" className="contents"><MetricCell metric={{ labelKey: "metricExpectedInflow", value: money(month?.expectedInflow), tone: "neutral" }} /><MetricCell metric={{ labelKey: "metricProfitLoss", value: profit, tone: profit.startsWith("-") ? "danger" : "neutral" }} /></DashboardReady>;
+  return <DashboardReady name="finance-metrics" className="contents dashboard-finance-metrics"><MetricCell metric={{ labelKey: "metricExpectedInflow", value: money(month?.expectedInflow), tone: "neutral" }} /><MetricCell metric={{ labelKey: "metricProfitLoss", value: profit, tone: profit.startsWith("-") ? "danger" : "neutral" }} /></DashboardReady>;
 }
 
 export async function FinanceStatus({ pending }: { pending: Promise<DashboardFinance> }) {

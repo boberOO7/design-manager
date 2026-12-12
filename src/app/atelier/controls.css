@@ -1,0 +1,84 @@
+:root[data-ui-version="atelier"] {
+  [data-ui-panel] { border-color: transparent; }
+  [data-ui-button] {
+    transition: background-color 160ms, border-color 160ms, box-shadow 160ms, color 160ms;
+    &:enabled:active { box-shadow: inset 0 2px 4px #17124920; }
+  }
+  [data-ui-button="default"] { box-shadow: inset 0 1px 1px #ffffff35, 0 2px 4px #24217017; }
+  [data-ui-button="outline"], .ui-form-control { box-shadow: 0 1px 2px #181b3510; }
+  .ui-outline-control:not(.ui-outline-danger) {
+    --ui-control-interaction-background: var(--at-tint);
+    --ui-control-interaction-text: var(--at-accent);
+    --ui-control-interaction-border: color-mix(in srgb, var(--at-accent) 34%, var(--at-edge));
+  }
+  .ui-form-control:is(:focus-within,[data-state="open"],[data-open="true"]) {
+    border-color: var(--ui-control-focus, var(--at-accent));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-control-focus, var(--at-accent)) 12%, transparent);
+  }
+  :is(input,textarea)::placeholder { color: var(--at-muted); }
+  :is(input,textarea) { caret-color: var(--at-accent); }
+  [data-scrollable-tabs] :is(a[aria-current="page"],button[aria-selected="true"]) {
+    background: var(--at-strong);
+    border-radius: 9px;
+    color: white;
+  }
+  [data-radix-popper-content-wrapper] > :is([role="dialog"],[role="menu"],[role="listbox"],.ui-tooltip) {
+    border-color: var(--at-line);
+    box-shadow: var(--at-lift);
+    transform-origin: var(--radix-popper-transform-origin);
+  }
+  [role="listbox"] [role="option"][data-highlighted],
+  [role="menu"] [role="menuitem"][data-highlighted] { background-color: var(--at-tint); color: var(--at-accent); }
+  [role="listbox"] [aria-selected="true"] { font-weight: 600; }
+  section[role="dialog"][aria-modal="true"] {
+    border-color: var(--at-line);
+    box-shadow: var(--at-lift);
+    & > header { background: var(--at-surface); border-color: var(--at-line); }
+    & > header h2 { font-size: 17px; font-weight: 650; }
+    & > footer { background: var(--at-soft); border-color: var(--at-line); }
+    &[aria-hidden="true"] { box-shadow: none; }
+  }
+  [data-page-heading] {
+    gap: 12px;
+    & h1 { font-size: 22px; font-weight: 680; }
+    & p { font-size: 13px; line-height: 1.5; margin-block-start: 0; }
+  }
+  @media (min-width: 1024px) {
+    #main-content[data-module-root] [data-page-heading] h1,
+    [data-dashboard-ready="employee"] > div > section:first-child > h1 {
+      /* Keep the actual page title in the accessibility tree. */
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    [data-page-heading]:has(> div:only-child > h1:only-child) { margin-block: 0; }
+    table { font-size: 13px; }
+    thead th { color: var(--at-secondary); font-weight: 550; font-size: 12px; letter-spacing: 0; }
+    tbody tr { transition: background-color 150ms; }
+    tbody tr:has(a,button):hover { background-color: color-mix(in srgb, var(--at-tint) 65%, transparent); }
+    :is([data-ui-button], .ui-form-control, [role="group"]:has([data-segmented-indicator]) > button) { font-size: 13px; }
+    [role="group"]:has([data-segmented-indicator]) > button { min-height: 30px; }
+    [data-segmented-indicator] { box-shadow: 0 1px 3px #1b214519, 0 0 0 .5px #363c6410; }
+  }
+  @media (max-width: 639px) {
+    input.ui-form-control, textarea.ui-form-control { font-size: 16px; }
+    [data-appearance-settings] button { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not([data-motion="off"]) [data-radix-popper-content-wrapper] > [data-state="open"]:not(.ui-tooltip) {
+      animation: atelier-menu-enter 165ms var(--at-ease);
+    }
+  }
+  &[data-motion="off"] :is([data-app-sidebar], [data-app-sidebar] *, [data-theme-toggle]::before, [data-ui-button]) { transition-duration: .01ms !important; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+  }
+}
+
+@keyframes atelier-menu-enter {
+  from { opacity: 0; translate: 0 -3px; }
+  to { opacity: 1; translate: 0 0; }
+}

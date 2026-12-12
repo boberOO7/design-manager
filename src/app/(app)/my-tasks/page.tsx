@@ -23,12 +23,12 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   return (
-    <div className="space-y-6">
+    <div data-atelier-my-tasks className="space-y-6">
       <PageHeader title={t("myTasks")} description={t("myTasksDescription")} />
-      <nav aria-label={t("taskViews")} className="flex w-fit gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1">
+      <nav data-atelier-task-views aria-label={t("taskViews")} className="flex w-fit gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1">
         {[{ href: "/my-tasks", label: t("myTasks"), active: !reviewView, count: 0 }, { href: "/my-tasks?view=review", label: t("reviewQueue"), active: reviewView, count: rounds.length }].map((view) => <Link key={view.href} href={view.href} aria-current={view.active ? "page" : undefined} className={`flex min-h-9 items-center gap-2 rounded-[var(--ui-radius-control)] px-3 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${view.active ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{view.label}{view.count > 0 ? <span className="rounded-full bg-[var(--ui-info-surface)] px-1.5 py-0.5 text-xs tabular-nums text-[var(--ui-info-text)]">{view.count}</span> : null}</Link>)}
       </nav>
-      {!reviewView && rounds.length > 0 ? <Link href="/my-tasks?view=review" className="flex items-center gap-3 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3 text-sm transition-colors duration-200 hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
+      {!reviewView && rounds.length > 0 ? <Link data-atelier-review-pending href="/my-tasks?view=review" className="flex items-center gap-3 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3 text-sm transition-colors duration-200 hover:bg-[var(--ui-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
         <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-info-text)]" />
         <span className="flex-1 text-[var(--ui-text)]">{t("reviewQueuePending", { count: rounds.length })}</span>
         <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-muted)]" />

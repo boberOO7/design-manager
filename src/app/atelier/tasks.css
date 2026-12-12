@@ -1,0 +1,162 @@
+:root[data-ui-version="atelier"] {
+  [data-atelier-my-tasks] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    align-content: start;
+    align-items: center;
+    gap: 14px;
+    & > * { min-width: 0; margin-block: 0; }
+  }
+  [data-atelier-task-views] {
+    padding: 3px;
+    background: var(--at-soft2);
+    border-radius: 11px;
+    max-width: 100%;
+    & a {
+      min-height: 34px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 540;
+      color: var(--at-secondary);
+      transition: color 180ms, background-color 180ms;
+      &:hover { background-color: var(--at-surface); }
+      &[aria-current="page"] { color: white; background: var(--at-strong); box-shadow: 0 1px 3px #211c7326; }
+    }
+  }
+  [data-atelier-review-pending] {
+    min-height: 36px;
+    font-size: 13px;
+    padding: 6px 12px;
+    background: var(--at-tint);
+    border: none;
+    border-radius: 10px;
+    & > * { color: var(--at-accent); }
+    &:hover { background: color-mix(in srgb,var(--at-accent) 15%,var(--at-surface)); }
+  }
+  [data-atelier-task-filterbar] {
+    display: grid;
+    grid-template-columns: max-content max-content minmax(0,1fr) max-content;
+    grid-template-areas: "period state search search" "selects selects selects sort";
+    align-items: center;
+    gap: 10px 14px;
+    padding: 16px 20px;
+    border-radius: var(--ui-radius-panel);
+    background: var(--at-surface);
+    box-shadow: var(--at-shadow);
+    & [data-atelier-filter-period] { grid-area: period; }
+    & [data-atelier-filter-state] { grid-area: state; }
+    & [role="group"] {
+      min-width: 0;
+      padding: 3px;
+      gap: 2px;
+      & button {
+        flex: 1 0 auto;
+        min-height: 31px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        &[aria-pressed="true"] { color: var(--at-text); background: var(--at-surface); box-shadow: 0 1px 3px #1b21451c, 0 0 0 .5px #363c6410; }
+      }
+    }
+    & [data-atelier-search-tools] { grid-area: search; display: flex; justify-self: end; width: min(100%, 318px); }
+    & [data-atelier-search-field] { position: relative; display: flex; min-width: 0; flex: 1; }
+    & input[type="search"] {
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      height: 37px;
+      padding-left: 36px;
+      font-size: 13px;
+    }
+    & [data-atelier-filter-selects] { grid-area: selects; display: flex; gap: 10px; min-width: 0; }
+    & [data-atelier-sort-wrap], & [data-atelier-filter] {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      & > button {
+        min-width: 0;
+        height: 36px;
+        width: 150px;
+        max-width: 100%;
+        grid-template-columns: minmax(0,1fr) 28px;
+        padding-left: 22px;
+        font-size: 13px;
+        & > span:last-child { width: 24px; border-left: none; }
+      }
+    }
+    & [data-atelier-sort-wrap] { grid-area: sort; justify-self: end; }
+    & :is([data-atelier-sort-wrap],[data-atelier-filter="priority"]) > button { width: 164px; }
+    & :is([data-atelier-filter-icon],[data-atelier-sort-icon],[data-atelier-search-icon]) {
+      display: block; position: absolute; z-index: 1; left: 11px; color: var(--at-muted); pointer-events: none;
+    }
+    & [data-atelier-reset] {
+      display: flex;
+      flex: none;
+      &:hover { color: var(--at-accent); background: var(--at-tint); }
+    }
+    & [aria-live] { grid-column: 1 / -1; }
+  }
+  [data-inbox-list] { overflow: hidden; border: none; border-radius: var(--ui-radius-panel); box-shadow: var(--at-shadow); }
+  [data-inbox-header] {
+    min-height: 46px;
+    background: var(--at-soft);
+    & [data-inbox-group-count] { border-radius: 6px; background: var(--at-soft2); padding: 2px 7px; }
+    & h2 button > svg:last-child { order: -1; margin-left: 0; }
+  }
+  [data-inbox-row] {
+    min-height: 56px;
+    transition: background-color 160ms ease;
+    &:is(:hover,:focus-within) { background: color-mix(in srgb,var(--at-tint) 55%,var(--at-surface)); }
+    & [data-inbox-stage] { margin-top: 2px; font-size: 12px; }
+    & [data-inbox-priority] { background: transparent; }
+    & [data-inbox-priority="normal"] { color: var(--at-secondary); }
+    & [data-inbox-priority="high"] { color: var(--at-amber); }
+    & [data-inbox-priority="urgent"] { color: var(--at-red); }
+    & [data-inbox-status] { border-radius: 8px; }
+    & [data-inbox-status="internal_review"] { background: var(--ui-violet-surface); color: var(--at-purple); }
+  }
+  [data-inbox-disclosure] { color: var(--at-accent); text-align: center; }
+  [data-atelier-review-queue] { display: grid; gap: 10px; border: 0; background: transparent; }
+  [data-review-group], [data-review-selection-toolbar] {
+    border-color: transparent;
+    border-radius: var(--ui-radius-panel);
+    background: var(--at-surface);
+    box-shadow: var(--at-shadow);
+  }
+  [data-review-selection-toolbar] { box-shadow: var(--at-lift); }
+
+  @media (min-width: 1024px) {
+    [data-atelier-my-tasks] {
+      grid-template-columns: minmax(0,1fr) auto auto;
+      & > [data-page-heading] { grid-area: 1 / 1; }
+      & > [data-atelier-task-views] { grid-area: 1 / 3; }
+      & > [data-atelier-review-pending] { grid-area: 1 / 2; }
+      & > :last-child { grid-column: 1 / -1; }
+    }
+    [data-inbox-row] { padding-inline: 44px 12px; }
+  }
+  @media (min-width: 640px) and (max-width: 1099px) {
+    [data-atelier-task-filterbar] {
+      grid-template-columns: max-content minmax(0,1fr) max-content;
+      grid-template-areas: "period state state" "search search sort" "selects selects selects";
+      & [data-atelier-search-tools] { justify-self: start; width: 100%; }
+    }
+  }
+  @media (max-width: 639px) {
+    [data-atelier-task-views] { width: 100%; & a { flex: 1; justify-content: center; min-height: 40px; } }
+    [data-atelier-task-filterbar] {
+      grid-template-columns: minmax(0,1fr);
+      grid-template-areas: "period" "state" "search" "sort";
+      gap: 8px;
+      padding: 10px;
+      & [role="group"] { overflow-x: auto; & button { padding-inline: 8px; min-height: 38px; font-size: 12px; } }
+      & [data-atelier-search-tools], & [data-atelier-sort-wrap], & [data-atelier-sort-wrap] > button { width: 100%; }
+      & input[type="search"] { height: 44px; font-size: 16px; }
+      & [data-atelier-sort-wrap] > button { height: 44px; }
+      & [data-atelier-filter-selects], & [data-atelier-reset] { display: none; }
+    }
+    [data-inbox-row], [data-inbox-header] { padding-inline: 10px; }
+  }
+}

@@ -15,6 +15,7 @@ import { getCountryOptions, isCountryCode } from "@/lib/countries";
 import { createClient } from "@/lib/supabase/client";
 import type { ProfileAvatarEditorProps } from "@/components/layout/profile-avatar-editor";
 import { PwaSettings, SystemNotificationSettings } from "@/components/layout/pwa-settings";
+import { AppearanceSettings } from "./appearance-settings";
 import { SettingsHelp } from "@/components/layout/settings-help";
 
 export function ProfileEditorDialog({ birthDate, city, cityGeoNamesId, countryCode: initialCountryCodeProp, joinedAt, notificationPopupsEnabled, notificationSoundEnabled, systemRole, userId, isOpen, googleCalendarResult, onClose, onExited, returnFocusRef }: ProfileAvatarEditorProps & { isOpen: boolean; googleCalendarResult: string | null; onClose: () => void; onExited: () => void; returnFocusRef: RefObject<HTMLButtonElement | null> }) {
@@ -113,6 +114,7 @@ export function ProfileEditorDialog({ birthDate, city, cityGeoNamesId, countryCo
           <LanguageSelector variant="select" />
         </fieldset>
       </section>
+      <div className="border-t border-[var(--ui-border-subtle)] pt-4"><AppearanceSettings /></div>
       <section aria-labelledby="notification-settings-heading" className="border-t border-[var(--ui-border-subtle)] pt-4">
         <div className="flex items-center justify-between gap-3"><h3 id="notification-settings-heading" className="text-sm font-semibold text-[var(--ui-text)]">{t("notificationSettings")}</h3><SettingsHelp label={t("notificationSettings")}><p>{t("notificationPreferencesHelp")}</p></SettingsHelp></div>
         <div className="mt-1">

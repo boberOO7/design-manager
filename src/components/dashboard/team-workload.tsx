@@ -42,6 +42,13 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
     if (category === "urgent") return t("workloadUrgent");
     return t("workloadOverdue");
   }
+  function headerCategoryLabel(category: WorkloadCategory) {
+    if (category === "todo") return t("workloadHeaderTodo");
+    if (category === "in_progress") return t("workloadHeaderInProgress");
+    if (category === "review") return t("workloadHeaderReview");
+    if (category === "urgent") return t("workloadHeaderUrgent");
+    return t("workloadHeaderOverdue");
+  }
   function expand(memberId: string, category: WorkloadCategory | "area") {
     setSelectedCategory(category);
     setExpandedMemberId(memberId);
@@ -51,8 +58,14 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
     else expand(memberId, "in_progress");
   }
 
-  return <ul className="space-y-1">
+  return <>
+    <div className="dashboard-workload-header hidden" aria-hidden="true">
+      <span>{t("workloadMember")}</span>
+      <div><span>{t("workloadAreaColumn")}</span>{METRICS.map(metric => <span key={metric.category}>{headerCategoryLabel(metric.category)}</span>)}</div>
+    </div>
+    <ul className="space-y-1">
     {members.map((member) => {
+      const barTotal = member.todoCount + member.inProgressCount + member.reviewCount;
       const isExpanded = expandedMemberId === member.id;
       const tasks = member.tasks.filter((task) => selectedCategory === "area" ? task.assignee_id === member.id && task.workloadAreaM2 > 0 : isTaskInWorkloadCategory(task, selectedCategory, today)).sort((left, right) => {
         const overdue = Number(isOverdue(right, today)) - Number(isOverdue(left, today));
@@ -78,13 +91,18 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
       const areaTitle = `${areaLabel} · ${categoryLabel("area")}`;
       const areaContent = <WorkloadMetricContent><Ruler aria-hidden="true" className="hidden size-4 sm:block" /><span className="ui-numeric tabular-nums">{areaLabel}</span></WorkloadMetricContent>;
       return <li key={member.id} data-dashboard-arrival={`workload:${member.id}`} className="rounded-[calc(var(--ui-radius-panel)-0.125rem)]">
-        <div className={cn("relative grid gap-x-3 gap-y-1.5 rounded-[calc(var(--ui-radius-panel)-0.125rem)] px-1.5 py-2.5 transition-colors duration-[180ms] ease-out hover:bg-[var(--ui-surface-muted)] focus-within:bg-[var(--ui-surface-muted)] motion-reduce:transition-none lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center 2xl:grid-cols-[minmax(0,1fr)_31.75rem]", isExpanded && "bg-[var(--ui-surface-muted)]")}>
+        <div data-workload-member className={cn("relative grid gap-x-3 gap-y-1.5 rounded-[calc(var(--ui-radius-panel)-0.125rem)] px-1.5 py-2.5 transition-colors duration-[180ms] ease-out hover:bg-[var(--ui-surface-muted)] focus-within:bg-[var(--ui-surface-muted)] motion-reduce:transition-none lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center 2xl:grid-cols-[minmax(0,1fr)_31.75rem]", isExpanded && "bg-[var(--ui-surface-muted)]")}>
           <button type="button" aria-expanded={isExpanded} aria-label={member.full_name} onClick={() => toggleMember(member.id)} className="absolute inset-0 cursor-pointer rounded-[calc(var(--ui-radius-panel)-0.125rem)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus-ring)]" />
-          <div className="pointer-events-none relative flex min-w-0 items-center gap-2.5">
+          <div data-workload-identity className="pointer-events-none relative flex min-w-0 items-center gap-2.5">
             <span data-dashboard-icon className="inline-flex shrink-0 rounded-full ring-2 ring-[var(--ui-surface)] shadow-sm"><UserAvatar imageUrl={member.avatar_url} name={member.full_name} size="boardCard" decorative /></span>
             <div className="min-w-0">
               <b className="block truncate">{member.full_name}</b>
               <small className="block text-[var(--ui-text-muted)]">{member.job_title}</small>
+              {barTotal > 0 ? <span className="dashboard-workload-bar hidden" aria-hidden="true">
+                <i className="dashboard-workload-bar-todo" style={{ width: `${member.todoCount / barTotal * 100}%` }} />
+                <i className="dashboard-workload-bar-progress" style={{ width: `${member.inProgressCount / barTotal * 100}%` }} />
+                <i className="dashboard-workload-bar-review" style={{ width: `${member.reviewCount / barTotal * 100}%` }} />
+              </span> : null}
             </div>
           </div>
           <WorkloadMetricDock className="pointer-events-none relative grid grid-cols-[minmax(0,1fr)_repeat(5,2.75rem)] items-center text-sm sm:grid-cols-[minmax(6rem,1.5fr)_repeat(5,minmax(2.25rem,1fr))] sm:gap-x-1 lg:grid-cols-[6.5rem_repeat(5,3rem)] lg:gap-x-2 2xl:grid-cols-[8rem_repeat(5,4.25rem)]">
@@ -123,7 +141,8 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
         </div>
       </li>;
     })}
-  </ul>;
+    </ul>
+  </>;
 }
 
 function isOverdue(task: DashboardWorkloadTask, today: string) {
