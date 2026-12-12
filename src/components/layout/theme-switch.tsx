@@ -5,9 +5,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ShellControl } from "@/components/layout/shell-control";
 import { useTranslations } from "next-intl";
 import {
-  DARK_THEME_COLOR,
   getNextTheme,
-  LIGHT_THEME_COLOR,
+  syncThemeColor,
   parseThemePreference,
   resolveTheme,
   THEME_STORAGE_KEY,
@@ -18,18 +17,11 @@ import { Tooltip } from "@/components/ui/tooltip";
 
 const themeChangeEvent = "studioflow-theme-change";
 
-function syncThemeColor(theme: ResolvedTheme) {
-  const color = theme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
-  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
-    meta.content = color;
-  });
-}
-
 function applyTheme(theme: ResolvedTheme, preference: ThemePreference) {
   document.documentElement.dataset.themePreference = preference;
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
-  syncThemeColor(theme);
+  syncThemeColor();
   window.dispatchEvent(new Event(themeChangeEvent));
 }
 

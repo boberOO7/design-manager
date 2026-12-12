@@ -1,5 +1,6 @@
 "use client";
 
+import { syncThemeColor } from "@/lib/theme";
 import { useServerInsertedHTML } from "next/navigation";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { ATELIER_ENABLED, interfaceBootstrapScript, resolveInterface, UI_VERSION_KEY, type InterfaceVersion } from "@/lib/interface-version";
@@ -8,6 +9,7 @@ const changeEvent = "studioflow-interface-change";
 
 function apply(version: InterfaceVersion) {
   document.documentElement.dataset.uiVersion = version;
+  syncThemeColor();
   window.dispatchEvent(new Event(changeEvent));
 }
 

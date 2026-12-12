@@ -37,7 +37,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
   if (!profile) {
     return (
-      <div data-leaderboard-page className="space-y-6">
+      <div className="space-y-6">
         <PageHeader title={t("title")} description={t("loginDescription")} />
         <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-6 text-center">
           <p className="text-sm text-[var(--ui-text-secondary)]">{t("loginRequired")}</p>
@@ -57,7 +57,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   } catch (error) {
     console.error("Unable to load leaderboard overview", error);
     return (
-      <div data-leaderboard-page className="space-y-6">
+      <div className="space-y-6">
         <PageHeader title={t("productivity")} description={t("loadDescription")} />
         <div role="alert" className="rounded-xl border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] p-5 text-sm text-[var(--ui-danger-text)]">{t("loadFailed")}</div>
       </div>
@@ -95,7 +95,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
 
   return (
-    <div data-leaderboard-page className="mx-auto w-full max-w-5xl space-y-5">
+    <div className="mx-auto w-full max-w-5xl space-y-5">
       <PageHeader className="flex-col items-start sm:flex-row sm:items-center [&>div:last-child]:max-w-full" title={t("productivity")} description={t("description", { period: periodMode === "custom" ? periodLabel : t(periodMode) })} descriptionClassName="min-h-10" action={<div data-leaderboard-period-controls className="flex flex-wrap items-start gap-1 sm:justify-end"><LeaderboardPeriodSwitcher period={period} initialRange={initialRange} locale={locale} />{membership.system_role === "admin" ? <LeaderboardBonusMenu stageOnePercent={stageOnePercent} studioId={membership.studio_id} bonusConfig={overview.bonusConfig} leaderboardVisibleToEmployees={membership.leaderboardVisibleToEmployees} /> : null}</div>} />
       <section data-leaderboard-overview className="grid grid-cols-1 overflow-hidden rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] shadow-[var(--ui-shadow-panel)] md:grid-cols-[minmax(0,1.25fr)_minmax(15rem,0.75fr)]">
         <div data-leaderboard-current className="min-w-0 p-5 sm:p-6">

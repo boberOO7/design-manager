@@ -118,3 +118,15 @@
     display: none;
   }
 }
+
+/* Keep the sticky actions flush with the edge of the scrollable drawer. */
+:global(html[data-ui-version="atelier"]) .details > main:has(> form :global(.sticky)) {
+  padding-block-end: 0;
+  scroll-padding-block-end: calc(5rem + max(1rem, env(safe-area-inset-bottom)));
+}
+
+:global(html[data-ui-version="atelier"]) .details > main > form :global(.sticky) {
+  z-index: 1;
+  padding-block-end: max(1rem, env(safe-area-inset-bottom));
+  border-color: var(--at-line);
+}
