@@ -1548,7 +1548,7 @@ export function ProjectTaskBoard({
   }
 
   return (
-    <section aria-labelledby="project-board-heading" data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={cn(styles.board, minimalistBoard && styles.minimalBoard)}>
+    <section aria-labelledby="project-board-heading" data-project-board data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={cn(styles.board, minimalistBoard && styles.minimalBoard)}>
       <div className={cn("mb-4", styles.boardHeader, visibleStages ? directionWorkspaceHeaderClass : "flex flex-wrap items-center justify-between gap-4")}>
         <div className="flex min-w-0 items-center gap-1">
           <h2 id="project-board-heading" className={visibleStages ? directionWorkspaceHeadingClass : "font-semibold text-[var(--ui-text)]"}>{visibleStages ? t("directionBoard") : t("board")}</h2>

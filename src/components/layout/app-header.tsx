@@ -46,7 +46,7 @@ export async function AppHeader({ birthday, crmAttentionCount, joinedAt, leaderb
   const roleLabel = roleKey ? roles(roleKey) : profile.job_title;
 
   return (
-    <header data-application-header className="relative flex min-h-16 shrink-0 flex-wrap items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 lg:h-[var(--ui-shell-header-height)] lg:flex-nowrap lg:px-8 lg:py-0">
+    <header data-application-header className="group/header relative flex min-h-16 shrink-0 flex-wrap items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 lg:h-[var(--ui-shell-header-height)] lg:flex-nowrap lg:px-8 lg:py-0">
       <div data-header-identity className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial lg:gap-3">
         <MobileNavigation account={{ fullName: profile.full_name, roleLabel, href: `/team/${profile.id}` }} crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={leaderboardVisibleToEmployees} systemRole={systemRole} />
         <AtelierHeading />

@@ -139,3 +139,37 @@
   .sheet .projectAction[aria-current="page"] > svg { color: inherit; }
   .mobileDirectionsBlueprint { border-top: 1px solid var(--ui-border); }
 }
+
+
+/* Atelier context card styling stays scoped to this CSS Module. */
+:global(html[data-ui-version="atelier"]) .sheet {
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--at-surface);
+  box-shadow: var(--at-shadow);
+}
+:global(html[data-ui-version="atelier"]) .toolbar { padding-top: 12px; }
+:global(html[data-ui-version="atelier"]) .measurements { background: var(--at-soft); }
+:global(html[data-ui-version="atelier"]) .overallTrack,
+:global(html[data-ui-version="atelier"]) .stageTrack { background: var(--at-soft2); }
+:global(html[data-ui-version="atelier"]) .overallTrack > div,
+:global(html[data-ui-version="atelier"]) .stageTrack > div,
+:global(html[data-ui-version="atelier"]) .endpoint,
+:global(html[data-ui-version="atelier"]) .stageEndpoint { background: var(--at-accent); }
+:global(html[data-ui-version="atelier"]) .dates { background: var(--at-soft); }
+:global(html[data-ui-version="atelier"]) .projectAction {
+  border-color: transparent;
+  border-radius: 9px;
+  background: var(--at-soft);
+  color: var(--at-secondary);
+}
+:global(html[data-ui-version="atelier"]) .projectAction:hover { background: var(--at-tint); color: var(--at-accent); }
+:global(html[data-ui-version="atelier"]) .projectAction[aria-current="page"] {
+  background: var(--at-strong);
+  color: white;
+  box-shadow: 0 2px 5px #24217024;
+}
+@media (width < 640px) {
+  :global(html[data-ui-version="atelier"]) .sheet { overflow: visible; background: transparent; box-shadow: none; }
+}

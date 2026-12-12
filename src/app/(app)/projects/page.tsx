@@ -40,7 +40,7 @@ export default async function ProjectsPage() {
   void creation.catch(() => {});
   const [t, profile, membership, scope] = await Promise.all([getTranslations("Projects"), getCurrentUserProfile(), getActiveStudioMembership(), getProjectsNavigationScope()]);
   if (!profile) return <div className="space-y-6"><PageHeader title={t("title")} description={t("loginDescription")} /><EmptyState title={t("loginRequired")} /></div>;
-  return <ProjectsNavigationBoundary snapshot={{ scope, prefetched, renderId: randomUUID() }} fallback={<ProjectsBlueprint />}><div className="space-y-6">
+  return <ProjectsNavigationBoundary snapshot={{ scope, prefetched, renderId: randomUUID() }} fallback={<ProjectsBlueprint />}><div data-project-list-page className="space-y-6">
     <PageHeader title={t("title")} description={t("description")} />
     <ProjectListToolbar
       secondaryAction={membership?.system_role === "admin" ? <Button asChild variant="ghost" className="min-h-11 gap-2 px-4 duration-200 motion-reduce:transition-none"><Link href="/projects/templates"><LayoutTemplate className="size-4 shrink-0" aria-hidden="true" />{t("projectTemplates")}</Link></Button> : undefined}

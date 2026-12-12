@@ -59,6 +59,7 @@
     }
     [data-application-header], #main-content { width: 100%; max-width: 1500px; margin-inline: auto; }
     [data-header-profile], [data-header-signout], [data-rail-credit] { display: none; }
+    [data-appearance-trigger] { opacity: 1; order: 0; }
     [data-header-main-controls] {
       gap: 12px;
       & .ui-outline-control:not([data-theme-toggle]) { width: 36px; min-height: 36px; height: 36px; }

@@ -518,7 +518,7 @@ function CalendarShell({ initialView, initialDate, today, navigate, headerDetail
     : initialView === "week" ? `${dateLabel(week.start, { day: "numeric", month: "short" }, locale)} – ${dateLabel(week.end, { day: "numeric", month: "short" }, locale)}`
     : dateLabel(initialDate, { day: "numeric", month: "long" }, locale);
 
-  return <div className={`${styles.workspace} calendar-viewport min-w-0 space-y-3`} data-calendar-loading={loading ? "" : undefined} data-calendar-ready={loading ? undefined : ""}>
+  return <div data-calendar-workspace className={`${styles.workspace} calendar-viewport min-w-0 space-y-3`} data-calendar-loading={loading ? "" : undefined} data-calendar-ready={loading ? undefined : ""}>
     <header className="calendar-header flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-3xl font-semibold tracking-tight text-[var(--ui-text)]">{t("title")}</h1>
@@ -716,7 +716,7 @@ function MonthView({ anchor, today, items, onDay, onItem, timeFormat, loading = 
           const dateLaneLayout = getMonthDateLaneLayout(weekSegments, date, visibleLaneCount);
           const visibleTimedItems = timedItems.slice(0, Math.max(0, visibleLaneCount - dateLaneLayout.laneCount));
           const overflow = hiddenSpanningItems.size + timedItems.length - visibleTimedItems.length;
-          return <div key={date} className={`calendar-month-day relative min-h-36 border-b border-r border-[var(--ui-border-subtle)] p-2 text-left align-top transition-colors duration-200 ${loading ? "" : "hover:bg-[var(--ui-surface-subtle)]"} ${date.slice(0, 7) !== month ? "bg-[var(--ui-surface-subtle)] text-[var(--ui-text-subtle)]" : ""}`}>
+          return <div key={date} data-today={date === today || undefined} className={`calendar-month-day relative min-h-36 border-b border-r border-[var(--ui-border-subtle)] p-2 text-left align-top transition-colors duration-200 ${loading ? "" : "hover:bg-[var(--ui-surface-subtle)]"} ${date.slice(0, 7) !== month ? "bg-[var(--ui-surface-subtle)] text-[var(--ui-text-subtle)]" : ""}`}>
             <button type="button" disabled={loading} onClick={() => onDay(date)} aria-label={t("openDate", { date: dateLabel(date, { month: "long", day: "numeric" }, locale) })}
               className="absolute inset-0 w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus)] disabled:cursor-default" />
             <span aria-hidden="true" className={`pointer-events-none relative flex size-7 items-center justify-center rounded-full text-xs font-semibold ${date === today ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : ""}`}>{Number(date.slice(-2))}</span>

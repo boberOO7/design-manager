@@ -85,7 +85,7 @@ const candidateStatusPresentation: Record<CandidateStatus, { Icon: LucideIcon; c
 
 export function CandidateStatusLabel({ label, status }: { label: string; status: CandidateStatus }) {
   const { Icon, color } = candidateStatusPresentation[status];
-  return <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={`size-3.5 shrink-0 ${color}`} aria-hidden="true" /><span>{label}</span></span>;
+  return <span data-crm-status={status} className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={`size-3.5 shrink-0 ${color}`} aria-hidden="true" /><span>{label}</span></span>;
 }
 
 const leadStatusIcons: Record<CrmLead["status"], LucideIcon> = {
@@ -101,6 +101,6 @@ const leadStatusIcons: Record<CrmLead["status"], LucideIcon> = {
 export function LeadStatusLabel({ label, status }: { label: string; status: CrmLead["status"] }) {
   const style = getCrmLeadStatusBadgeStyle(status);
   const Icon = leadStatusIcons[status];
-  return <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={cn("size-3.5 shrink-0", style.className, "border-0 bg-transparent")} aria-hidden="true" /><span>{label}</span></span>;
+  return <span data-crm-status={status} className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={cn("size-3.5 shrink-0", style.className, "border-0 bg-transparent")} aria-hidden="true" /><span>{label}</span></span>;
 }
 

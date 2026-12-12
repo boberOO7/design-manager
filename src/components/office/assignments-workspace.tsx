@@ -47,7 +47,7 @@ export function AssignmentsWorkspace({ currentUserId, isAdmin, items, members, t
     return isTerminalOfficeAssignmentStatus(item.status);
   }), [currentUserId, filter, items]);
 
-  return <div className="space-y-5">
+  return <div data-office-list className="space-y-5">
     <div><h2 className="text-lg font-bold text-[var(--ui-text)]">{t("title")}</h2><p className="mt-1 text-sm text-[var(--ui-text-secondary)]">{t("description")}</p></div>
     <div className="flex gap-1 overflow-x-auto rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1" role="tablist" aria-label={t("filters.label")}>
       {filters.map((value) => <button key={value} type="button" role="tab" aria-selected={filter === value} onClick={() => setFilter(value)} className={cn("min-h-10 shrink-0 cursor-pointer rounded-[calc(var(--ui-radius-control)-0.125rem)] px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", filter === value ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]")}>{t(`filters.${value}`)}</button>)}

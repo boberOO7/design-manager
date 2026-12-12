@@ -1,0 +1,69 @@
+:root[data-ui-version="atelier"] [data-crm-shell] {
+  color: var(--at-text);
+  & > header {
+    min-height: 42px;
+    gap: 12px;
+    @media (min-width: 1024px) {
+      & > div:first-child { order: 1; }
+      & > div:first-child h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      & > div:last-child { order: 2; }
+    }
+    & > div:first-child button { color: var(--at-muted); }
+    & > div:first-child button:hover { color: var(--at-accent); background: var(--at-tint); }
+    & nav { padding: 4px; border-radius: 11px; background: var(--at-soft2); }
+    & nav a { min-height: 34px; border-radius: 8px; padding-inline: 15px; font-size: 13px; }
+    & nav a[aria-current="page"] { color: var(--at-accent); background: var(--at-surface); box-shadow: 0 1px 3px #17172a12; }
+  }
+  & [data-crm-records] {
+    overflow: hidden;
+    border: 0;
+    border-radius: 16px;
+    background: var(--at-surface);
+    box-shadow: var(--at-shadow);
+    & > div:first-child { border-color: var(--at-line); }
+    & table { border-collapse: separate; border-spacing: 0; }
+    & thead { background: var(--at-soft); }
+    & thead th { padding-block: 11px; color: var(--at-muted); font-size: 11px; font-weight: 580; letter-spacing: .01em; }
+    & tbody tr { border-color: var(--at-line); transition: background-color 150ms; }
+    & tbody tr:hover, & tbody tr:focus-within { background: color-mix(in srgb, var(--at-tint) 42%, var(--at-surface)); }
+    & tbody td { padding-block: 13px; border-top: 1px solid var(--at-line); vertical-align: middle; }
+    & tbody td:first-child { padding-left: 18px; }
+    & tbody td:last-child { padding-right: 14px; }
+    & [data-crm-record-open] { font-weight: 610; }
+    & [data-crm-status] {
+      gap: 6px;
+      min-height: 27px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      color: var(--at-secondary);
+      background: var(--at-soft);
+      font-size: 12px;
+      font-weight: 560;
+      &[data-crm-status="won"], &[data-crm-status="hired"] { color: var(--at-green); background: color-mix(in srgb, var(--at-green) 11%, var(--at-surface)); }
+      &[data-crm-status="proposal"], &[data-crm-status="decision"] { color: var(--at-purple); background: color-mix(in srgb, var(--at-purple) 11%, var(--at-surface)); }
+      &[data-crm-status="contacted"], &[data-crm-status="discussion"], &[data-crm-status="active"], &[data-crm-status="interview_scheduled"], &[data-crm-status="interview_completed"] { color: var(--at-blue); background: color-mix(in srgb, var(--at-blue) 10%, var(--at-surface)); }
+      &[data-crm-status="lost"], &[data-crm-status="invalid"], &[data-crm-status="rejected"] { color: var(--at-red); background: color-mix(in srgb, var(--at-red) 10%, var(--at-surface)); }
+      &[data-crm-status="test_task"], &[data-crm-status="reserve"] { color: var(--at-amber); background: color-mix(in srgb, var(--at-amber) 11%, var(--at-surface)); }
+    }
+  }
+  & [data-crm-records] > div:has(> table) { overflow-x: auto; }
+  & [data-crm-records] > div:has(> table)::-webkit-scrollbar { height: 7px; }
+  & [data-crm-records] > div:has(> table)::-webkit-scrollbar-thumb { border-radius: 9px; background: color-mix(in srgb, var(--at-muted) 32%, transparent); }
+  & [data-crm-records] label { color: var(--at-secondary); }
+  & [data-crm-records] input.ui-form-control { border-radius: 9px; }
+  & [data-crm-records] [data-ui-button="outline"] { border-radius: 9px; }
+  & [data-crm-records] [data-ui-button][aria-pressed="true"] { color: var(--at-red); background: var(--ui-danger-surface); }
+  & [data-crm-records] tbody td > span { border-radius: 8px; }
+  @media (min-width: 1024px) {
+    & [data-crm-records] tbody tr { cursor: pointer; }
+    & [data-crm-records] tbody td { padding-block: 12px; }
+    & [data-crm-records] tbody td:first-child { padding-left: 20px; }
+  }
+  @media (max-width: 767px) {
+    & > header { gap: 8px; }
+    & > header nav { flex: 1; }
+    & > header nav a { padding-inline: 8px; }
+    & [data-crm-records] { border-radius: 14px; }
+    & [data-crm-records] > div:first-child { padding: 12px; }
+  }
+}

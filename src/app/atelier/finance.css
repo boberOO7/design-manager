@@ -1,0 +1,212 @@
+/* Finance keeps the existing ledgers, formulas, permissions, and controls while
+   using Atelier's indigo hierarchy and compact data presentation. */
+:root[data-ui-version="atelier"] [data-finance-app] {
+  --finance-accent: var(--at-accent);
+  --finance-accent-soft: var(--at-tint);
+  --finance-chart-incoming: light-dark(#5868e8, #9aa8ff);
+  --finance-chart-outgoing: light-dark(#9b72db, #c0a2ff);
+  --finance-chart-forecast: light-dark(#554cdd, #a1adff);
+  color: var(--at-text);
+
+  & > [data-finance-navigation] {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 20px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--at-line);
+    border-radius: 0;
+    background: transparent;
+    & [data-scrollable-tabs] { flex: 1 1 auto; min-width: 0; }
+    & [data-scrollable-tabs] > div:first-child {
+      display: flex;
+      flex-wrap: nowrap;
+      width: max-content;
+      min-width: 100%;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 12px;
+      background: var(--at-soft2);
+      scrollbar-width: thin;
+      scroll-snap-type: x proximity;
+    }
+    & a {
+      min-height: 36px;
+      max-width: 16rem;
+      scroll-snap-align: start;
+      padding-inline: 12px;
+      border-radius: 9px;
+      color: var(--at-secondary);
+      font-size: 13px;
+      font-weight: 520;
+      text-decoration: none;
+      transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+      &:hover { color: var(--at-text); background: color-mix(in srgb, var(--at-surface) 55%, transparent); }
+      &[aria-current="page"] {
+        color: white;
+        background: var(--at-strong);
+        box-shadow: inset 0 1px 1px #ffffff38, 0 2px 4px #24217020;
+      }
+    }
+    & > button {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      color: var(--at-secondary);
+      &:hover, &[aria-current="page"] { color: var(--at-accent); background: var(--at-tint); }
+    }
+    @media (max-width: 639px) {
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      & [data-scrollable-tabs] > div:first-child { gap: 2px; padding: 2px; }
+      & a { min-height: 40px; padding-inline: 10px; font-size: 12px; }
+    }
+  }
+
+  & [data-page-heading] {
+    align-items: flex-start;
+    margin-block: 0 2px;
+    & h1 { font-size: 22px; font-weight: 680; letter-spacing: -.035em; }
+    & p { margin-top: 2px; color: var(--at-muted); font-size: 13px; }
+    & [data-ui-button] { min-height: 38px; }
+  }
+
+  & [data-ui-panel] {
+    border-color: color-mix(in srgb, var(--at-edge) 65%, transparent);
+    box-shadow: var(--at-shadow);
+    border-radius: 15px;
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+  & [data-ui-panel]:hover { border-color: color-mix(in srgb, var(--at-accent) 18%, var(--at-edge)); }
+
+  & :is(input, select, textarea, button[data-state]) { font-variant-numeric: tabular-nums; }
+  & label { color: var(--at-secondary); }
+  & :is(input.ui-form-control, textarea.ui-form-control, button.ui-form-control) {
+    border-color: var(--at-edge);
+    border-radius: 10px;
+    background-color: var(--at-surface);
+  }
+  & [data-ui-button="outline"] { border-color: var(--at-edge); background: var(--at-surface); }
+  & [data-ui-button="ghost"]:hover { color: var(--at-accent); background: var(--at-tint); }
+
+  & :is(table, [role="table"]) {
+    border-color: var(--at-line);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    & thead { background: var(--at-soft); }
+    & thead th {
+      color: var(--at-secondary);
+      font-size: 11.5px;
+      font-weight: 570;
+      letter-spacing: .005em;
+      border-color: var(--at-line);
+    }
+    & tbody tr { border-color: var(--at-line); transition: background-color 140ms ease; }
+    & tbody tr:not([data-selected]):not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--at-tint) 58%, transparent); }
+    & tbody th { font-weight: 560; }
+    & :is(td, th) { border-color: var(--at-line); }
+  }
+  & [data-budget-column][data-active] { color: var(--at-accent); background: var(--at-tint); font-weight: 650; }
+  & [data-budget-column][data-active]::after { background: var(--at-accent); }
+  & [data-statistics-reveal] { border-color: var(--at-line); }
+  & svg[role="img"], & svg[aria-label] { overflow: visible; }
+  & [data-finance-chart] { min-width: 0; }
+  & [data-finance-chart="planning-forecast"] {
+    & svg text { fill: var(--at-secondary); }
+    & svg [role="button"]:focus-visible { stroke: var(--at-accent); stroke-width: 2px; }
+  }
+  & [data-finance-forecast] > dl > div:nth-child(2) {
+    background: color-mix(in srgb, var(--at-tint) 48%, transparent);
+    & dd:first-of-type { color: var(--at-accent); font-family: var(--at-display); letter-spacing: -.045em; }
+  }
+  & [data-testid="monthly-cash-chart"] [data-point]:focus-visible { stroke: var(--at-accent); stroke-width: 2px; }
+  & a:focus-visible, & button:focus-visible, & input:focus-visible, & textarea:focus-visible {
+    outline-color: var(--at-accent);
+  }
+  & details[data-finance-motion] {
+    border-color: var(--at-line);
+    border-radius: 11px;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+    &[open] { border-color: color-mix(in srgb, var(--at-accent) 20%, var(--at-line)); box-shadow: var(--at-shadow); }
+    & > summary { transition: background-color 150ms ease, color 150ms ease; }
+    & > summary:hover { background: color-mix(in srgb, var(--at-tint) 55%, transparent); }
+  }
+  & [data-payment-month] { border-color: var(--at-line); background: var(--at-surface); }
+  & [data-current-month] { border-color: color-mix(in srgb, var(--at-accent) 35%, var(--at-edge)); background: var(--at-soft); }
+  & [data-order-group] { border-radius: 13px; }
+  & [data-direction="incoming"], & [data-category-direction="incoming"] { --finance-direction: var(--at-green); }
+  & [data-direction="outgoing"], & [data-category-direction="outgoing"] { --finance-direction: var(--at-red); }
+  & [data-category-direction] { border-top-color: var(--finance-direction); }
+  & [data-trip-summary="actual"] { background: var(--at-tint); }
+  & [data-testid="finance-cash"] {
+    & > section:first-child > div:first-child nav {
+      border-color: var(--at-edge);
+      background: var(--at-soft2);
+      & a { min-height: 32px; padding-inline: 11px; }
+      & a[aria-current="page"] { color: white; background: var(--at-strong); }
+    }
+    & > section:first-child > div:nth-child(2) > [data-ui-panel] {
+      padding: 15px 16px;
+      border-color: transparent;
+      border-radius: 15px;
+      background: var(--at-surface);
+      box-shadow: var(--at-shadow);
+      & h2 { font-size: 12.5px; font-weight: 560; }
+      & [data-testid="overview-balance"], & [data-testid^="actual-"] { letter-spacing: -.04em; }
+      & [data-testid="overview-balance"] > span:first-child, & [data-testid^="actual-"] > span:first-child { font: 500 clamp(20px, 2vw, 29px)/1.15 var(--at-display); }
+    }
+    & [data-testid="overview-dynamics"] > div:first-child,
+    & #overview-attention > div:first-child,
+    & > [data-ui-panel] > div:first-child { border-color: var(--at-line); }
+  }
+  & [data-finance-section="economics"] [data-ui-panel] { border-color: var(--at-line); }
+  & [data-testid="financial-reports"] [data-basis="combined"],
+  & [data-testid="financial-reports"] [data-metric="result"] { color: var(--at-accent); }
+  & [data-testid="financial-reports"] [data-testid="mobile-period-result"] { border-color: var(--at-line); }
+  & [data-testid="financial-reports"] :is([role="group"], [data-scrollable-tabs]) a[aria-current="page"] {
+    color: var(--at-accent);
+    background: transparent;
+    text-decoration-color: var(--at-accent);
+    text-decoration-thickness: 2px;
+  }
+  & [data-trip-summary] { border-color: var(--at-line); }
+  & [data-trip-summary="variance"] dd { color: var(--at-accent); }
+  & [data-category-direction="incoming"] h2 { color: var(--at-green); }
+  & [data-category-direction="outgoing"] h2 { color: var(--at-red); }
+
+  @media (min-width: 1024px) {
+    & [data-testid="finance-cash"] > section:first-child > div:nth-child(2) { gap: 12px; }
+    & [data-testid="finance-cash"] > section:first-child > div:nth-child(2) > [data-ui-panel] { padding: 17px 18px; }
+  }
+  @media (max-width: 639px) {
+    & > [data-finance-navigation] { margin-inline: -2px; }
+    & [data-ui-panel] { border-radius: 13px; }
+    & [data-testid="finance-cash"] > section:first-child > div:nth-child(2) { gap: 9px; }
+    & [data-testid="finance-cash"] > section:first-child > div:nth-child(2) > [data-ui-panel] { padding: 12px; }
+    & :is(table, [role="table"]) { font-size: 12px; }
+  }
+}
+
+:root[data-ui-version="atelier"] [data-project-finance] {
+  & > section:first-of-type {
+    border-color: var(--at-line);
+    border-radius: 15px;
+    box-shadow: var(--at-shadow);
+    & dl > div { padding: 8px 12px; }
+    & dt { color: var(--at-muted); font-size: 11.5px; }
+    & dd { font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+  }
+  & [data-scrollable-tabs] > nav, & [data-scrollable-tabs] > div:first-child {
+    border-color: var(--at-line);
+    & a { border-radius: 9px; }
+    & a[aria-current="page"] {
+      color: var(--at-accent);
+      border-color: var(--at-accent);
+      background: var(--at-tint);
+    }
+  }
+  & [data-ui-panel] { border-color: var(--at-line); }
+  & [data-testid="order-earnings"] { border-color: var(--at-line); }
+  & table thead { background: var(--at-soft); }
+  & [data-direction-finance] { color: inherit; }
+}

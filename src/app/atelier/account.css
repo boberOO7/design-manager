@@ -1,0 +1,31 @@
+:root[data-ui-version="atelier"] {
+  [data-account-page] {
+    background: radial-gradient(ellipse at 50% 0%, #423a96, var(--at-rail) 80%);
+    padding: 24px 16px;
+    & > :first-child {
+      margin: auto;
+      border: none;
+      border-radius: 20px;
+      padding: clamp(22px,4vw,36px);
+      box-shadow: 0 18px 60px #08091d4d;
+    }
+    & :is(p.uppercase) {
+      font: 500 17px var(--at-display);
+      color: var(--at-accent);
+      letter-spacing: -.04em;
+      text-transform: none;
+      margin-bottom: 22px;
+    }
+    & h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.034em; }
+    & a { color: var(--at-accent); }
+    & form button[type="submit"] { border-radius: 10px; min-height: 44px; }
+    @media (min-width: 1024px) { height: 100dvh; overflow-y: auto; }
+  }
+  [data-legal-page] {
+    & > header { background: var(--at-surface); box-shadow: var(--at-shadow); border: 0; }
+    & > header a[href="/"] { font: 500 16px var(--at-display); letter-spacing: -.04em; }
+    & > header a[href="/"] svg, & main a { color: var(--at-accent); }
+    & h1 { letter-spacing: -.035em; }
+    & article { background: var(--at-surface); padding: clamp(20px,4vw,44px); border-radius: 16px; box-shadow: var(--at-shadow); }
+  }
+}

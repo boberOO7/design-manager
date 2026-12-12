@@ -397,7 +397,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
   </div>;
 
   return <>
-    <div ref={directoryRef} className="@container min-w-0 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+    <div data-contractor-directory ref={directoryRef} className="@container min-w-0 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-[var(--ui-border-subtle)] p-3 @min-[22rem]:gap-2 sm:gap-3">
         <div className="contents @min-[49rem]:flex @min-[49rem]:min-w-0 @min-[49rem]:flex-1 @min-[49rem]:items-center @min-[49rem]:gap-3">
           <label className={`${listToolbarSearchClassName} max-w-none basis-full @min-[49rem]:w-56 @min-[49rem]:basis-auto @min-[60rem]:w-72`}>

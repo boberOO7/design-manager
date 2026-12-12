@@ -41,7 +41,7 @@ export function TeamMemberCard({ avatarUrl, birthDate, birthday, birthdayLabel, 
   const imageUrl = getAvatarOriginalImageUrl(avatarUrl);
   const canViewAvatar = Boolean(imageUrl) && !hasFailedImage;
 
-  return <article className={`relative flex h-full w-full min-w-0 items-start gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-left sm:max-w-[18.75rem] sm:flex-col sm:items-center sm:gap-0 sm:px-4 sm:pb-4 sm:pt-5 sm:text-center ${isActive ? "" : "opacity-75"}`}>
+  return <article data-member-card className={`relative flex h-full w-full min-w-0 items-start gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-left sm:max-w-[18.75rem] sm:flex-col sm:items-center sm:gap-0 sm:px-4 sm:pb-4 sm:pt-5 sm:text-center ${isActive ? "" : "opacity-75"}`}>
     {isAdmin ? <StudioMemberLifecycleControls birthDate={birthDate} canEditProfile={canEditProfile} city={city} cityGeoNamesId={cityGeoNamesId} countryCode={countryCode} isFormer={!isActive} jobTitle={editableJobTitle} joinedAt={joinedAt} vacationOpeningDays={vacationOpeningDays} vacationOpeningDate={vacationOpeningDate} name={fullName} systemRole={systemRole} userId={userId} /> : null}
     {canViewAvatar ? <button aria-label={t("viewAvatar", { name: fullName })} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2" onClick={() => setIsAvatarOpen(true)} type="button">
       <UserAvatar birthday={birthday} className="ring-4 ring-[var(--ui-surface)] transition-opacity hover:opacity-85 max-sm:size-12 max-sm:text-sm" decorative imageUrl={avatarUrl} name={fullName} size="directoryPortrait" />

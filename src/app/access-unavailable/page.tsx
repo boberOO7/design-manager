@@ -24,7 +24,7 @@ export default async function AccessUnavailablePage() {
   }
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--ui-surface-muted)] px-4 py-10">
+    <main data-account-page className="flex min-h-[100dvh] items-center justify-center bg-[var(--ui-surface-muted)] px-4 py-10">
       <section aria-labelledby="access-unavailable-title" className="w-full max-w-md rounded-3xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-8 shadow-sm">
         <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[var(--ui-text-muted)]">StudioFlow</p>
         <h1 id="access-unavailable-title" className="mt-2 text-2xl font-semibold text-[var(--ui-text)]">{t("title")}</h1>

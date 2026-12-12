@@ -1,0 +1,81 @@
+/* Calendar surfaces inherit Atelier tokens while keeping their established
+   month, week, drag, recurrence, and mobile agenda behavior. */
+:root[data-ui-version="atelier"] [data-calendar-workspace] {
+  color: var(--at-text);
+  & > .calendar-header {
+    align-items: center;
+    gap: 10px;
+    @media (min-width: 1024px) {
+      flex-direction: row; justify-content: space-between;
+      & h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    }
+  }
+  & .calendar-header-actions { align-items: center; gap: 8px; }
+  & .calendar-header-primary { box-shadow: inset 0 1px 1px #ffffff35, 0 2px 5px #24217024; }
+  & > section {
+    border-color: var(--at-line);
+    border-radius: 16px;
+    box-shadow: var(--at-shadow);
+  }
+  & .calendar-toolbar {
+    --calendar-control-height: 38px;
+    gap: 10px 16px;
+    padding: 14px 16px;
+    background: var(--at-surface);
+    border-color: var(--at-line);
+  }
+  & .calendar-desktop-date h2 { font-size: 15px; font-weight: 600; color: var(--at-text); }
+  & .calendar-toolbar-control { border-radius: 9px; }
+  & .calendar-toolbar-views {
+    background: var(--at-soft);
+    & > button { min-height: 0; padding-inline: 10px; font-size: 12px; }
+    & > button[aria-pressed="true"] { color: white; background: var(--at-strong); box-shadow: 0 1px 3px #211c5828; }
+  }
+  & .calendar-month-weekdays {
+    background: var(--at-soft);
+    border-color: var(--at-line);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  & .calendar-month-weekdays > div { padding-block: 10px; }
+  & .calendar-month-day {
+    border-color: var(--at-line);
+    transition: background-color 160ms;
+    &[data-today] { background: color-mix(in srgb,var(--at-tint) 40%,var(--at-surface)); }
+    &[data-today] > span { box-shadow: 0 2px 5px #25205b35; }
+    &:hover { background: var(--at-soft); }
+  }
+  & [data-calendar-item-trigger] { transition: filter 140ms, box-shadow 140ms; }
+  & [data-calendar-item-trigger]:hover { filter: saturate(1.16); }
+  & .calendar-week-grid > div { border-color: var(--at-line); }
+  & .calendar-week-fixed-row { background: var(--at-surface); }
+  & .calendar-week-fixed-row > div:not(:first-child) { border-color: var(--at-line); }
+  & .calendar-week-timeline { scrollbar-gutter: stable; }
+  & .calendar-week-event-shell { border-radius: 7px; }
+  & .calendar-week-event { border-radius: 7px; box-shadow: 0 1px 2px #17183312; }
+  & .calendar-week-all-day { border-radius: 6px; }
+  & .calendar-month-overflow { color: var(--at-accent); }
+  & .calendar-toolbar .ui-outline-control { --ui-control-interaction-background: var(--at-tint); }
+  & [data-calendar-drop-target="true"] { outline-color: var(--at-accent); }
+  @media (max-width: 1279px) and (min-width: 768px) {
+    & .calendar-toolbar { align-items: flex-start; }
+    & .calendar-toolbar-filters { width: 100%; }
+    & .calendar-toolbar-views { flex: 1; }
+  }
+  @media (max-width: 767px) {
+
+    & > .calendar-header { align-items: center; }
+    & > .calendar-header h1 { position: static; width: auto; height: auto; clip-path: none; font-size: 20px; }
+    & .calendar-header-actions { gap: 4px; }
+    & .calendar-header-primary { padding-inline: 10px; font-size: 12px; }
+    & > section { border-radius: 14px; }
+    & .calendar-toolbar { --calendar-control-height: 44px; padding: 8px; gap: 8px; }
+    & .calendar-toolbar-views > button { min-height: 0; padding-inline: 1px; font-size: 12px; }
+    & .calendar-week-scroll-hint { background: var(--at-soft); }
+  }
+  @media (max-width: 374px) {
+    & .calendar-toolbar-filters { grid-template-columns: 1fr 1fr; }
+    & .calendar-toolbar-views { grid-column: 1 / -1; }
+    & .calendar-toolbar-filters > button { width: 100%; }
+  }
+}

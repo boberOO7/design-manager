@@ -51,7 +51,7 @@ export function ProjectListResults({ loadError = false, projects }: { loadError?
 
 export function ProjectList({ filters, projects }: { filters: ReturnType<typeof getProjectListFilters>; projects: readonly ProjectItem[] }) {
   const t = useTranslations("Projects");
-  return <div className="@container">
+  return <div data-project-list className="@container">
     <div className="@min-[70rem]:overflow-hidden @min-[70rem]:rounded-[var(--ui-radius-panel)] @min-[70rem]:border @min-[70rem]:border-[var(--ui-border)] @min-[70rem]:bg-[var(--ui-surface)]">
       <div role="group" aria-label={t("sortProjects")} className={`mb-3 hidden flex-wrap items-center gap-x-2 gap-y-1 px-1 text-left text-xs font-medium text-[var(--ui-text-muted)] sm:flex sm:gap-x-5 @min-[70rem]:mb-0 @min-[70rem]:grid ${projectListDesktopGridClassName} @min-[70rem]:gap-x-4 @min-[80rem]:gap-x-7 @min-[70rem]:border-b @min-[70rem]:border-[var(--ui-border)] @min-[70rem]:bg-[var(--ui-surface-muted)] @min-[70rem]:px-4 @min-[70rem]:py-1`}>
         <SortableProjectHeader filters={filters} label={t("project")} sort="name" />

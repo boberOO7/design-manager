@@ -1,0 +1,110 @@
+/* Projects surfaces retain the existing queries, role gates and interactions. */
+:root[data-ui-version="atelier"] {
+  [data-project-list-page], [data-project-archive], [data-project-templates-page] {
+    display: grid;
+    align-content: start;
+    gap: var(--at-gap);
+  }
+  [data-project-list-page] > [data-page-heading] { margin: 0; }
+  [data-project-list-page] [data-page-heading] h1,
+  [data-project-archive] [data-page-heading] h1 { font-size: 22px; font-weight: 680; }
+  [data-project-list-page] [data-page-heading] p,
+  [data-project-archive] [data-page-heading] p { margin-top: 2px; font-size: 13px; }
+
+  [data-project-list-page] > :has(> fieldset) {
+    gap: 10px;
+    padding: 12px 14px;
+    border-color: var(--at-edge);
+    border-radius: 14px;
+    box-shadow: var(--at-shadow);
+    & input { height: 38px; }
+    & fieldset > div { gap: 8px; }
+    & button[aria-haspopup="dialog"] { border-radius: 9px; }
+  }
+  [data-project-list] > div:first-child {
+    overflow: hidden;
+    border-color: var(--at-line);
+    border-radius: 14px;
+    box-shadow: var(--at-shadow);
+  }
+  [data-project-list] [role="group"][aria-label] {
+    min-height: 38px;
+    padding: 0 16px;
+    background: var(--at-soft);
+    color: var(--at-muted);
+    font-size: 11.5px;
+  }
+  [data-project-list] [role="group"] button {
+    color: inherit;
+    font-size: inherit;
+    text-decoration: none;
+    &:hover { color: var(--at-accent); }
+  }
+  [data-project-list] ul.divide-y > li { border-color: var(--at-line); }
+  [data-project-list] ul.divide-y > li > a {
+    min-height: 78px;
+    padding-block: 10px;
+    transition: background-color 160ms ease;
+    &:hover { background: color-mix(in srgb,var(--at-tint) 55%,transparent); }
+  }
+  [data-project-list] ul.grid > li > a {
+    min-height: 208px;
+    border-color: var(--at-edge);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: var(--at-shadow);
+    &:hover { border-color: color-mix(in srgb,var(--at-accent) 45%,var(--at-edge)); }
+  }
+  [data-project-list] [role="progressbar"] > div:nth-child(2) { background: var(--at-accent); }
+  [data-project-list] [role="progressbar"] + span { color: var(--at-accent); font-size: 14px; }
+
+  [data-project-detail] [data-workspace-indicator] { background: var(--at-accent); }
+  [data-project-detail] nav:has(> [data-workspace-indicator]) a[aria-current="page"] { color: var(--at-accent); }
+  [data-project-detail] { display: grid; gap: 14px; min-width: 0; }
+
+  [data-project-templates-page] > div:first-child {
+    min-height: 48px;
+    border-color: var(--at-line);
+    & h1 { font-size: 21px; font-weight: 670; }
+    & > div:first-child > a { min-height: 40px; }
+  }
+  [data-project-template-manager] > aside,
+  [data-project-template-manager] > div:last-child > section {
+    border-color: var(--at-edge);
+    border-radius: 14px;
+    box-shadow: var(--at-shadow);
+  }
+  [data-project-template-manager] [data-template-stage] {
+    border-color: var(--at-edge);
+    border-radius: 11px;
+    background: var(--at-soft);
+    &[data-over="true"] { border-color: var(--at-accent); }
+  }
+  [data-project-template-manager] [data-template-task-id] > article {
+    border-color: var(--at-line);
+    border-radius: 9px;
+    background: var(--at-surface);
+  }
+
+  [data-project-archive] > div.grid > div {
+    border-color: var(--at-edge);
+    border-radius: 14px;
+    box-shadow: var(--at-shadow);
+  }
+  [data-project-archive] a:hover { color: var(--at-accent); }
+
+  @media (min-width: 1024px) {
+    #main-content[data-module-root][data-module="projects"] > [data-project-list-page] > [data-page-heading] h1,
+    #main-content[data-module-root][data-module="archive"] > [data-project-archive] > [data-page-heading] h1 {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    [data-project-detail] [data-project-board] { min-width: 0; }
+  }
+  @media (max-width: 639px) {
+    [data-project-list-page] > :has(> fieldset) { padding: 10px; }
+    [data-project-context] { box-shadow: none; }
+    [data-project-detail] { gap: 8px; }
+
+    [data-project-templates-page] > div:first-child { align-items: flex-start; }
+  }
+}

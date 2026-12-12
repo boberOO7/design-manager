@@ -23,7 +23,7 @@ export function OfficeShell({ children, isAdmin }: { children: React.ReactNode; 
   const pathname = usePathname();
   const equipmentRoute = pathname.startsWith("/office/equipment");
   const [chooserOpen, setChooserOpen] = useState(false);
-  return <div className="space-y-6">
+  return <div data-office-shell className="space-y-6">
     <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div><h1 className="text-2xl font-bold tracking-tight text-[var(--ui-text)] sm:text-3xl">{t("title")}</h1><p className="mt-1 max-w-2xl text-sm leading-6 text-[var(--ui-text-secondary)]">{t("description")}</p></div>
       {!equipmentRoute ? isAdmin ? <Button type="button" size="lg" onClick={() => setChooserOpen(true)}><Plus className="mr-2 size-4" aria-hidden="true" />{t("create")}</Button> : <Button asChild size="lg"><OfficeCreateLink href="/office/submissions?create=submission"><Plus className="mr-2 size-4" aria-hidden="true" />{t("create")}</OfficeCreateLink></Button> : null}

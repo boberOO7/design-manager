@@ -10,12 +10,12 @@ import { chooseInterface, useInterfaceVersion } from "./interface-preference";
 import { ShellControl } from "./shell-control";
 import { chooseTheme, useThemePreference } from "./theme-switch";
 
-export function AppearanceSettings() {
+export function AppearanceSettings({ embedded = false }: { embedded?: boolean }) {
   const t = useTranslations("Account");
   const version = useInterfaceVersion();
   const theme = useThemePreference();
   return <section data-appearance-settings className="grid gap-3">
-    <h3 className="text-sm font-semibold">{t("appearance")}</h3>
+    {!embedded && <h3 className="text-sm font-semibold">{t("appearance")}</h3>}
     {ATELIER_ENABLED && <div className="grid gap-1.5">
       <span className="text-xs font-medium text-[var(--ui-text-secondary)]">{t("interfaceVersion")}</span>
       <SegmentedControl<InterfaceVersion> ariaLabel={t("interfaceVersion")} value={version} onValueChange={chooseInterface}
@@ -36,7 +36,7 @@ export function AppearancePopover() {
   if (!ATELIER_ENABLED) return null;
   return <Popover.Root>
     <Popover.Trigger asChild>
-      <ShellControl data-appearance-trigger aria-label={t("appearance")} title={t("appearance")} className="size-11">
+      <ShellControl data-appearance-trigger aria-label={t("appearance")} title={t("appearance")} className="order-first size-11 transition-opacity duration-150 [@media(hover:hover)]:opacity-0 group-hover/header:opacity-100 group-focus-within/header:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none">
         <Palette size={17} aria-hidden />
       </ShellControl>
     </Popover.Trigger>

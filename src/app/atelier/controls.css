@@ -17,7 +17,7 @@
   }
   :is(input,textarea)::placeholder { color: var(--at-muted); }
   :is(input,textarea) { caret-color: var(--at-accent); }
-  [data-scrollable-tabs] :is(a[aria-current="page"],button[aria-selected="true"]) {
+  [data-scrollable-tabs] > :first-child > :is(a[aria-current="page"]:not(.underline),button[aria-selected="true"]) {
     background: var(--at-strong);
     border-radius: 9px;
     color: white;
@@ -72,9 +72,8 @@
       animation: atelier-menu-enter 165ms var(--at-ease);
     }
   }
-  &[data-motion="off"] :is([data-app-sidebar], [data-app-sidebar] *, [data-theme-toggle]::before, [data-ui-button]) { transition-duration: .01ms !important; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
   }
 }
 

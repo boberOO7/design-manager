@@ -10,6 +10,8 @@
       & li small { font-size: 12px; line-height: 16px; }
     }
   }
+  [data-dashboard-shell]:has([data-birthday-dev]) { display: flex; flex-direction: column; }
+  [data-dashboard-birthdays]:has(> [data-birthday-dev]:only-child) { order: 1; margin-top: var(--at-gap); }
   .dashboard-metric-panel { border: none; }
   .dashboard-metric-panel:has(.dashboard-counts) {
     grid-template-columns: minmax(0, 1fr);
@@ -152,8 +154,6 @@
     [data-dashboard-shell] section:has(> .dashboard-metric-panel) > h1 {
       position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; margin: 0;
     }
-    [data-dashboard-shell]:has([data-birthday-dev]) { display: flex; flex-direction: column; }
-    [data-dashboard-birthdays]:has(> [data-birthday-dev]:only-child) { order: 1; }
     #team-workload {
       --member-columns: minmax(0,1fr) minmax(382px, 63%);
       --work-columns: 1.55fr 1fr 1.16fr 1.4fr .9fr 1fr;

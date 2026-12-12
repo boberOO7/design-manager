@@ -95,7 +95,7 @@ export function ProjectContextBand({ archiveAction, backHref = "/projects", cale
     {pausedNotice}
   </div>;
 
-  return <section aria-labelledby="project-context-heading" className={styles.sheet}>
+  return <section data-project-context aria-labelledby="project-context-heading" className={styles.sheet}>
     <div className={styles.toolbar}>
       <Link href={backHref} aria-label={t("backToProjects")} className="inline-flex min-h-10 min-w-9 items-center justify-center gap-1.5 rounded-[var(--ui-radius-control)] text-sm font-medium text-[var(--ui-text-secondary)] transition-colors hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><ArrowLeft className="size-4" aria-hidden="true"/><span className="hidden sm:inline">{t("backToProjects")}</span></Link>
       <ProjectContextActions archiveAction={archiveAction} canManage={canManage} isArchived={isArchived} onConfigureStages={onConfigureStages} project={project} restoreAction={restoreAction} status={status} updateAction={updateAction} />

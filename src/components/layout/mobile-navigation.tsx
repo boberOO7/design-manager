@@ -74,7 +74,7 @@ export function MobileNavigation({ account, crmAttentionCount, leaderboardVisibl
             <span className="break-words text-sm font-semibold text-[var(--ui-text)]">{account.fullName}</span>
             <span className="break-words text-xs text-[var(--ui-text-muted)]">{account.roleLabel}</span>
           </Link> : null}
-          <details className="group"><summary className="cursor-pointer py-2 text-sm font-medium">{accountLabels("appearance")}</summary><AppearanceSettings /></details>
+          <details className="group"><summary className="cursor-pointer py-2 text-sm font-medium">{accountLabels("appearance")}</summary><AppearanceSettings embedded /></details>
           <div className="flex flex-wrap items-center gap-2"><ThemeSwitch /><SignOutButton /></div>
         </div>
       </div>

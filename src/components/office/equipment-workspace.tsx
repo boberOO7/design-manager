@@ -221,7 +221,7 @@ export function EquipmentWorkspace({ equipment, floorPlanPlacements, initialView
 function WorkstationList({ items, onOpen }: { items: WorkstationItem[]; onOpen: (id: string) => void }) {
   const t = useTranslations("Equipment");
   if (!items.length) return <EmptyState Icon={MonitorCog} title={t("empty.workstationsTitle")} description={t("empty.workstationsDescription")} />;
-  return <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">{items.map((item) => {
+  return <div data-equipment-cards className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">{items.map((item) => {
     const computer = item.equipment.find((equipmentItem) => isComputerEquipment(equipmentItem.equipmentType));
     const monitorCount = item.equipment.filter((equipmentItem) => equipmentItem.equipmentType === "monitor").length;
     const peripheralCount = item.equipment.filter((equipmentItem) => isPeripheralEquipment(equipmentItem.equipmentType)).length;
