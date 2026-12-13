@@ -10,7 +10,7 @@ import { chooseInterface, useInterfaceVersion } from "./interface-preference";
 import { ShellControl } from "./shell-control";
 import { chooseTheme, useThemePreference } from "./theme-switch";
 
-export function AppearanceSettings({ embedded = false }: { embedded?: boolean }) {
+export function AppearanceSettings({ embedded = false, inHeader = false }: { embedded?: boolean; inHeader?: boolean }) {
   const t = useTranslations("Account");
   const version = useInterfaceVersion();
   const theme = useThemePreference();
@@ -21,13 +21,13 @@ export function AppearanceSettings({ embedded = false }: { embedded?: boolean })
       <SegmentedControl<InterfaceVersion> ariaLabel={t("interfaceVersion")} value={version} onValueChange={chooseInterface}
         items={[{ label: "Classic", value: "classic" }, { label: "Atelier (Beta)", value: "atelier" }]} />
     </div>}
-    <div className="grid gap-1.5">
+    {(!inHeader || version === "classic") && <div className="grid gap-1.5">
       <span className="text-xs font-medium text-[var(--ui-text-secondary)]">{t("themePreference")}</span>
       <SegmentedControl<ThemePreference> ariaLabel={t("themePreference")} value={theme} onValueChange={chooseTheme}
         itemClassName="px-1 text-[13px]" items={[
           { label: t("lightTheme"), value: "light" }, { label: t("darkTheme"), value: "dark" }, { label: t("systemTheme"), value: "system" },
         ]} />
-    </div>
+    </div>}
   </section>;
 }
 
@@ -43,7 +43,7 @@ export function AppearancePopover() {
     <Popover.Portal>
       <Popover.Content align="end" sideOffset={8} collisionPadding={12} aria-label={t("appearance")}
         className="z-[70] w-80 max-w-[calc(100vw-1.5rem)] rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 shadow-[var(--ui-shadow-popover)]">
-        <AppearanceSettings />
+        <AppearanceSettings inHeader />
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;

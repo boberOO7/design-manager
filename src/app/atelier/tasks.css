@@ -137,6 +137,12 @@
     }
     [data-inbox-row] { padding-inline: 44px 12px; }
   }
+  @media (min-width: 1920px) {
+    [data-atelier-task-filterbar] {
+      grid-template-columns: max-content max-content minmax(0,1fr) max-content max-content;
+      grid-template-areas: "period state search selects sort";
+    }
+  }
   @media (min-width: 640px) and (max-width: 1099px) {
     [data-atelier-task-filterbar] {
       grid-template-columns: max-content minmax(0,1fr) max-content;

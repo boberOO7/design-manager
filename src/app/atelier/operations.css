@@ -112,6 +112,21 @@
       }
     }
   }
+  [data-module="team"] > div:has(> [aria-labelledby="employee-name"]),
+  [data-contractor-profile], [data-module="admin"][data-module-root] > div {
+    max-width: none;
+  }
+  @media (min-width: 1650px) {
+    [data-module="team"] > div:has(> [aria-labelledby="profile-activity-heading"]) {
+      display: grid;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      align-items: start;
+      gap: var(--at-gap);
+      & > * { grid-column: 1 / -1; margin-block: 0; }
+      & > [aria-labelledby="profile-activity-heading"],
+      & > div:has(> [aria-labelledby="profile-projects-heading"]) { grid-column: auto; }
+    }
+  }
   [aria-labelledby="employee-name"], [data-contractor-profile] > header {
     padding: clamp(16px,2vw,28px);
     border-radius: var(--ui-radius-panel);

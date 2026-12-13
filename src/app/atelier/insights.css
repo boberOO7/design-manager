@@ -206,10 +206,19 @@
   }
 
   #main-content[data-module="leaderboard"] div:has(> [data-page-heading]) {
-    width: 100%;
-    max-width: 1160px;
-    margin-inline: auto;
-    gap: var(--at-gap);
+    max-width: none;
+    & > * { margin-block: 0; }
+    @media (min-width: 1650px) {
+      display: grid;
+      grid-template-columns: minmax(0,1fr) minmax(0,1.7fr);
+      align-items: start;
+      & > [data-page-heading], & > [role="alert"] { grid-column: 1 / -1; }
+      & [data-leaderboard-overview] { grid-template-columns: minmax(0,1fr); }
+      & [data-leaderboard-previous] {
+        border-left: none;
+        border-top: 1px solid var(--at-line);
+      }
+    }
   }
 
   #main-content[data-module="leaderboard"] div:has(> [data-page-heading]) > [data-page-heading] {

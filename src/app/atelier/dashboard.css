@@ -344,6 +344,13 @@
       & .dashboard-attention, & > aside > * { grid-column: 2; }
     }
   }
+  @media (min-width: 1650px) {
+    [data-dashboard-grid] {
+      & #team-workload { grid-row: 1 / span 2; }
+      /* Place projects below the team, alongside personal tasks and absences. */
+      & > aside > .dashboard-upcoming + section { grid-area: 3 / 1 / span 2; }
+    }
+  }
   @media (max-width: 1350px) {
     .dashboard-finance-metrics [data-dashboard-value] { font-size: 18px; }
     .dashboard-metric-cell { padding-inline: 12px; }
