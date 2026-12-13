@@ -398,7 +398,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
 
   return <>
     <div data-contractor-directory ref={directoryRef} className="@container min-w-0 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-[var(--ui-border-subtle)] p-3 @min-[22rem]:gap-2 sm:gap-3">
+      <div data-list-toolbar className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-[var(--ui-border-subtle)] p-3 @min-[22rem]:gap-2 sm:gap-3">
         <div className="contents @min-[49rem]:flex @min-[49rem]:min-w-0 @min-[49rem]:flex-1 @min-[49rem]:items-center @min-[49rem]:gap-3">
           <label className={`${listToolbarSearchClassName} max-w-none basis-full @min-[49rem]:w-56 @min-[49rem]:basis-auto @min-[60rem]:w-72`}>
             <span className="sr-only">{t("searchLabel")}</span>
@@ -467,7 +467,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
       {recommendationError ? <p role="alert" className="px-4 py-2 text-sm text-[var(--ui-danger-text)]">{recommendationError}</p> : null}
       {exportError ? <p role="alert" className="px-4 py-2 text-sm text-[var(--ui-danger-text)]">{t("csv.errors.export")}</p> : null}
 
-      {visible.length ? <>
+      {visible.length ? <div data-contractor-results className="contents">
         <ul className="min-w-0 divide-y divide-[var(--ui-border-subtle)] @min-[49rem]:hidden">
           {rendered.map(contractor => <ContractorCompactRow key={contractor.id} contractor={contractor} query={query} />)}
         </ul>
@@ -552,7 +552,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
           </Button>
         </div> : null}
       </nav>
-      </> : <EmptyState title={contractors.length ? t("empty.filteredTitle") : t("empty.title")} description={contractors.length ? t("empty.filteredDescription") : t("empty.description")} className="m-4" action={contractors.length ? <Button type="button" size="sm" variant="outline" onClick={() => updateView({ ...defaultContractorView, sort })}>{t("profile.clearSearch")}</Button> : undefined} />}
+      </div> : <EmptyState title={contractors.length ? t("empty.filteredTitle") : t("empty.title")} description={contractors.length ? t("empty.filteredDescription") : t("empty.description")} className="m-4" action={contractors.length ? <Button type="button" size="sm" variant="outline" onClick={() => updateView({ ...defaultContractorView, sort })}>{t("profile.clearSearch")}</Button> : undefined} />}
     </div>
 
     {importOpen ? <ContractorCsvDialog onClose={() => setImportOpen(false)} returnFocusRef={menuTrigger} /> : null}
@@ -560,9 +560,9 @@ export function ContractorDirectory({ categories: initialCategories, contractors
     <Dialog compact className="sm:max-w-md" closeDisabled={isDeleting} closeLabel={t("close")} description={deleting ? t("deleteDialog.description", { name: deleting.name }) : undefined} isOpen={Boolean(deleting)} onRequestClose={(reason) => { if (reason !== "outside" && !isDeleting) setDeleting(null); }} title={t("deleteDialog.title")}>
       <div className="p-4"><p className="text-sm text-[var(--ui-text-secondary)]">{t("deleteDialog.notice")}</p>{deleteError ? <p role="alert" className="mt-3 text-sm text-[var(--ui-danger-text)]">{deleteError}</p> : null}<div className="mt-4 flex justify-end gap-2"><Button type="button" variant="outline" disabled={isDeleting} onClick={() => setDeleting(null)}>{t("cancel")}</Button><Button type="button" className="bg-[var(--ui-danger-text)] text-white hover:bg-[var(--ui-danger-text)]/90" disabled={isDeleting} onClick={confirmDelete}>{isDeleting ? t("deleting") : t("delete")}</Button></div></div>
     </Dialog>
-    <Dialog compact closeDisabled={Boolean(savingCategoryId)} closeLabel={t("close")} description={t("categoryManagement.description")} isOpen={managingCategories && !deletingCategory} onRequestClose={(reason) => { if (reason !== "outside" && !savingCategoryId) { cancelCategoryRename(); setManagingCategories(false); } }} title={t("categoryManagement.title")}>
+    <Dialog compact className="contractor-category-dialog" closeDisabled={Boolean(savingCategoryId)} closeLabel={t("close")} description={t("categoryManagement.description")} isOpen={managingCategories && !deletingCategory} onRequestClose={(reason) => { if (reason !== "outside" && !savingCategoryId) { cancelCategoryRename(); setManagingCategories(false); } }} title={t("categoryManagement.title")}>
       <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
-        <div className="space-y-2">{categories.map((item) => <section key={item.id} className="grid gap-3 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-3 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-center">
+        <div data-category-palette className="space-y-2">{categories.map((item) => <section key={item.id} className="grid gap-3 rounded-[var(--ui-radius-control)] border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-3 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-center">
           <div className="min-w-0">
             {editingCategoryId === item.id ? <div className="flex min-w-0 items-center gap-1">
               <Input data-dialog-initial-focus aria-label={t("categoryManagement.nameLabel")} aria-invalid={Boolean(categoryNameError)} aria-describedby={categoryNameError ? `category-name-${item.id}-error` : undefined} className="min-w-0" maxLength={100} value={categoryNameDraft} disabled={savingCategoryId !== null} onChange={(event) => setCategoryNameDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void saveCategoryName(item.id); } else if (event.key === "Escape") { event.preventDefault(); cancelCategoryRename(); } }} />
@@ -575,7 +575,7 @@ export function ContractorDirectory({ categories: initialCategories, contractors
             </div>}
             {editingCategoryId === item.id && categoryNameError ? <p id={`category-name-${item.id}-error`} role="alert" className="mt-1.5 text-xs text-[var(--ui-danger-text)]">{categoryNameError}</p> : null}
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(2rem,1fr))] gap-1 border-t border-[var(--ui-border)] pt-3 sm:grid-cols-9 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0" role="radiogroup" aria-label={t("categoryManagement.colorLabel", { name: item.name })}>{contractorCategoryColorKeys.map((colorKey) => <button key={colorKey} type="button" role="radio" aria-checked={item.colorKey === colorKey} aria-label={getContractorCategoryColorLabel(colorKey, locale)} disabled={savingCategoryId !== null} onClick={() => void changeCategoryColor(item.id, colorKey)} className={`flex size-8 items-center justify-center rounded-[var(--ui-radius-control)] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] disabled:cursor-not-allowed disabled:opacity-50 ${item.colorKey === colorKey ? "ring-2 ring-[var(--ui-focus)] ring-offset-2" : "hover:bg-[var(--ui-surface-muted)]"} ${getContractorCategoryBadgeClassName(colorKey)}`}><span className="size-3 rounded-sm bg-current" aria-hidden="true" /></button>)}</div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(2rem,1fr))] gap-1 border-t border-[var(--ui-border)] pt-3 sm:grid-cols-9 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0" role="radiogroup" aria-label={t("categoryManagement.colorLabel", { name: item.name })}>{contractorCategoryColorKeys.map((colorKey) => <button key={colorKey} type="button" role="radio" aria-checked={item.colorKey === colorKey} aria-label={getContractorCategoryColorLabel(colorKey, locale)} disabled={savingCategoryId !== null} onClick={() => void changeCategoryColor(item.id, colorKey)} className={`flex size-8 items-center justify-center rounded-[var(--ui-radius-control)] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] disabled:cursor-not-allowed disabled:opacity-50 ${item.colorKey === colorKey ? "ring-2 ring-[var(--ui-focus)] ring-offset-2" : "hover:bg-[var(--ui-surface-muted)]"} ${getContractorCategoryBadgeClassName(colorKey)}`}><span className="size-3 rounded-sm bg-current" aria-hidden="true" />{item.colorKey === colorKey && <Check aria-hidden="true" className="hidden size-3.5" />}</button>)}</div>
         </section>)}</div>
         {!categories.length ? <p className="text-sm text-[var(--ui-text-muted)]">{t("categoryManagement.empty")}</p> : null}
         {categoryError ? <p role="alert" className="mt-4 text-sm text-[var(--ui-danger-text)]">{categoryError}</p> : null}

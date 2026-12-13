@@ -246,7 +246,7 @@ export default function ProposalEditor({ projectId, orderId, leadId, orderName, 
     <footer className={cn("flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] px-4 py-3 sm:px-6", leadId && "max-sm:flex-wrap max-sm:[&>button]:min-h-11 max-sm:[&>button]:px-3")}>
       <Button variant="outline" disabled={pending} onClick={onClose}>{t("close")}</Button>
       {editingLeadTerms ? <Button className={actionFeedback.primary} type="submit" form={leadTermsFormId} disabled={pending}>{t("applyLeadTerms")}</Button> : null}
-      {selected ? <a className={`${actionFeedback.primary} inline-flex min-h-11 items-center rounded-[var(--ui-radius-control)] bg-[var(--ui-action-primary)] px-4 text-sm font-medium text-[var(--ui-action-primary-text)]`} href={`${endpoint}${separator}id=${selected}&download`}>{t("download")}</a> : !readOnly && !editingLeadTerms ? <Button className={actionFeedback.primary} onClick={generate} disabled={pending || loading || !previewUrl || !valid || !!error || !source || contactsRequireSave || !contactsValid}>{t("generate")}</Button> : null}
+      {selected ? <a data-ui-button="default" className={`${actionFeedback.primary} inline-flex min-h-11 items-center rounded-[var(--ui-radius-control)] bg-[var(--ui-action-primary)] px-4 text-sm font-medium text-[var(--ui-action-primary-text)]`} href={`${endpoint}${separator}id=${selected}&download`}>{t("download")}</a> : !readOnly && !editingLeadTerms ? <Button className={actionFeedback.primary} onClick={generate} disabled={pending || loading || !previewUrl || !valid || !!error || !source || contactsRequireSave || !contactsValid}>{t("generate")}</Button> : null}
     </footer>
   </Dialog>;
 }

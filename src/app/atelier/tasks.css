@@ -1,10 +1,42 @@
 :root[data-ui-version="atelier"] {
+  [data-project-board] {
+    /* Keep the status colours distinct even where the base badges share an info tone. */
+    & [data-column-status] {
+      --column-tone: var(--at-secondary);
+      color: color-mix(in srgb, var(--column-tone) 78%, var(--at-text));
+      &[data-column-status="in_progress"] { --column-tone: var(--at-blue); }
+      &[data-column-status="internal_review"] { --column-tone: #04768b; }
+      &[data-column-status="review"] { --column-tone: var(--at-purple); }
+      &[data-column-status="completed"] { --column-tone: var(--at-green); }
+      & > button { color: inherit; }
+    }
+    &[data-board-appearance="classic"] div[data-column-status] {
+      border-color: color-mix(in srgb, var(--column-tone) 25%, transparent);
+      background-color: color-mix(in srgb, var(--column-tone) 13%, var(--at-surface));
+      &[data-column-status="todo"] { background-color: var(--at-soft); }
+      & > [data-empty] {
+        color: inherit;
+        background: color-mix(in srgb, var(--column-tone) 14%, transparent);
+        min-width: 24px;
+        padding: 3px 6px;
+        text-align: center;
+        border: 0;
+        border-radius: 6px;
+        font-weight: 650;
+        &[data-empty="true"] { background: transparent; opacity: 1; }
+      }
+    }
+  }
+  &[data-theme="dark"] [data-project-board] [data-column-status="internal_review"] {
+    --column-tone: #54d4ed;
+  }
+
   [data-atelier-my-tasks] {
     display: grid;
     grid-template-columns: minmax(0,1fr);
     align-content: start;
     align-items: center;
-    gap: 14px;
+    gap: var(--at-gap);
     & > * { min-width: 0; margin-block: 0; }
   }
   [data-atelier-task-views] {
@@ -39,11 +71,7 @@
     grid-template-columns: max-content max-content minmax(0,1fr) max-content;
     grid-template-areas: "period state search search" "selects selects selects sort";
     align-items: center;
-    gap: 10px 14px;
-    padding: 16px 20px;
-    border-radius: var(--ui-radius-panel);
-    background: var(--at-surface);
-    box-shadow: var(--at-shadow);
+
     & [data-atelier-filter-period] { grid-area: period; }
     & [data-atelier-filter-state] { grid-area: state; }
     & [role="group"] {
@@ -52,7 +80,7 @@
       gap: 2px;
       & button {
         flex: 1 0 auto;
-        min-height: 31px;
+        min-height: calc(var(--at-filter-height) - 6px);
         padding: 4px 10px;
         border-radius: 8px;
         font-size: 13px;
@@ -65,9 +93,9 @@
       width: 100%;
       min-width: 0;
       max-width: none;
-      height: 37px;
+      height: var(--at-filter-height);
       padding-left: 36px;
-      font-size: 13px;
+      font-size: 14px;
     }
     & [data-atelier-filter-selects] { grid-area: selects; display: flex; gap: 10px; min-width: 0; }
     & [data-atelier-sort-wrap], & [data-atelier-filter] {
@@ -77,12 +105,13 @@
       min-width: 0;
       & > button {
         min-width: 0;
-        height: 36px;
+        height: var(--at-filter-height);
         width: 150px;
         max-width: 100%;
         grid-template-columns: minmax(0,1fr) 28px;
         padding-left: 22px;
         font-size: 13px;
+        & > span:first-child { overflow: hidden; }
         & > span:last-child { width: 24px; border-left: none; }
       }
     }
@@ -98,11 +127,11 @@
     }
     & [aria-live] { grid-column: 1 / -1; }
   }
-  [data-inbox-list] { overflow: hidden; border: none; border-radius: var(--ui-radius-panel); box-shadow: var(--at-shadow); }
   [data-inbox-header] {
-    min-height: 46px;
+    min-height: var(--at-list-heading);
     background: var(--at-soft);
     & [data-inbox-group-count] { border-radius: 6px; background: var(--at-soft2); padding: 2px 7px; }
+    @media (pointer: fine) { & h2 button { min-height: var(--at-list-heading); font-size: 13px; } }
     & h2 button > svg:last-child { order: -1; margin-left: 0; }
   }
   /* Let labelled priorities share one tone. Standalone board icons keep their own color. */
@@ -116,9 +145,9 @@
     & [data-inbox-priority="normal"] { color: var(--at-secondary); }
     & [data-inbox-priority="high"] { color: var(--at-amber); }
     & [data-inbox-priority="urgent"] { color: var(--ui-urgent-text); }
-    & [data-inbox-status] { border-radius: 8px; }
-    & [data-inbox-status="internal_review"] { background: var(--ui-violet-surface); color: var(--at-purple); }
   }
+  [data-inbox-status] { border: 0; border-radius: 8px; padding-block: 4px; line-height: 16px; }
+  [data-inbox-status="internal_review"] { background: var(--ui-violet-surface); color: var(--at-purple); }
   [data-inbox-disclosure] { color: var(--at-accent); text-align: center; }
   [data-atelier-review-queue] { display: grid; gap: 10px; border: 0; background: transparent; }
   [data-review-group], [data-review-selection-toolbar] {

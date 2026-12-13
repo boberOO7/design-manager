@@ -2926,6 +2926,7 @@
   "Team": {
     "title": "Team",
     "description": "Active studio members and their professional roles.",
+    "formerDescription": "Former studio members and their professional roles.",
     "directory": "Studio directory",
     "memberCount": "{count, plural, one {# active member} other {# active members}}",
     "formerMemberCount": "{count, plural, one {# former member} other {# former members}}",

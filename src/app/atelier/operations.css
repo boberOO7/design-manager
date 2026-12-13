@@ -76,40 +76,150 @@
   }
 
   /* People and profiles */
-  [data-module="team"][data-module-root] > div > :not(:last-child) { margin-bottom: var(--at-gap); }
+  [data-team-page] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    gap: var(--at-gap);
+    & > * { margin: 0; }
+    & > [aria-labelledby="team-directory-heading"] { grid-column: 1 / -1; }
+    @media (max-width: 639px) { grid-template-columns: minmax(0,1fr); }
+  }
   [aria-labelledby="invite-employee-heading"] > div:first-child {
-    background: var(--at-tint);
-    border: 1px solid color-mix(in srgb, var(--at-accent) 13%, transparent);
-    border-radius: var(--ui-radius-panel);
-    & p { color: var(--at-secondary); font-size: 13px; }
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    background: none;
+    & > div, & > button > svg:last-child { display: none; }
   }
   #team-directory-heading { font-size: 17px; }
+  .team-directory-switch {
+    & > button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      & > .ui-numeric {
+        display: inline-grid;
+        place-items: center;
+        min-width: 22px;
+        padding-inline: 5px;
+        line-height: 20px;
+        font-size: 12px;
+        background: var(--at-soft2);
+        border-radius: 6px;
+        transition: background-color 180ms;
+      }
+      &[aria-pressed="true"] > .ui-numeric { background: #13133230; }
+    }
+    @media (max-width: 639px) { width: 100%; }
+  }
   [data-member-directory] {
-    gap: 12px;
-    @media (min-width: 640px) { grid-template-columns: repeat(auto-fill,minmax(min(100%,250px),1fr)); }
-    & [data-member-card] {
-      max-width: none;
+    display: grid;
+    gap: var(--at-gap);
+    grid-template-columns: repeat(auto-fill,minmax(min(100%,304px),1fr));
+    & [data-preview-member] {
+      background: var(--at-surface);
       border-radius: 16px;
+      padding: 24px 20px;
+      min-height: 273px;
+      & > span:first-child { width: 96px; height: 96px; border-radius: 26px; }
+    }
+    & [data-member-card] {
+      --portrait-color: var(--at-accent);
+      &:nth-child(5n+2) { --portrait-color: var(--at-green); }
+      &:nth-child(5n+3) { --portrait-color: var(--at-amber); }
+      &:nth-child(5n+4) { --portrait-color: var(--at-purple); }
+      &:nth-child(5n) { --portrait-color: var(--at-blue); }
+      isolation: isolate;
+      opacity: 1;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      text-align: left;
+      padding: 24px 20px 16px;
+      border: 0;
+      max-width: none;
       box-shadow: var(--at-shadow);
-      border-color: transparent;
-      transition: border-color 170ms, box-shadow 170ms;
-      &:focus-within, &:hover { border-color: color-mix(in srgb,var(--at-accent) 33%,transparent); }
-      & h3 { font-size: 16px; }
-      & h3 a:hover { color: var(--at-accent); }
-      & :is([role="img"],button > span[aria-hidden]):not(.sr-only) {
-        border-radius: 30%;
-        color: var(--portrait-color, var(--at-accent));
-        background: color-mix(in srgb,currentColor 12%,var(--at-surface));
+      transition: box-shadow 180ms;
+      &:is(:hover,:focus-within) {
+        box-shadow: var(--at-shadow), 0 0 0 1px color-mix(in srgb,var(--portrait-color) 36%,transparent);
+        &::after { opacity: 1; }
       }
-      &:nth-child(4n+2) { --portrait-color: var(--at-green); }
-      &:nth-child(4n+3) { --portrait-color: var(--at-amber); }
-      &:nth-child(4n) { --portrait-color: var(--at-purple); }
-      @media (min-width: 640px) {
-        padding: 18px;
-        gap: 10px;
-        & > [role="img"], & > button > span[aria-hidden] { width: 82px; height: 82px; font-size: 24px; }
-        & > div:has(> h3) { padding-top: 0; & p { font-size: 13px; margin-block: 2px; } }
+      &::before, &::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0 0 auto;
+        height: 88px;
+        border-radius: inherit;
+        border-bottom-right-radius: 0;
+        border-bottom-left-radius: 0;
+        pointer-events: none;
       }
+      &::before {
+        background:
+          radial-gradient(ellipse 60% 150% at 15% 105%,color-mix(in srgb,var(--portrait-color) 36%,transparent),transparent),
+          linear-gradient(125deg,color-mix(in srgb,var(--portrait-color) 34%,var(--at-surface)),color-mix(in srgb,var(--portrait-color) 9%,var(--at-surface)));
+        box-shadow: inset 0 1px color-mix(in srgb,var(--portrait-color) 45%,transparent);
+      }
+      &::after {
+        background: linear-gradient(120deg,transparent 8%,var(--portrait-color) 58%,transparent 108%);
+        mask: url("/team-contours.svg") center / 100% 100% no-repeat;
+        opacity: .65;
+        transition: opacity 200ms;
+      }
+      & > .absolute {
+        top: 12px; right: 12px;
+        & > button {
+          background: color-mix(in srgb,var(--at-surface) 78%,transparent);
+          color: var(--at-text);
+          border-radius: 10px;
+          @media (pointer: fine) { width: 36px; height: 36px; }
+        }
+        & > button:is(:hover,[aria-expanded="true"]) { background: var(--at-surface); color: var(--at-accent); }
+      }
+      & > button { position: relative; display: flex; border-radius: 26px; }
+      & > [role="img"], & > button > span[aria-hidden] {
+        position: relative;
+        width: 96px; height: 96px;
+        font: 500 27px/1 var(--at-display);
+        letter-spacing: -.035em;
+        border-radius: 26px;
+        border: none;
+        color: var(--portrait-color);
+        background: linear-gradient(145deg,color-mix(in srgb,currentColor 22%,var(--at-surface)),color-mix(in srgb,currentColor 7%,var(--at-surface)));
+        box-shadow: inset 0 0 0 1px color-mix(in srgb,currentColor 18%,transparent), 0 0 0 4px var(--at-surface), 0 6px 16px #10112c18;
+      }
+    }
+  }
+  [data-member-details] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: auto auto 1fr;
+    padding: 0;
+    & > * { grid-column: 1 / -1; margin: 0; }
+    & h3 { font-size: 18px; letter-spacing: -.025em; padding: 0; white-space: normal; }
+    & h3 a { display: inline; }
+    & h3 a:hover { color: var(--at-accent); }
+    & p { font-size: 13px; }
+    & p.flex {
+      justify-self: start;
+      align-self: start;
+      font-size: 12px;
+      margin-top: 10px;
+      color: var(--at-muted);
+      & svg { color: var(--portrait-color); }
+    }
+    & p.flex:has(+ p.flex) { grid-column: 1; max-width: 100%; padding-right: 10px; }
+    & p.flex + p.flex { grid-column: 2; }
+    & > div {
+      align-self: end;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--at-line);
+      justify-content: space-between;
+      & > span:first-child { border-radius: 7px; background: var(--at-soft); }
     }
   }
   [data-module="team"] > div:has(> [aria-labelledby="employee-name"]),
@@ -138,17 +248,9 @@
   :is([aria-labelledby="profile-activity-heading"],[aria-labelledby="profile-contribution-heading"],[aria-labelledby="profile-current-heading"]) { box-shadow: var(--at-shadow); }
   [aria-labelledby="profile-activity-heading"] { --ui-category-bronze-border: var(--at-accent); }
   [data-contractor-directory] {
-    box-shadow: var(--at-shadow);
-    border-color: transparent;
-    & > div:first-child { padding: 16px; }
-    & thead { background: var(--at-soft); }
-    & thead th { padding-block: 7px; font-weight: 560; }
     & [data-contractor-row] { height: 52px; }
     & [data-contractor-row]:is(:hover,:focus-within) { background-color: var(--at-soft); }
     & a:hover { color: var(--at-accent); }
-    @media (min-width: 1024px) {
-      & > div:first-child :is(.ui-form-control, [data-ui-button]) { height: 37px; }
-    }
   }
 
   /* Administration, survey editor and connections */
@@ -179,6 +281,86 @@
       border-radius: 16px;
       box-shadow: var(--at-shadow);
       & svg { color: var(--at-accent); }
+    }
+  }
+}
+
+:root[data-ui-version="atelier"] {
+  :is(.team-invitation,.contractor-category-dialog) {
+    --dialog-pad: clamp(16px,3vw,24px);
+    & > header {
+      padding: 18px var(--dialog-pad);
+      align-items: flex-start;
+      & p { font-size: 13px; }
+    }
+    & > div:has(> [data-category-palette]) { padding: 4px var(--dialog-pad) 10px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not([data-motion="off"]) :is(.team-invitation,.contractor-category-dialog) {
+      transition: opacity 180ms, translate 180ms var(--at-ease);
+      @starting-style { opacity: 0; translate: 0 6px; }
+    }
+  }
+  .team-invitation > form {
+    margin: 0;
+    padding: 20px var(--dialog-pad) 24px;
+    overflow-y: auto;
+    border: 0;
+    background: none;
+    & fieldset { min-width: 0; }
+    & fieldset > p {
+      background: var(--at-tint);
+      color: var(--at-secondary);
+      border-radius: var(--ui-radius-control);
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    & fieldset > div { grid-template-columns: minmax(0,1fr); }
+    & > div:last-child {
+      border-color: var(--at-line);
+      margin-top: 20px;
+      @media (pointer: coarse) { margin-top: 24px; padding-top: 20px; }
+    }
+    @media (max-width: 639px) { & button[type="submit"] { width: 100%; } }
+  }
+  [data-category-palette] {
+    & > section {
+      border-radius: 0;
+      border: 0;
+      margin: 0;
+      padding: 10px 0;
+      gap: 8px;
+      background: none;
+      & + section { border-top: 1px solid var(--at-line); }
+      @media (max-width: 719px) { grid-template-columns: minmax(0,1fr); }
+    }
+    & [role="radiogroup"] {
+      padding: 0;
+      border: none;
+      gap: 2px;
+      grid-template-columns: repeat(9,minmax(0,1fr));
+      @media (max-width: 359px) { grid-template-columns: repeat(5,minmax(0,1fr)); }
+    }
+    & [role="radio"] {
+      position: relative;
+      background: transparent;
+      box-shadow: none;
+      border: 0;
+      width: 34px;
+      max-width: 100%;
+      height: 36px;
+      justify-self: center;
+      & span {
+        width: 20px;
+        height: 20px;
+        border-radius: 7px;
+        transition: box-shadow 160ms;
+      }
+      &:hover span { box-shadow: 0 0 0 5px color-mix(in srgb,currentColor 18%,transparent); }
+      &[aria-checked="true"] span { box-shadow: 0 0 0 2px var(--at-surface),0 0 0 4px currentColor; }
+      & svg { display: block; position: absolute; stroke-width: 3; color: var(--at-surface); }
+      &:focus-visible { outline: 2px solid var(--at-accent); outline-offset: -1px; }
+      @media (pointer: coarse) { height: 44px; width: 100%; }
     }
   }
 }

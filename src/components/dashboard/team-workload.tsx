@@ -29,6 +29,21 @@ function metricValue(member: TeamWorkloadMember, category: WorkloadCategory) {
   return member.overdueCount;
 }
 
+export function WorkloadHeader() {
+  const t = useTranslations("Dashboard");
+  function headerCategoryLabel(category: WorkloadCategory) {
+    if (category === "todo") return t("workloadHeaderTodo");
+    if (category === "in_progress") return t("workloadHeaderInProgress");
+    if (category === "review") return t("workloadHeaderReview");
+    if (category === "urgent") return t("workloadHeaderUrgent");
+    return t("workloadHeaderOverdue");
+  }
+  return <div className="dashboard-workload-header hidden" aria-hidden="true">
+    <span>{t("workloadMember")}</span>
+    <div><span>{t("workloadAreaColumn")}</span>{METRICS.map(metric => <span data-category={metric.category} key={metric.category}>{headerCategoryLabel(metric.category)}</span>)}</div>
+  </div>;
+}
+
 export function TeamWorkload({ asOf, members, today }: { asOf: string; members: TeamWorkloadMember[]; today: string }) {
   const t = useTranslations("Dashboard");
   const locale = useLocale();
@@ -42,13 +57,6 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
     if (category === "urgent") return t("workloadUrgent");
     return t("workloadOverdue");
   }
-  function headerCategoryLabel(category: WorkloadCategory) {
-    if (category === "todo") return t("workloadHeaderTodo");
-    if (category === "in_progress") return t("workloadHeaderInProgress");
-    if (category === "review") return t("workloadHeaderReview");
-    if (category === "urgent") return t("workloadHeaderUrgent");
-    return t("workloadHeaderOverdue");
-  }
   function expand(memberId: string, category: WorkloadCategory | "area") {
     setSelectedCategory(category);
     setExpandedMemberId(memberId);
@@ -59,10 +67,7 @@ export function TeamWorkload({ asOf, members, today }: { asOf: string; members: 
   }
 
   return <>
-    <div className="dashboard-workload-header hidden" aria-hidden="true">
-      <span>{t("workloadMember")}</span>
-      <div><span>{t("workloadAreaColumn")}</span>{METRICS.map(metric => <span data-category={metric.category} key={metric.category}>{headerCategoryLabel(metric.category)}</span>)}</div>
-    </div>
+    <WorkloadHeader />
     <ul className="space-y-1">
     {members.map((member) => {
       const barTotal = member.todoCount + member.inProgressCount + member.reviewCount;

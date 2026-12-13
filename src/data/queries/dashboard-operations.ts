@@ -10,9 +10,11 @@ import { isTerminalSubmissionStatus } from "@/lib/submissions";
 import type { SubmissionSummary } from "@/data/queries/submissions";
 import type { DashboardOfficeAssignment } from "@/lib/dashboard";
 import { financeDashboardMonthSummary } from "@/lib/finance-overview";
-import { getFinanceDisplayOverview, getFinanceDisplayRate, getFinanceDisplayUnit, getFinanceOverview } from "./finance-overview";
+import { getFinanceDisplayRate, getFinanceDisplayUnit, getFinanceOverview } from "./finance-overview";
+import { getFinanceOverviewActuals } from "./finance-overview-actuals";
+import { resolveFinanceFxDates } from "@/lib/finance-fx";
 import { getFinanceDisplayCurrency } from "./finance-display-currency";
-import { convertFinanceDisplayAmount } from "@/lib/finance-display-report";
+import { convertDatedFinanceAmount, projectFinanceDisplayActivity } from "@/lib/finance-display-report";
 import { getActiveCrmLeadCount } from "./crm";
 import { FINANCE_OVERDUE_DB_FILTER } from "@/lib/finance-planning";
 import { createClient } from "@/lib/supabase/server";
@@ -105,36 +107,52 @@ async function getDashboardFinance(client: Awaited<ReturnType<typeof createClien
     if (financeSettings.error) throw new Error("Unable to load Dashboard Finance settings.", { cause: financeSettings.error });
     if (!financeSettings.data?.finalized_at) return { finance: null, financeUnavailable: false };
 
-    const [incomingOverdue, outgoingOverdue] = await Promise.all([
+    const [overview, displayCurrency, incomingOverdue, outgoingOverdue] = await Promise.all([
+      getFinanceOverview({ options: { horizon: "3", scenario: "confirmed" }, fx: [], invalidFx: false, period: "month" }),
+      getFinanceDisplayCurrency(),
       client.from("finance_expected_balances").select("id", { count: "exact", head: true }).eq("studio_id", studioId).eq("direction", "incoming").or(FINANCE_OVERDUE_DB_FILTER),
       client.from("finance_expected_balances").select("id", { count: "exact", head: true }).eq("studio_id", studioId).eq("direction", "outgoing").or(FINANCE_OVERDUE_DB_FILTER),
     ]);
     if (incomingOverdue.error || outgoingOverdue.error) throw new Error("Unable to load Dashboard overdue payments.", { cause: incomingOverdue.error ?? outgoingOverdue.error });
-    const [overview, displayCurrency] = await Promise.all([getFinanceOverview({ options: { horizon: "3", scenario: "confirmed" }, fx: [], invalidFx: false, period: "month" }), getFinanceDisplayCurrency()]);
     if (!overview) throw new Error("Unable to load Dashboard Finance signals.");
-    const projectIds = [...new Set(overview.forecast.items.flatMap((item) => item.projectId ? [item.projectId] : []))];
-    // All these reads depend on the prepared overview, but not on one another.
-    const [vatActuals, displayOverview, displayUnit, projects] = await Promise.all([
+    const upcomingItems = overview.forecast.items
+      .filter((item) => item.date !== null && item.date >= overview.forecast.asOf && item.date <= overview.upcomingThrough && (item.dueDate === null || item.dueDate >= overview.forecast.asOf));
+    const projectIds = [...new Set(upcomingItems.flatMap(item => item.projectId ? [item.projectId] : []))];
+    const { currency, asOf } = overview.forecast;
+    const from = `${asOf.slice(0, 7)}-01`;
+    const convert = currency !== displayCurrency;
+    const [vatActuals, actuals, displayUnit, currentRate, projects] = await Promise.all([
       client.from("finance_project_vat_actuals").select("financial_date,vat_reporting_amount::text")
-        .eq("studio_id", studioId).gte("financial_date", `${overview.forecast.asOf.slice(0, 7)}-01`).lte("financial_date", overview.forecast.asOf),
-      getFinanceDisplayOverview(overview, displayCurrency),
-      getFinanceDisplayUnit(displayCurrency),
+        .eq("studio_id", studioId).gte("financial_date", from).lte("financial_date", asOf),
+      convert ? getFinanceOverviewActuals(from, asOf) : null,
+      convert ? getFinanceDisplayUnit(displayCurrency) : null,
+      convert ? getFinanceDisplayRate(currency, displayCurrency, asOf) : null,
       projectIds.length ? client.from("projects").select("id,name").eq("studio_id", studioId).in("id", projectIds) : null,
     ]);
     if (vatActuals.error) throw new Error("Unable to load project VAT actuals.", { cause: vatActuals.error });
-    if (!displayOverview) throw new Error("Unable to display Dashboard Finance signals.");
     if (projects?.error) throw new Error("Unable to load Dashboard payment projects.", { cause: projects.error });
-    const vatAdjustments = await Promise.all((vatActuals.data ?? []).map(async row => ({
-      date: row.financial_date ?? "",
-      amount: row.vat_reporting_amount === null || displayCurrency === overview.forecast.currency ? row.vat_reporting_amount : convertFinanceDisplayAmount(
-        row.vat_reporting_amount,
-        await getFinanceDisplayRate(overview.forecast.currency, displayCurrency, row.financial_date ?? overview.forecast.asOf),
-        displayUnit,
-      ),
-    })));
+    const vat = (vatActuals.data ?? []).map(row => ({ date: row.financial_date ?? "", amount: row.vat_reporting_amount }));
+    let month: ReturnType<typeof financeDashboardMonthSummary>;
+    if (convert) {
+      if (!actuals || displayUnit === null || !currentRate) throw new Error("Unable to display Dashboard Finance signals.");
+      const rates = await resolveFinanceFxDates(currency, displayCurrency, [
+        ...actuals.map(row => row.financial_date),
+        ...vat.flatMap(row => row.amount === null ? [] : [row.date || asOf]),
+      ]);
+      const { flows, items } = projectFinanceDisplayActivity(overview, displayUnit, currentRate, rates, actuals);
+      month = financeDashboardMonthSummary({
+        forecast: { currency: displayCurrency, asOf, items },
+        flows,
+        vatAdjustments: vat.map(row => ({
+          date: row.date,
+          amount: convertDatedFinanceAmount({ financial_date: row.date || asOf, amount: row.amount }, rates, displayUnit),
+        })),
+      });
+    } else {
+      month = financeDashboardMonthSummary({ forecast: overview.forecast, flows: overview.flows, vatAdjustments: vat });
+    }
     const projectNames = new Map(projects?.data?.map((project) => [project.id, project.name]));
-    const upcoming = overview.forecast.items
-      .filter((item) => item.date !== null && item.date >= overview.forecast.asOf && item.date <= overview.upcomingThrough && (item.dueDate === null || item.dueDate >= overview.forecast.asOf))
+    const upcoming = upcomingItems
       .sort((left, right) => (left.date ?? "").localeCompare(right.date ?? "") || left.id.localeCompare(right.id))
       .map((item) => ({
         id: item.id,
@@ -151,7 +169,7 @@ async function getDashboardFinance(client: Awaited<ReturnType<typeof createClien
         overdueReceivableCount: incomingOverdue.count ?? 0,
         overdueObligationCount: outgoingOverdue.count ?? 0,
         upcoming,
-        month: await financeDashboardMonthSummary({ ...displayOverview, vatAdjustments }),
+        month,
       },
     };
   } catch (cause) {

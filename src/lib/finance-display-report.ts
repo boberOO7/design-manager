@@ -23,23 +23,31 @@ function completeSum(values: (string | null)[], digits: number): string | null {
   return values.some(value => value === null) ? null : sum(values.filter((value): value is string => value !== null), digits);
 }
 
+export function convertDatedFinanceAmount(row: DatedAmount, rates: ReadonlyMap<string, string>, digits: number) {
+  if (row.amount === null) return null;
+  const rate = rates.get(row.financial_date);
+  if (!rate) throw new Error(`Missing historical FX for ${row.financial_date}`);
+  return convertFinanceDisplayAmount(row.amount, rate, digits);
+}
+
+// The dashboard needs the same per-movement rounding as Finance, without a cash history or balance sheet.
+export function projectFinanceDisplayActivity(data: FinanceOverview, digits: number, currentRate: string, historicalRates: ReadonlyMap<string, string>, actuals: Actual[]) {
+  const convertedActuals = actuals.map(row => ({ ...row, converted: convertDatedFinanceAmount(row, historicalRates, digits) }));
+  const flows = data.flows.map(flow => ({ ...flow, amount: completeSum(convertedActuals.filter(row => row.financial_date.slice(0, 7) === flow.month.slice(0, 7) && row.nature === flow.nature && row.direction === flow.direction).map(row => row.converted), digits) }));
+  const items = data.forecast.items.map(item => ({ ...item, reportingAmount: item.reportingAmount === null ? null : convertFinanceDisplayAmount(item.reportingAmount, currentRate, digits) }));
+  return { flows, items, convertedActuals };
+}
+
 export function projectFinanceDisplayReport(data: FinanceOverview, currency: string, digits: number, currentRate: string, historicalRates: ReadonlyMap<string, string>, cashEffects: DatedAmount[], actuals: Actual[], openingAmounts: string[]): FinanceOverview {
   if (currency === data.forecast.currency) return data;
   const current = (value: string) => convertFinanceDisplayAmount(value, currentRate, digits);
-  const historical = (row: DatedAmount) => {
-    if (row.amount === null) return null;
-    const rate = historicalRates.get(row.financial_date);
-    if (!rate) throw new Error(`Missing historical FX for ${row.financial_date}`);
-    return convertFinanceDisplayAmount(row.amount, rate, digits);
-  };
-  const convertedActuals = actuals.map(row => ({ ...row, converted: historical(row) }));
+  const { flows, items, convertedActuals } = projectFinanceDisplayActivity(data, digits, currentRate, historicalRates, actuals);
+  const historical = (row: DatedAmount) => convertDatedFinanceAmount(row, historicalRates, digits);
   const openingRate = historicalRates.get(data.forecast.cutover);
   if (openingAmounts.length && !openingRate) throw new Error("Missing historical opening FX");
   const opening = sum(openingAmounts.map(amount => convertFinanceDisplayAmount(amount, openingRate ?? "1", digits)), digits);
   const history = data.history.map(point => ({ ...point, amount: point.amount === null ? null : completeSum([opening, ...cashEffects.filter(row => row.financial_date >= data.forecast.cutover && row.financial_date <= point.date).map(historical)], digits) }));
-  const flows = data.flows.map(flow => ({ ...flow, amount: completeSum(convertedActuals.filter(row => row.financial_date.slice(0, 7) === flow.month.slice(0, 7) && row.nature === flow.nature && row.direction === flow.direction).map(row => row.converted), digits) }));
   const cashBase = current(data.forecast.cashBase);
-  const items = data.forecast.items.map(item => ({ ...item, reportingAmount: item.reportingAmount === null ? null : current(item.reportingAmount) }));
   const comparisons = data.forecast.comparisons.map(row => {
     const actual = completeSum(convertedActuals.filter(item => item.financial_date.slice(0, 7) === row.month.slice(0, 7) && item.category_id === row.category_id && item.nature === row.nature && item.direction === row.direction).map(item => item.converted), digits);
     const remaining = current(row.remaining);

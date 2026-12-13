@@ -72,7 +72,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <PushLifecycle key={studio.authenticatedUserId} userId={studio.authenticatedUserId} />
     <BirthdayDayRefresh nextMidnight={nextMidnight} />
     <ReviewTimerProvider key={`${studio.studio_id}:${studio.authenticatedUserId}`} initialSnapshot={reviewTimer}>
-    <div data-app-shell className="flex min-h-screen bg-[var(--ui-page)] text-[var(--ui-text)] lg:h-dvh lg:overflow-hidden">
+    <div data-app-shell data-studio-admin={studio.system_role === "admin" || undefined} className="flex min-h-screen bg-[var(--ui-page)] text-[var(--ui-text)] lg:h-dvh lg:overflow-hidden">
       <a href="#main-content" className="sr-only z-[60] rounded-[var(--ui-radius-control)] bg-[var(--ui-action-primary)] px-4 py-3 text-sm font-semibold text-[var(--ui-action-primary-text)] focus:not-sr-only focus:fixed focus:left-4 focus:top-4">{t("skipToContent")}</a>
       {birthdayOccurrence || birthdayPreview ? <BirthdayGreeting key={`${studio.studio_id}:${profile.id}:${birthdayPreview ? "preview" : birthdayOccurrence}`} name={profile.full_name} preview={birthdayPreview} studioName={studio.studioName} studioId={studio.studio_id} userId={profile.id} /> : null}
       <AppSidebar account={{ name: profile.full_name, role: roleKey ? roles(roleKey) : profile.job_title, avatar: profile.avatar_url ?? null, href: `/team/${profile.id}`, birthday: birthdayPreview || birthdayOccurrence === today }} crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} systemRole={studio.system_role} />

@@ -1,3 +1,4 @@
+import { DashboardGrid } from "./dashboard-grid";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArrowUpRight, CalendarDays, CircleAlert } from "lucide-react";
@@ -43,18 +44,15 @@ export async function AdminDashboardView({ birthday, ...sources }: AdminDashboar
     </section>
     {birthday}
     <Suspense fallback={null}><FinanceStatus pending={sources.finance} /></Suspense>
-    <div data-dashboard-grid className="grid items-start gap-4 xl:grid-cols-12">
-      <div className="grid min-w-0 content-start gap-4 xl:col-span-7">
-        <DashboardSection className="dashboard-attention" title={t("needsAttention")}><Suspense fallback={<BlueprintRows kind="attention" rows={6} />}><Attention sources={sources} /></Suspense></DashboardSection>
-        <div id="team-workload" tabIndex={-1} className="scroll-mt-5"><DashboardSection flushContent title={t("teamWorkload")}><Suspense fallback={<BlueprintRows kind="workload" rows={10} />}><Workload pending={sources.dashboard} /></Suspense></DashboardSection></div>
-      </div>
-      <aside className="grid min-w-0 content-start gap-4 xl:col-span-5">
-        <DashboardSection className="dashboard-upcoming" title={t("upcoming")}><Suspense fallback={<BlueprintRows rows={6} />}><Upcoming sources={sources} /></Suspense></DashboardSection>
-        <DashboardSection title={t("attentionProjects")} description={t("attentionProjectsDescription")}><Suspense fallback={<BlueprintRows kind="projects" rows={6} />}><Projects pending={sources.dashboard} /></Suspense></DashboardSection>
-        <DashboardSection title={t("myTasks")} description={t("myTasksDescription")}><Suspense fallback={<BlueprintRows kind="tasks" rows={5} />}><PersonalTasks sources={sources} /></Suspense></DashboardSection>
-        <Suspense fallback={null}><TeamAvailability pending={sources.administration} /></Suspense>
-      </aside>
-    </div>
+    <DashboardGrid
+      attention={<DashboardSection className="dashboard-attention" title={t("needsAttention")}><Suspense fallback={<BlueprintRows kind="attention" rows={6} />}><Attention sources={sources} /></Suspense></DashboardSection>}
+      work={<div id="team-workload" tabIndex={-1} className="scroll-mt-5"><DashboardSection flushContent title={t("teamWorkload")}><Suspense fallback={<BlueprintRows kind="workload" rows={10} />}><Workload pending={sources.dashboard} /></Suspense></DashboardSection></div>}
+      upcoming={<DashboardSection className="dashboard-upcoming" title={t("upcoming")}><Suspense fallback={<BlueprintRows rows={6} />}><Upcoming sources={sources} /></Suspense></DashboardSection>}
+      projects={<DashboardSection className="dashboard-projects" title={t("attentionProjects")} description={t("attentionProjectsDescription")}><Suspense fallback={<BlueprintRows kind="projects" rows={6} />}><Projects pending={sources.dashboard} /></Suspense></DashboardSection>}
+    >
+      <DashboardSection title={t("myTasks")} description={t("myTasksDescription")}><Suspense fallback={<BlueprintRows kind="tasks" rows={5} />}><PersonalTasks sources={sources} /></Suspense></DashboardSection>
+      <Suspense fallback={null}><TeamAvailability pending={sources.administration} /></Suspense>
+    </DashboardGrid>
   </div>;
 }
 

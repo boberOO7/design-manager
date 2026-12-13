@@ -66,8 +66,9 @@ export async function getDashboard(): Promise<DashboardData | null> {
   const projectQuery = supabase.from("projects").select("id, name, project_code, client_name, due_date, status, total_area_m2, include_in_productivity").eq("studio_id", membership.studio_id).is("archived_at", null).in("status", OPERATIONAL_PROJECT_STATUSES);
   const { data: visibleProjects, error: visibleProjectsError } = await projectQuery.overrideTypes<DashboardProjectRow[], { merge: false }>();
   if (visibleProjectsError || !visibleProjects) throw new Error("Unable to load Dashboard projects.", { cause: visibleProjectsError });
-  await refreshProjectTaskSchedules(visibleProjects.map((project) => project.id));
-  const [tasksResult, membersResult, stageConfigurationsResult, currentStatusPeriodsResult, projectMembersResult] = await Promise.all([
+  const projectIds = visibleProjects.map(project => project.id);
+  await refreshProjectTaskSchedules(projectIds);
+  const [tasksResult, membersResult, stageConfigurationsResult, currentStatusPeriodsResult, projectMembersResult, workload] = await Promise.all([
     loadAllDashboardRows((from, to) => supabase.from("tasks")
       .select(`${PROJECT_TASK_PROGRESS_SELECT}, title, created_at, collaborators:task_collaborators(user_id, profile:profiles!task_collaborators_user_id_fkey(id)), project:projects!tasks_project_id_fkey!inner(id, name, studio_id, status, archived_at)`)
       .eq("project.studio_id", membership.studio_id).is("project.archived_at", null).neq("project.status", "paused").neq("project.status", "archived")
@@ -79,8 +80,11 @@ export async function getDashboard(): Promise<DashboardData | null> {
         .eq("studio_id", membership.studio_id).is("exited_at", null).order("task_id").range(from, to))
       : Promise.resolve({ data: [], error: null }),
     membership.system_role === "admin"
-      ? supabase.from("project_members").select("project_id, user_id").in("project_id", visibleProjects.map((project) => project.id)).eq("is_active", true)
+      ? supabase.from("project_members").select("project_id, user_id").in("project_id", projectIds).eq("is_active", true)
       : Promise.resolve({ data: [], error: null }),
+    membership.system_role === "admin"
+      ? supabase.rpc("get_direction_productivity_workload", { p_project_ids: projectIds })
+      : null,
   ]);
   if (tasksResult.error || membersResult.error || !tasksResult.data || !membersResult.data) throw new Error("Unable to load Dashboard data.", { cause: tasksResult.error ?? membersResult.error });
   if (stageConfigurationsResult.error || !stageConfigurationsResult.data || currentStatusPeriodsResult.error || !currentStatusPeriodsResult.data || projectMembersResult.error || !projectMembersResult.data) throw new Error("Unable to load Dashboard supporting data.", { cause: stageConfigurationsResult.error ?? currentStatusPeriodsResult.error ?? projectMembersResult.error });
@@ -111,8 +115,7 @@ export async function getDashboard(): Promise<DashboardData | null> {
   }).filter(isDashboardTaskProjectEligible);
   if (!tasks.every(isDashboardTask)) throw new Error("Dashboard received unsupported task data.");
   if (membership.system_role === "admin") {
-    const workload = await supabase.rpc("get_direction_productivity_workload", { p_project_ids: visibleProjects.map(project => project.id) });
-    if (workload.error) throw new Error("Unable to load direction workload accounting.", { cause: workload.error });
+    if (!workload || workload.error) throw new Error("Unable to load direction workload accounting.", { cause: workload?.error });
     const workloadAreaByTask = new Map((workload.data ?? []).map(row => [row.task_id, row.area_m2]));
     const currentPeriodByTask = new Map(currentStatusPeriodsResult.data.map((period) => [period.task_id, period]));
     const activeMemberIds = new Set(membersResult.data.filter((member) => member.profile.is_active).map((member) => member.profile.id));

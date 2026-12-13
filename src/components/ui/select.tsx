@@ -286,7 +286,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
       </PopoverPrimitive.Trigger></Tooltip>
       <PopoverPrimitive.Portal container={portalContainer}>
         <PopoverPrimitive.Content
-          data-select-menu=""
+          data-select-menu={size}
           align="start"
           sideOffset={4}
           collisionPadding={8}

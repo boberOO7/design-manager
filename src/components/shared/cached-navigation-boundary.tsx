@@ -28,18 +28,25 @@ export function CachedNavigationBoundary({ children, fallback, path, snapshot, v
     }
   }, [snapshot, verifyScope]);
 
-  function check() {
+  async function check() {
     const request = ++generation.current;
     setVerifiedScope(null);
     setFailed(false);
-    void latest.current.verifyScope().then(result => {
+    // Keep restored data hidden immediately. A replayed layout effect can
+    // invalidate this activation before we dispatch its server action.
+    if (document.documentElement.dataset.uiVersion === "atelier") {
+      await Promise.resolve();
+      if (!active.current || request !== generation.current) return;
+    }
+    try {
+      const result = await latest.current.verifyScope();
       if (!active.current || request !== generation.current) return;
       setVerifiedScope(result.scope);
       router.refresh();
-    }).catch(() => {
+    } catch {
       if (!active.current || request !== generation.current) return;
       setFailed(true);
-    });
+    }
   }
 
   useLayoutEffect(() => {
@@ -48,7 +55,7 @@ export function CachedNavigationBoundary({ children, fallback, path, snapshot, v
     const current = latest.current.snapshot;
     const returning = seenServerRenders.has(current.renderId);
     seenServerRenders.add(current.renderId);
-    if (current.prefetched || returning || !current.scope) check();
+    if (current.prefetched || returning || !current.scope) void check();
     else setVerifiedScope(current.scope);
     return () => { active.current = false; ++generation.current; };
     // Check restored history once per activation. Fresh server visits need no extra requests.

@@ -1,7 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type MouseEvent } from "react";
 import { ShellControl } from "@/components/layout/shell-control";
 import { useTranslations } from "next-intl";
 import {
@@ -14,14 +14,20 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 import { Tooltip } from "@/components/ui/tooltip";
+import { revealTheme, stopThemeReveal } from "./theme-reveal";
 
 const themeChangeEvent = "studioflow-theme-change";
 
-function applyTheme(theme: ResolvedTheme, preference: ThemePreference) {
-  document.documentElement.dataset.themePreference = preference;
+function paintTheme(theme: ResolvedTheme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   syncThemeColor();
+}
+
+function applyTheme(theme: ResolvedTheme, preference: ThemePreference) {
+  stopThemeReveal();
+  document.documentElement.dataset.themePreference = preference;
+  paintTheme(theme);
   window.dispatchEvent(new Event(themeChangeEvent));
 }
 
@@ -31,7 +37,8 @@ function subscribeToTheme(onStoreChange: () => void) {
 }
 
 function getThemeSnapshot(): ResolvedTheme {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const { themeReveal, theme } = document.documentElement.dataset;
+  return (themeReveal ?? theme) === "dark" ? "dark" : "light";
 }
 
 function getServerThemeSnapshot(): ResolvedTheme {
@@ -46,9 +53,13 @@ export function useThemePreference() {
   return useSyncExternalStore<ThemePreference>(subscribeToTheme, readPreference, () => "system");
 }
 
+function savePreference(next: ThemePreference) {
+  try { window.localStorage.setItem(THEME_STORAGE_KEY, next); } catch { /* Session only. */ }
+}
+
 export function chooseTheme(next: ThemePreference) {
   applyTheme(resolveTheme(next, window.matchMedia("(prefers-color-scheme: dark)").matches), next);
-  try { window.localStorage.setItem(THEME_STORAGE_KEY, next); } catch { /* Session only. */ }
+  savePreference(next);
 }
 
 export function ThemeSwitch() {
@@ -85,8 +96,12 @@ export function ThemeSwitch() {
   const nextTheme = getNextTheme(theme);
   const label = t("themeSwitch", { theme: t(nextTheme) });
 
-  function toggleTheme() {
-    chooseTheme(nextTheme);
+  function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
+    const next = getNextTheme(getThemeSnapshot());
+    document.documentElement.dataset.themePreference = next;
+    revealTheme(event.currentTarget, next, paintTheme);
+    window.dispatchEvent(new Event(themeChangeEvent));
+    savePreference(next);
   }
 
   return (

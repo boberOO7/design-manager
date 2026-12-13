@@ -185,8 +185,8 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
   }
 
   return <>
-    <div className="space-y-4">
-      <div data-atelier-task-filterbar className="grid gap-2 sm:flex sm:flex-wrap sm:items-center" aria-label={t("inboxFilters")}>
+    <div data-task-results className="space-y-4">
+      <div data-atelier-task-filterbar data-list-toolbar className="grid gap-2 sm:flex sm:flex-wrap sm:items-center" aria-label={t("inboxFilters")}>
         <div data-atelier-filter-period className="flex min-w-0 gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxPeriod")}>
           {periods.map((period) => <button key={period} type="button" aria-pressed={filters.period === period} onClick={() => setFilters((current) => ({ ...current, period }))} className={`min-h-11 min-w-11 cursor-pointer whitespace-nowrap rounded-[var(--ui-radius-control)] px-2 text-sm font-medium transition-colors duration-200 sm:min-h-9 sm:min-w-0 sm:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.period === period ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxPeriods.${period}`)}</button>)}
         </div>

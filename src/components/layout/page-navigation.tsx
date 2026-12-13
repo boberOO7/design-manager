@@ -5,7 +5,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { gsap } from "gsap";
 import { watchInstaLoadMotion } from "@/components/shared/instaload-reveal";
-import { useInterfaceVersion } from "./interface-preference";
 
 const motionOwners = "[data-instaload-ready], [data-dashboard-ready], [data-statistics-motion], .instaload-blueprint, .dashboard-blueprint";
 
@@ -15,26 +14,11 @@ export function PageNavigation({ children }: { children: ReactNode }) {
   const search = useSearchParams().toString();
   const route = `${pathname}?${search}`;
   const t = useTranslations("Common");
-  const atelier = useInterfaceVersion() === "atelier";
   const main = useRef<HTMLElement>(null);
   const previousPath = useRef(pathname);
   const previousRoute = useRef(route);
   const finishReveal = useRef(() => {});
   const [pending, setPending] = useState(false);
-
-  useLayoutEffect(() => {
-    const root = main.current;
-    if (!atelier || !root) return;
-
-    // Only the page scrollport separates the header from the canvas.
-    const sync = () => root.toggleAttribute("data-scrolled", root.scrollTop > 0);
-    sync();
-    root.addEventListener("scroll", sync, { passive: true });
-    return () => {
-      root.removeEventListener("scroll", sync);
-      root.removeAttribute("data-scrolled");
-    };
-  }, [atelier]);
 
   useLayoutEffect(() => {
     const start = (event: MouseEvent) => {
@@ -77,7 +61,7 @@ export function PageNavigation({ children }: { children: ReactNode }) {
     if (!root || previousPath.current === pathname) return;
     previousPath.current = pathname;
     // Streamed pages continue their own CSS/GSAP clock, including their fallback.
-    if (root.querySelector(motionOwners)) return;
+    if (document.documentElement.dataset.uiVersion === "atelier" || root.querySelector(motionOwners)) return;
     let context: gsap.Context | undefined;
     const finish = () => {
       context?.revert();

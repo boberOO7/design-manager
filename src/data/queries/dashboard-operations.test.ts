@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/types/database.types";
+import { resolveFinanceFxDates } from "@/lib/finance-fx";
 import { getDashboardOperations, getDashboardOperationalSignals, getDashboardFinanceSummary } from "./dashboard-operations";
 
 const mocks = vi.hoisted(() => ({ client: vi.fn(), admin: vi.fn(), displayCurrency: vi.fn(), cache: new Map<unknown, Map<string, unknown>>() }));
@@ -19,7 +20,8 @@ vi.mock("./crm", () => ({ getActiveCrmLeadCount: async () => 3 }));
 vi.mock("./finance-display-currency", () => ({ getFinanceDisplayCurrency: mocks.displayCurrency }));
 vi.mock("@/lib/finance-fx", () => ({
   resolveFinanceFx: async () => ({ rate: "0.025", source: "nbu", effectiveDate: "2026-10-03" }),
-  resolveFinanceFxDates: async (_from: string, _to: string, dates: string[]) => new Map(dates.map(date => [date, "0.025"])),
+  resolveFinanceFxDates: vi.fn(async (_from: string, _to: string, dates: string[]) =>
+    new Map(dates.map(date => [date, date === "2026-10-02" ? "0.030" : "0.025"]))),
 }));
 
 const today = "2026-10-03";
@@ -88,6 +90,7 @@ it("retains successful Finance calculations and requests the overview only once 
     month: { currency: "UAH", expectedInflow: "0.0000", profitAndLoss: "80.0000" },
   } });
   expect(fetch.mock.calls.filter(([input]) => String(input).endsWith("/get_finance_overview_after_refresh"))).toHaveLength(1);
+  expect(fetch.mock.calls.some(([input]) => /finance_(accounts|cash_effects|currencies|planning_actuals)/.test(String(input)))).toBe(false);
   expect(console.error).not.toHaveBeenCalled();
 });
 
@@ -110,6 +113,25 @@ it("does not request admin operations for an employee", async () => {
   expect(mocks.client).not.toHaveBeenCalled();
 });
 
+it("values the overview while overdue counters are still pending", async () => {
+  const fetch = setup("success");
+  const original = fetch.getMockImplementation();
+  if (!original) throw new Error("Expected local fetch fixture");
+  let release = () => {};
+  const counts = new Promise<void>(resolve => { release = resolve; });
+  fetch.mockImplementation(async (input, init) => {
+    if (new URL(String(input)).pathname.endsWith("/finance_expected_balances")) await counts;
+    return original(input, init);
+  });
+  const pending = getDashboardFinanceSummary();
+  try {
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([input]) => String(input).endsWith("/get_finance_overview_after_refresh"))).toBe(true));
+  } finally {
+    release();
+  }
+  expect(await pending).toMatchObject({ financeUnavailable: false, finance: { overdueReceivableCount: 1 } });
+});
+
 it("starts Finance while unrelated CRM reads are still pending", async () => {
   const fetch = setup("success");
   const original = fetch.getMockImplementation();
@@ -126,7 +148,7 @@ it("starts Finance while unrelated CRM reads are still pending", async () => {
   expect(await pending).toMatchObject({ financeUnavailable: false, crm: { activeCount: 3 }, finance: { month: { profitAndLoss: "80.0000" } } });
 });
 
-it("overlaps display reads with VAT after valuation and shares currency precision in flight", async () => {
+it("loads monthly display rows alongside VAT and values both at their own dates in one batch", async () => {
   const fetch = setup("success");
   mocks.displayCurrency.mockResolvedValue("USD");
   const original = fetch.getMockImplementation();
@@ -134,7 +156,10 @@ it("overlaps display reads with VAT after valuation and shares currency precisio
   let release: () => void = () => {};
   const vatReady = new Promise<void>(resolve => { release = resolve; });
   fetch.mockImplementation(async (input, init) => {
-    if (new URL(String(input)).pathname.endsWith("finance_project_vat_actuals")) await vatReady;
+    if (new URL(String(input)).pathname.endsWith("finance_project_vat_actuals")) {
+      await vatReady;
+      return Response.json([{ financial_date: "2026-10-02", vat_reporting_amount: "20.00" }]);
+    }
     if (new URL(String(input)).pathname.endsWith("finance_planning_actuals")) return Response.json([
       { financial_date: today, amount: "100.00", category_id: null, direction: "incoming", nature: "operating" },
     ]);
@@ -144,12 +169,16 @@ it("overlaps display reads with VAT after valuation and shares currency precisio
   const callsTo = (table: string) => fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith(`/${table}`));
   await vi.waitFor(() => expect(callsTo("finance_planning_actuals")).toHaveLength(1));
   expect(callsTo("finance_project_vat_actuals")).toHaveLength(1);
+  expect(callsTo("finance_cash_effects")).toHaveLength(0);
+  expect(callsTo("finance_accounts")).toHaveLength(0);
+  expect(new URL(String(callsTo("finance_planning_actuals")[0][0])).searchParams.getAll("financial_date")).toEqual(["gte.2026-10-01", "lte.2026-10-03"]);
   expect(callsTo("finance_currencies")).toHaveLength(1);
   expect(callsTo("get_finance_overview_after_refresh")).toHaveLength(1);
   release();
   expect(await pending).toMatchObject({ financeUnavailable: false, finance: {
-    month: { currency: "USD", expectedInflow: "0.0000", profitAndLoss: "2.0000" },
+    month: { currency: "USD", expectedInflow: "0.0000", profitAndLoss: "1.9000" },
   } });
+  expect(resolveFinanceFxDates).toHaveBeenCalledExactlyOnceWith("UAH", "USD", expect.arrayContaining([today, "2026-10-02"]));
   expect(callsTo("finance_currencies")).toHaveLength(1);
   expect(console.error).not.toHaveBeenCalled();
 });

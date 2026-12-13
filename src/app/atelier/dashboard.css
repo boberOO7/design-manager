@@ -214,6 +214,72 @@
     & [data-currency] { font: 500 12px var(--font-geist-sans); letter-spacing: 0; opacity: .92; }
   }
   &[data-theme="dark"] .dashboard-finance-metrics { background: linear-gradient(110deg,#29265e,#3c369b 65%,#594edc); }
+  :is(.dashboard-attention, .dashboard-upcoming) > [data-ui-panel] > div:last-child { min-height: 0; }
+  /* Leave room for two lines when the right column is narrow. */
+  @media (min-width: 640px) {
+    .dashboard-attention, .dashboard-upcoming { container-type: inline-size; }
+    @container (max-width: 27rem) {
+      [data-dashboard-ready="attention"] li a b { line-height: 16px; }
+      .dashboard-upcoming [data-upcoming-kind] a {
+        padding-block: 4px;
+        & b { line-height: 16px; }
+      }
+    }
+  }
+  .dashboard-attention .blueprint-rows--attention > div { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-attention .blueprint-row--attention { min-height: 44px; padding-block: 6px; }
+  [data-dashboard-grid] .dashboard-attention .blueprint-row--attention:nth-child(n+5) { display: none; }
+  .dashboard-upcoming {
+    --upcoming-row: 58px;
+    @media (max-width: 639px) {
+      --upcoming-row: 70px;
+      & [data-upcoming-kind] b { line-height: 20px; }
+    }
+    & .blueprint-row { min-height: var(--upcoming-row); margin: 0; }
+    & .blueprint-row + .blueprint-row { border-top: 1px solid transparent; min-height: calc(var(--upcoming-row) + 1px); }
+    & .dashboard-bounded-list { max-height: calc(6 * var(--upcoming-row) + 5px); }
+  }
+  .blueprint-rows--tasks {
+    max-height: 28.25rem;
+    container-type: inline-size;
+    & .blueprint-row { margin: 0; min-height: 102px; }
+    @media (min-width: 640px) {
+      & .blueprint-row { min-height: 82px; }
+      @container (min-width: 42rem) {
+        & .blueprint-row { min-height: 54px; }
+      }
+    }
+    & .blueprint-row > span:first-child { display: none; }
+    & .blueprint-row > span:last-child { height: 24px; width: 6rem; border-radius: 8px; }
+  }
+  [data-dashboard-grid] .dashboard-projects {
+    container-type: inline-size;
+    & :is([data-dashboard-ready="projects"] > ul, .blueprint-rows--projects > div) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      column-gap: 16px;
+      & > * { margin: 0; min-width: 0; }
+      @container (min-width: 48rem) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    & :is([data-dashboard-arrival^="project:"] a, .blueprint-row) {
+      min-height: 62px;
+      border-radius: 12px;
+      padding: 10px 16px;
+    }
+    @container (max-width: 24rem) {
+      & :is([data-dashboard-arrival^="project:"] a, .blueprint-row) { min-height: 75px; }
+    }
+    & .blueprint-row > span:first-child { display: none; }
+    & .blueprint-row > span:last-child { height: 14px; width: 14px; }
+    & [data-dashboard-arrival^="project:"] a {
+      & p:first-child { font-weight: 600; }
+      & p + p { white-space: normal; overflow-wrap: anywhere; }
+      & svg { width: 28px; height: 28px; padding: 7px; background: var(--at-soft); border-radius: 8px; }
+      &:is(:hover, :focus-visible) svg { background: var(--at-tint); color: var(--at-accent); }
+    }
+  }
   [data-dashboard-ready="attention"] {
     & ul { grid-template-columns: minmax(0, 1fr); }
     & li a { grid-template-columns: minmax(0,1fr) auto; padding: 6px 12px; min-height: 44px; }
@@ -237,16 +303,17 @@
   [data-upcoming-kind] {
     margin: 0;
     & + li { border-top: 1px solid var(--at-line); }
-    & a { min-height: 58px; padding: 8px 12px; }
+    & a { min-height: var(--upcoming-row, 58px); padding: 8px 12px; }
     & [data-dashboard-icon] { border-radius: 11px; color: var(--at-accent); background: var(--at-tint); }
     &[data-upcoming-kind="finance"] [data-dashboard-icon] { color: var(--at-green); background: var(--ui-success-surface); }
   }
 
-  [data-dashboard-shell] #team-workload section > [data-ui-panel] { padding-bottom: 0; }
-  .dashboard-workload-list { scrollbar-gutter: auto; }
+  [data-dashboard-shell] :is(#team-workload section, .dashboard-workload) > [data-ui-panel] { padding-bottom: 0; }
   [data-workload-member] {
-    padding: 6px 14px;
-    min-height: 56px;
+    padding: 8px 14px;
+    min-height: 60px;
+    border-radius: 12px;
+    & > button:first-child { border-radius: inherit; }
     & [data-dashboard-icon] { box-shadow: none; }
     & [data-dashboard-icon] > span {
       width: 32px;
@@ -259,8 +326,16 @@
     & [data-workload-identity] > div { flex: 1; }
   }
   [data-dashboard-arrival^="workload:"] {
-    border-radius: 0;
-    box-shadow: inset 0 -1px var(--at-line);
+    position: relative;
+    margin: 0;
+    &:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      inset: auto 14px 0;
+      height: 1px;
+      background: var(--at-line);
+      pointer-events: none;
+    }
     &:nth-of-type(5n+1) { --member-tone: var(--at-amber); }
     &:nth-of-type(5n+2) { --member-tone: var(--at-blue); }
     &:nth-of-type(5n+4) { --member-tone: var(--at-red); }
@@ -269,38 +344,60 @@
   .dashboard-workload-bar {
     display: flex;
     width: min(100%, 10rem);
-    height: 6px;
-    margin-top: 4px;
-    overflow: hidden;
-    border-radius: 3px;
-    background: var(--at-soft);
+    height: 5px;
+    margin-top: 5px;
+    mask-image: repeating-linear-gradient(to right, black 0 6px, transparent 6px 8px);
     & i { background: var(--at-bar1); }
-    & i + i { box-shadow: inset 1px 0 var(--at-surface); }
     & .dashboard-workload-bar-progress { background: var(--at-bar2); }
     & .dashboard-workload-bar-review { background: var(--at-bar3); }
   }
   @media (min-width: 768px) {
     .dashboard-counts { grid-template-columns: repeat(4,minmax(0,1fr)); }
   }
+  @media (max-width: 1023px) {
+    [data-workload-identity] b { line-height: 20px; }
+  }
+  .blueprint-rows--workload > div, .dashboard-workload-list {
+    scrollbar-gutter: stable;
+    --dashboard-workload-row-height: 112px;
+    --workload-heading: 0px;
+    max-height: calc(var(--workload-heading) + var(--dashboard-workload-visible-rows, 10) * var(--dashboard-workload-row-height));
+    @media (min-width: 640px) { --dashboard-workload-row-height: 100px; }
+    @media (min-width: 1024px) {
+      --dashboard-workload-row-height: 60px;
+      --workload-heading: 36px;
+    }
+  }
+  .blueprint-rows--workload > div {
+    overflow: hidden;
+    & .blueprint-workload-extra { display: contents; }
+    & .blueprint-row { margin: 0; }
+    & .blueprint-row > span:first-child { border-radius: 12px; }
+    @media (min-width: 1024px) {
+      & .blueprint-row { display: grid; position: relative; }
+      & .blueprint-row > span:first-child { position: absolute; left: 36px; }
+      & .blueprint-row > span:nth-child(2) { margin-left: 58px; }
+      & .blueprint-workload-metrics { display: grid; justify-items: center; }
+    }
+  }
   @media (min-width: 1024px) {
     [data-dashboard-shell] section:has(> .dashboard-metric-panel) > h1 {
       position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; margin: 0;
     }
-    #team-workload {
+    :is(#team-workload, .dashboard-workload) {
       --member-columns: minmax(0,1fr) minmax(382px, 63%);
       --work-columns: 1.55fr 1fr 1.16fr 1.4fr .9fr 1fr;
-      & [data-workload-member], & .dashboard-workload-header {
+      & [data-workload-member], & .dashboard-workload-header, & .blueprint-row--workload {
         grid-template-columns: var(--member-columns);
         padding-inline: 20px 12px;
         column-gap: 8px;
       }
-      & [data-workload-dock], & .dashboard-workload-header > div {
+      & [data-workload-dock], & .dashboard-workload-header > div, & .blueprint-workload-metrics {
         grid-template-columns: var(--work-columns);
         gap: 0;
         text-align: center;
       }
       & [data-workload-metric] svg { display: none; }
-      & [data-workload-member] > button:first-child { border-radius: 10px; }
       & [data-workload-member] > button:focus-visible { outline: 2px solid var(--at-accent); outline-offset: -2px; }
       & [data-workload-identity]::before {
         content: "";
@@ -338,19 +435,19 @@
       grid-template-columns: minmax(0, 1.68fr) minmax(0,1fr);
       gap: var(--at-gap);
     }
-    [data-dashboard-grid] {
+    [data-dashboard-grid="columns"] > :is(div, aside) { grid-column: auto; }
+    /* Before hydration, let the workload end partway down My Tasks.
+       The shared third track absorbs its extra height without stretching Upcoming. */
+    [data-dashboard-grid="default"] {
+      grid-template-rows: auto auto auto auto 1fr;
       & > div, & > aside { display: contents; }
-      & #team-workload { grid-column: 1; grid-row: 1 / span 5; min-width: 0; }
+      & :is(#team-workload, .dashboard-workload) { grid-area: 1 / 1 / 4; min-width: 0; }
       & .dashboard-attention, & > aside > * { grid-column: 2; }
+      & > aside > .dashboard-projects { grid-area: 4 / 1; }
+      & > aside > .dashboard-projects + section { grid-row: 3 / 6; }
     }
   }
-  @media (min-width: 1650px) {
-    [data-dashboard-grid] {
-      & #team-workload { grid-row: 1 / span 2; }
-      /* Place projects below the team, alongside personal tasks and absences. */
-      & > aside > .dashboard-upcoming + section { grid-area: 3 / 1 / span 2; }
-    }
-  }
+  [data-dashboard-grid], [data-dashboard-grid] > :is(div, aside) { gap: var(--at-gap); }
   @media (max-width: 1350px) {
     .dashboard-finance-metrics [data-dashboard-value] { font-size: 18px; }
     .dashboard-metric-cell { padding-inline: 12px; }
@@ -362,6 +459,8 @@
     .dashboard-counts [data-dashboard-value] { font-size: 22px; }
     .dashboard-finance-metrics [data-dashboard-value] { font-size: clamp(14px,4.2vw,20px); }
     .dashboard-finance-metrics [data-currency] { font-size: 10px; }
+    .dashboard-finance-metrics .dashboard-blueprint > div { height: 25px; padding-top: 5px; }
+    [data-dashboard-grid] .blueprint-row--attention { min-height: 48px; }
     [data-dashboard-arrival^="workload:"] li > a {
       grid-template-columns: minmax(0,1fr);
       gap: 4px;

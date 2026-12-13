@@ -1,0 +1,113 @@
+/* List pages share an introduction, a separate filter surface and a results surface. */
+:root[data-ui-version="atelier"] {
+  --at-list-intro: 40px;
+  --at-filter-height: 44px;
+  --at-filter-gap: 10px;
+  --at-list-heading: 40px;
+
+  @media (min-width: 1024px) {
+    :is([data-project-list-page], [data-atelier-my-tasks], [data-team-page]) > [data-page-heading] {
+      min-height: var(--at-list-intro);
+      & p { margin-top: 0; }
+    }
+  }
+  :is([data-task-results], [data-crm-shell]) > :not(:last-child) { margin-block-end: var(--at-gap); }
+  [data-list-toolbar], [data-inbox-list], [data-project-list] > div:first-of-type,
+  [data-contractor-results], [data-crm-records] > :is(div:has(> table),table) {
+    border: 0;
+    border-radius: var(--ui-radius-panel);
+    box-shadow: var(--at-shadow);
+    background: var(--at-surface);
+  }
+  [data-list-toolbar] {
+    gap: var(--at-filter-gap);
+    padding: 12px 14px;
+    & input[type="search"] { height: var(--at-filter-height); }
+    & input[type="search"]:not(:hover,:focus) { border-color: var(--at-edge); }
+    @media (max-width: 639px) { padding: 10px; gap: 8px; }
+  }
+  [data-inbox-list], [data-project-list] > div:first-of-type,
+  [data-contractor-results], [data-crm-records] > table { overflow: hidden; }
+  @container (width < 70rem) {
+    [data-project-list] > div:first-of-type {
+      background: transparent;
+      box-shadow: none;
+      border-radius: 0;
+      & > :is([role="group"], [data-project-list-header]) { border-radius: var(--ui-radius-control); }
+    }
+  }
+  [data-contractor-directory], [data-crm-records] {
+    background: transparent;
+    border: none;
+    overflow: visible;
+    & > [data-list-toolbar] { margin-bottom: var(--at-gap); }
+  }
+  [data-contractor-directory] > [data-list-toolbar] > div:first-child {
+    gap: var(--at-filter-gap);
+    @container (min-width: 60rem) {
+      & label { width: min(24rem, 32cqi); }
+    }
+  }
+  [data-contractor-results] { display: block; }
+  [data-contractor-directory] > [role="group"] { padding-block: 0 12px; border: none; }
+  [data-project-list] :is([role="group"][aria-label], [data-project-list-header]),
+  :is([data-contractor-directory], [data-crm-records]) thead th, [data-list-heading] {
+    height: var(--at-list-heading);
+    padding-block: 0;
+    background: var(--at-soft);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 560;
+    color: var(--at-secondary);
+    letter-spacing: 0;
+    & button:hover { color: var(--at-accent); }
+  }
+
+  [data-toolbar-placeholder] {
+    display: flex;
+    align-items: center;
+    & .instaload-mark { height: var(--at-filter-height); border-radius: var(--ui-radius-control); }
+    & > span:first-child { width: min(24rem, 40%); }
+  }
+  [data-toolbar-placeholder="contractors"], [data-toolbar-placeholder="crm"] {
+    & > span { width: 14%; }
+    @container (width < 49rem) {
+      flex-wrap: wrap;
+      & > span:first-child { width: 100%; }
+      & > span:nth-child(2) { width: 50%; }
+    }
+  }
+  [data-toolbar-placeholder="tasks"] {
+    display: grid;
+    grid-template-columns: 2fr 1.5fr 2fr 3fr 1fr;
+    & > span:first-child { width: 100%; }
+    @media (max-width: 1919px) {
+      grid-template-columns: 2fr 1.5fr 3fr;
+      & > span:nth-child(4) { grid-column: 1 / 3; }
+    }
+    @media (max-width: 1099px) {
+      grid-template-columns: 2fr 1.5fr;
+      & > span:nth-child(4) { grid-column: auto; }
+    }
+  }
+  [data-toolbar-placeholder="projects"] {
+    flex-wrap: wrap;
+    & > span:first-child { flex: 1 0 14rem; max-width: 24rem; }
+    /* Keep the filter and action groups together when the toolbar wraps. */
+    & > div { gap: var(--at-filter-gap); }
+    & > div:nth-child(2) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: min(100%,550px); }
+    & > div:last-child { display: none; grid-template-columns: 1.2fr 1fr; width: 331px; margin-left: auto; }
+  }
+  [data-studio-admin] [data-toolbar-placeholder="projects"] > div:last-child { display: grid; }
+  [data-route-preview], [data-contractor-page] { container-type: inline-size; }
+  [data-dashboard-shell="preview"] .dashboard-finance-metrics .instaload-mark {
+    background: #ffffff30;
+    border: 0;
+  }
+  [data-contractor-loading] {
+    border: none;
+    & > div:not([data-list-heading]) { height: 52px; }
+    @container (min-width: 49rem) { & > [data-list-heading] { display: flex; } }
+  }
+  [data-toolbar-placeholder]:has(+ [data-contractor-loading]) { margin-bottom: var(--at-gap); }
+}

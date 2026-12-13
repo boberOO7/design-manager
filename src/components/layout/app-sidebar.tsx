@@ -1,5 +1,6 @@
 "use client";
 
+import { AtelierRoutePreview } from "./atelier-route-preview";
 import { Pin } from "lucide-react";
 import { toggleRail, useCompactRail, useInterfaceVersion } from "./interface-preference";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -15,16 +16,6 @@ import { formatNavigationAttentionCount, getNavigationItems, isNavigationItemAct
 import { Tooltip } from "@/components/ui/tooltip";
 
 const labelSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-function trackLink(nav: HTMLElement, target: EventTarget | null) {
-  const link = target instanceof Element ? target.closest("a") : null;
-  if (!link || link.hasAttribute("aria-current")) {
-    delete nav.dataset.tracking;
-    return;
-  }
-  nav.style.setProperty("--at-link-top", `${link.offsetTop}px`);
-  nav.dataset.tracking = "";
-}
 
 export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmployees, systemRole }: { account: { name: string; role: string; avatar: string | null; href: string; birthday: boolean }; crmAttentionCount: number; leaderboardVisibleToEmployees: boolean; systemRole: string }) {
   const pathname = usePathname();
@@ -138,20 +129,18 @@ export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmp
         )}
         style={{ width: isExpanded ? "18rem" : "5rem" }}
       >
-        <nav aria-label={t("main")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-4"
-          onPointerOver={event => { if (atelier && event.pointerType !== "touch") trackLink(event.currentTarget, event.target); }}
-          onPointerLeave={event => trackLink(event.currentTarget, null)}
-          onFocus={event => { if (atelier && event.target.matches(":focus-visible")) trackLink(event.currentTarget, event.target); }}
-          onBlur={event => trackLink(event.currentTarget, null)}
-        >
+        <nav aria-label={t("main")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-4">
           {items.map((item) => {
             const Icon = navigationIcons[item.href];
             const NavigationLink = item.href === "/projects" ? ProjectsListLink : Link;
+            // Skip the intermediate redirect, which can race the next sidebar click.
+            const destination = atelier && item.href === "/crm" ? "/crm/leads" : item.href;
             const active = isNavigationItemActive(pathname, item.href);
             const attentionCount = item.href === "/crm" ? crmAttentionCount : 0;
             const label = t(item.messageKey);
             const link = (
-              <NavigationLink key={item.href} href={item.href} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
+              <NavigationLink key={item.href} href={destination} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
+                {atelier && !active ? <AtelierRoutePreview admin={systemRole === "admin"} href={item.href} label={label} /> : null}
                 <Icon className="absolute left-[23px] top-1/2 size-[18px] -translate-y-1/2" aria-hidden="true" />
                 <span className="sr-only">{label}</span>
                 <span data-nav-label aria-hidden="true" className="pointer-events-none ml-[52px] shrink-0 whitespace-nowrap">

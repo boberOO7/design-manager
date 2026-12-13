@@ -14,11 +14,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ request?: string | string[] }> }) {
-  const t = await getTranslations("Administration");
-  const feedback = await getTranslations("Feedback");
-  const data = await getAdministrationData();
+  const [data, t, feedback, params] = await Promise.all([
+    getAdministrationData(), getTranslations("Administration"), getTranslations("Feedback"), searchParams,
+  ]);
   if (!data) redirect("/dashboard");
-  const params = await searchParams;
   const requestId = typeof params.request === "string" ? params.request : undefined;
 
   return (
