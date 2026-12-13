@@ -24,11 +24,11 @@ const statusTone = {
 export function TaskPriorityIcon({ priority, className = "" }: { priority: string; className?: string }) {
   if (!isTaskPriority(priority)) return null;
   const { icon: Icon, color } = priorityPresentation[priority];
-  return <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${className}`} strokeWidth={3} style={{ color }} />;
+  return <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${className}`} strokeWidth={3} style={{ color: `var(--ui-priority-icon, ${color})` }} />;
 }
 
 function TaskSelectLabel({ children, className, icon }: { children: string; className: string; icon?: ReactNode }) {
-  return <span className={`inline-flex min-w-0 items-center gap-1.5 font-medium ${className}`}>{icon}<span className="truncate">{children}</span></span>;
+  return <span data-task-select-label className={`inline-flex min-w-0 items-center gap-1.5 font-medium ${className}`}>{icon}<span className="truncate">{children}</span></span>;
 }
 
 export function taskPriorityLabel(priority: PriorityValue, label: string) {

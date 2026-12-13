@@ -105,6 +105,8 @@
     & [data-inbox-group-count] { border-radius: 6px; background: var(--at-soft2); padding: 2px 7px; }
     & h2 button > svg:last-child { order: -1; margin-left: 0; }
   }
+  /* Let labelled priorities share one tone. Standalone board icons keep their own color. */
+  :is([data-inbox-priority], [data-review-row], [data-task-select-label]) { --ui-priority-icon: currentColor; }
   [data-inbox-row] {
     min-height: 56px;
     transition: background-color 160ms ease;
@@ -113,7 +115,7 @@
     & [data-inbox-priority] { background: transparent; }
     & [data-inbox-priority="normal"] { color: var(--at-secondary); }
     & [data-inbox-priority="high"] { color: var(--at-amber); }
-    & [data-inbox-priority="urgent"] { color: var(--at-red); }
+    & [data-inbox-priority="urgent"] { color: var(--ui-urgent-text); }
     & [data-inbox-status] { border-radius: 8px; }
     & [data-inbox-status="internal_review"] { background: var(--ui-violet-surface); color: var(--at-purple); }
   }

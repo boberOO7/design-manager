@@ -12,6 +12,7 @@ vi.mock("react", async importOriginal => ({
   },
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/office/equipment", useSearchParams: () => new URLSearchParams() }));
+vi.mock("./interface-preference", () => ({ useInterfaceVersion: () => "classic" }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("gsap", () => ({ gsap: {} }));
 

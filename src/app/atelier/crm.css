@@ -1,3 +1,29 @@
+:root[data-ui-version="atelier"] :is([data-select-label], [data-select-menu]) [data-crm-status] {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  & > span { overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Status chips are shared by table rows, record details and recruiting history. */
+:root[data-ui-version="atelier"] [data-crm-status]:not([data-select-label] *, [data-select-menu] *) {
+  gap: 6px;
+  min-height: 27px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  color: var(--at-secondary);
+  background: var(--at-soft);
+  font-size: 12px;
+  font-weight: 560;
+  & > svg { color: inherit; }
+  &[data-crm-status="won"], &[data-crm-status="hired"] { color: var(--ui-success-text); background: var(--ui-success-surface); }
+  &[data-crm-status="decision"] { color: var(--ui-violet-text); background: var(--ui-violet-surface); }
+  &[data-crm-status="contacted"], &[data-crm-status="discussion"], &[data-crm-status="interview_scheduled"], &[data-crm-status="interview_completed"] { color: var(--ui-info-text); background: var(--ui-info-surface); }
+  &[data-crm-status="lost"], &[data-crm-status="rejected"] { color: var(--ui-danger-text); background: var(--ui-danger-surface); }
+  &[data-crm-status="proposal"], &[data-crm-status="test_task"], &[data-crm-status="reserve"] { color: var(--ui-warning-text); background: var(--ui-warning-surface); }
+  &[data-crm-status="invalid"] { color: var(--at-muted); }
+}
+
 :root[data-ui-version="atelier"] [data-crm-shell] {
   color: var(--at-text);
   & > header {
@@ -30,27 +56,12 @@
     & tbody td:first-child { padding-left: 18px; }
     & tbody td:last-child { padding-right: 14px; }
     & [data-crm-record-open] { font-weight: 610; }
-    & [data-crm-status] {
-      gap: 6px;
-      min-height: 27px;
-      padding: 3px 8px;
-      border-radius: 8px;
-      color: var(--at-secondary);
-      background: var(--at-soft);
-      font-size: 12px;
-      font-weight: 560;
-      &[data-crm-status="won"], &[data-crm-status="hired"] { color: var(--at-green); background: color-mix(in srgb, var(--at-green) 11%, var(--at-surface)); }
-      &[data-crm-status="proposal"], &[data-crm-status="decision"] { color: var(--at-purple); background: color-mix(in srgb, var(--at-purple) 11%, var(--at-surface)); }
-      &[data-crm-status="contacted"], &[data-crm-status="discussion"], &[data-crm-status="active"], &[data-crm-status="interview_scheduled"], &[data-crm-status="interview_completed"] { color: var(--at-blue); background: color-mix(in srgb, var(--at-blue) 10%, var(--at-surface)); }
-      &[data-crm-status="lost"], &[data-crm-status="invalid"], &[data-crm-status="rejected"] { color: var(--at-red); background: color-mix(in srgb, var(--at-red) 10%, var(--at-surface)); }
-      &[data-crm-status="test_task"], &[data-crm-status="reserve"] { color: var(--at-amber); background: color-mix(in srgb, var(--at-amber) 11%, var(--at-surface)); }
-    }
   }
   & [data-crm-records] > div:has(> table) { overflow-x: auto; }
   & [data-crm-records] > div:has(> table)::-webkit-scrollbar { height: 7px; }
   & [data-crm-records] > div:has(> table)::-webkit-scrollbar-thumb { border-radius: 9px; background: color-mix(in srgb, var(--at-muted) 32%, transparent); }
   & [data-crm-records] label { color: var(--at-secondary); }
-  & [data-crm-records] input.ui-form-control { border-radius: 9px; }
+  & [data-crm-records] input[type="search"] { height: 44px; }
   & [data-crm-records] [data-ui-button="outline"] { border-radius: 9px; }
   & [data-crm-records] [data-ui-button][aria-pressed="true"] { color: var(--at-red); background: var(--ui-danger-surface); }
   & [data-crm-records] tbody td > span { border-radius: 8px; }

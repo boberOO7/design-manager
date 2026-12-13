@@ -81,13 +81,7 @@
 
   & :is(input, select, textarea, button[data-state]) { font-variant-numeric: tabular-nums; }
   & label { color: var(--at-secondary); }
-  & :is(input.ui-form-control, textarea.ui-form-control, button.ui-form-control) {
-    border-color: var(--at-edge);
-    border-radius: 10px;
-    background-color: var(--at-surface);
-  }
-  & [data-ui-button="outline"] { border-color: var(--at-edge); background: var(--at-surface); }
-  & [data-ui-button="ghost"]:hover { color: var(--at-accent); background: var(--at-tint); }
+  & [data-ui-button="ghost"]:where(:not(:disabled, [aria-disabled="true"])):hover { color: var(--at-accent); background: var(--at-tint); }
 
   & :is(table, [role="table"]) {
     border-color: var(--at-line);

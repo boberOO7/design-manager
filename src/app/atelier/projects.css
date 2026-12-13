@@ -4,8 +4,8 @@
     display: grid;
     align-content: start;
     gap: var(--at-gap);
+    & > * { margin-block: 0; }
   }
-  [data-project-list-page] > [data-page-heading] { margin: 0; }
   [data-project-list-page] [data-page-heading] h1,
   [data-project-archive] [data-page-heading] h1 { font-size: 22px; font-weight: 680; }
   [data-project-list-page] [data-page-heading] p,
@@ -17,7 +17,9 @@
     border-color: var(--at-edge);
     border-radius: 14px;
     box-shadow: var(--at-shadow);
-    & input { height: 38px; }
+    @media (min-width: 1024px) {
+      & > label { flex-basis: 14rem; }
+    }
     & fieldset > div { gap: 8px; }
     & button[aria-haspopup="dialog"] { border-radius: 9px; }
   }

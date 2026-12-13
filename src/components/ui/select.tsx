@@ -249,6 +249,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
           type="button"
           {...triggerProps}
           role="combobox"
+          data-ui-select={size}
           aria-activedescendant={open && activeValue !== undefined ? contextValue.getItemId(activeValue) : undefined}
           aria-autocomplete="none"
           aria-controls={listboxId}
@@ -285,6 +286,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(function Select(
       </PopoverPrimitive.Trigger></Tooltip>
       <PopoverPrimitive.Portal container={portalContainer}>
         <PopoverPrimitive.Content
+          data-select-menu=""
           align="start"
           sideOffset={4}
           collisionPadding={8}
