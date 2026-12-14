@@ -77,6 +77,32 @@ describe("Statistics query access boundary", () => {
     expect(report?.from).toBe("2026-10-01");
   });
 
+  it("defers unused sections and shares source reads between requested reports", async () => {
+    mocks.admin.mockResolvedValue({ studio_id: "studio" });
+    mocks.attributions.mockResolvedValue([]);
+    const reads: string[] = [];
+    mocks.client.mockResolvedValue({ from(table: string) {
+      reads.push(table);
+      return {
+        select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockResolvedValue({ data: [], error: null }),
+      };
+    } });
+
+    const streams = await getStatisticsStreams("3", "2026-10-07");
+    expect(reads).toEqual([]);
+    expect(mocks.attributions).not.toHaveBeenCalled();
+    await Promise.all([streams?.production, streams?.overview]);
+
+    expect(reads.sort()).toEqual(["project_activity", "projects", "tasks"]);
+    expect(mocks.attributions).toHaveBeenCalledOnce();
+    await streams?.production;
+    expect(reads).toHaveLength(3);
+    await streams?.calendar;
+    expect(reads.sort()).toEqual(["calendar_event_invites", "calendar_event_participants", "calendar_events",
+      "project_activity", "projects", "studio_members", "tasks"]);
+  });
+
   it("adds review activity without giving the reviewer completed-task or productivity credit", async () => {
     mocks.admin.mockResolvedValue({ studio_id: "studio" });
     mocks.attributions.mockResolvedValue([{ id: "credit", project_id: "project", task_id: "task", contributor_id: "worker",

@@ -5,8 +5,7 @@ import { Pin } from "lucide-react";
 import { toggleRail, useCompactRail, useInterfaceVersion } from "./interface-preference";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import Link from "next/link";
-import { ProjectsListLink } from "@/components/projects/projects-list-link";
+import { NavigationLink as Link } from "@/components/shared/navigation-link";
 import { usePathname } from "next/navigation";
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -132,14 +131,13 @@ export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmp
         <nav aria-label={t("main")} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-4">
           {items.map((item) => {
             const Icon = navigationIcons[item.href];
-            const NavigationLink = item.href === "/projects" ? ProjectsListLink : Link;
             // Skip the intermediate redirect, which can race the next sidebar click.
             const destination = atelier && item.href === "/crm" ? "/crm/leads" : item.href;
             const active = isNavigationItemActive(pathname, item.href);
             const attentionCount = item.href === "/crm" ? crmAttentionCount : 0;
             const label = t(item.messageKey);
             const link = (
-              <NavigationLink key={item.href} href={destination} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
+              <Link key={item.href} href={destination} aria-current={active ? "page" : undefined} onPointerUp={blurAfterPointerNavigation} className={cn("relative flex min-h-11 items-center overflow-hidden rounded-[var(--ui-radius-control)] text-sm font-medium transition-[background-color,color] duration-[200ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]", active ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : "text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-strong)] hover:text-[var(--ui-text)]")}>
                 {atelier && !active ? <AtelierRoutePreview admin={systemRole === "admin"} href={item.href} label={label} /> : null}
                 <Icon className="absolute left-[23px] top-1/2 size-[18px] -translate-y-1/2" aria-hidden="true" />
                 <span className="sr-only">{label}</span>
@@ -154,7 +152,7 @@ export function AppSidebar({ account, crmAttentionCount, leaderboardVisibleToEmp
                   ))}
                 </span>
                 {attentionCount > 0 ? <><span data-nav-count aria-hidden="true" className="absolute right-3 top-1/2 min-w-4 -translate-y-1/2 rounded-full border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] px-1 text-center text-[10px] font-bold leading-[14px] text-[var(--ui-danger-text)]">{formatNavigationAttentionCount(attentionCount)}</span><span className="sr-only">{t("crmAttention", { count: attentionCount })}</span></> : null}
-              </NavigationLink>
+              </Link>
             );
             return atelier ? link : <Tooltip content={label} contentClassName={isExpanded ? "hidden" : undefined} key={item.href}>{link}</Tooltip>;
           })}

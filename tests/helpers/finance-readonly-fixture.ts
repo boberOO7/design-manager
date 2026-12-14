@@ -15,11 +15,7 @@ export async function createFinanceReadFixture(recognitionEnabled = true) {
         (select id from public.finance_categories where studio_id='${fixture.studioId}' and default_key='rent'),1,31,0,date '${month}',
         'agreed','fixed','Isolated read boundary test','${fixture.admin.id}');
       ${recognitionEnabled ? "" : `update public.finance_settings set recognition_start_month=null where studio_id='${fixture.studioId}';`}`);
-    return { ...fixture, today, month, scheduleId, dispose: async () => {
-      automaticLaborSql(`begin; set local session_replication_role=replica;
-        delete from public.finance_expense_service_policies where studio_id='${fixture.studioId}'; commit;`);
-      await fixture.dispose();
-    } };
+    return { ...fixture, today, month, scheduleId };
   } catch (error) { await fixture.dispose(); throw error; }
 }
 

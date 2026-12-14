@@ -8,7 +8,7 @@ const local = z.object({ API_URL: z.url(), SERVICE_ROLE_KEY: z.string() });
 const sqlId = (value: string) => `'${z.uuid().parse(value)}'::uuid`;
 export function automaticLaborSql(statement: string) {
   const database = process.env.STUDIOFLOW_AI_TEST_DB_CONTAINER ?? "supabase_db_design-manager";
-  return execFileSync("docker", ["exec", "-i", database, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
+  return execFileSync("docker", ["exec", "-i", database, "psql", "-X", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
     input: statement, encoding: "utf8",
   }).trim();
 }
@@ -40,6 +40,14 @@ export async function createAutomaticLaborFixture(options: { periodStart?: strin
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, DO_NOT_TRACK: "1" },
   })));
   if (!["127.0.0.1", "localhost"].includes(new URL(config.API_URL).hostname)) throw new Error("Automatic labor fixtures require local Supabase");
+  const performanceRun = process.env.STUDIOFLOW_PERF === "1";
+  if (performanceRun && (config.API_URL !== "http://127.0.0.1:54321" ||
+    config.API_URL !== process.env.EQUIPMENT_TEST_SUPABASE_URL ||
+    config.SERVICE_ROLE_KEY !== process.env.EQUIPMENT_TEST_SERVICE_KEY ||
+    process.env.DOCKER_HOST !== "unix:///var/run/docker.sock" ||
+    process.env.DOCKER_CONTEXT !== undefined || process.env.STUDIOFLOW_AI_TEST_DB_CONTAINER !== undefined)) {
+    throw new Error("Performance fixture must use the verified local Playwright stack");
+  }
   const service = createClient(config.API_URL, config.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const studioId = randomUUID(), projectId = randomUUID(), internalProjectId = randomUUID(), taskId = randomUUID(), scheduleId = randomUUID(), termsId = randomUUID();
   const obligationId = randomUUID(), payoutRequestId = randomUUID();
@@ -47,8 +55,31 @@ export async function createAutomaticLaborFixture(options: { periodStart?: strin
   const employee = { id: "", email: `labor-employee-${randomUUID()}@example.test`, password: `Employee-${randomUUID()}` };
   const studio = sqlId(studioId), project = sqlId(projectId), task = sqlId(taskId);
   const internalProject = sqlId(internalProjectId);
+  let createdStudio = false;
   async function dispose() {
-    automaticLaborSql(`begin; set local session_replication_role=replica;
+    if (!createdStudio) return;
+    // Keep real cascades for benchmark data. Delete the immutable Finance
+    // fixture and its dependents in the same transaction, even on partial setup.
+    automaticLaborSql(`begin;
+      do $$ begin
+        if exists (select 1 from public.projects where id in (${project},${internalProject}) and studio_id<>${studio})
+          or exists (select 1 from public.tasks where id=${task} and project_id<>${project}) then
+          raise exception 'Unexpected fixture ownership';
+        end if;
+      end $$;
+      ${performanceRun ? `
+        delete from public.review_timer_sessions where studio_id=${studio};
+        delete from public.task_review_rounds where task_id=${task} and project_id=${project};
+        delete from public.tasks where project_id=${project} and id<>${task};
+        delete from public.projects where studio_id=${studio} and id not in (${project},${internalProject});` : ""}
+      set local session_replication_role=replica;
+      delete from public.finance_expense_service_policies where studio_id=${studio};
+      delete from public.task_status_periods where studio_id=${studio};
+      delete from public.project_work_directions where studio_id=${studio};
+      delete from public.studio_direction_presets where studio_id=${studio};
+      delete from public.leaderboard_bonus_rules where studio_id=${studio};
+      delete from private.project_code_counters where studio_id=${studio};
+      delete from private.finance_labor_work_studio_revisions where studio_id=${studio};
       delete from public.finance_labor_calculations where studio_id=${studio};
       delete from public.finance_labor_capacity_revisions where studio_id=${studio};
       delete from public.finance_labor_automation where studio_id=${studio};
@@ -77,13 +108,17 @@ export async function createAutomaticLaborFixture(options: { periodStart?: strin
       delete from public.projects where id in (${project},${internalProject});
       delete from public.studio_members where studio_id=${studio};
       delete from public.studios where id=${studio}; commit;`);
-    for (const actor of [admin, employee]) if (actor.id) {
+    const results = await Promise.allSettled([admin, employee].filter(actor => actor.id).map(async actor => {
       const { error } = await service.auth.admin.deleteUser(actor.id);
       if (error) throw error;
-    }
+    }));
+    const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+    if (failures.length) throw new AggregateError(failures, "Fixture account cleanup failed");
+    createdStudio = false;
   }
   try {
     await service.from("studios").insert({ id: studioId, name: "Automatic labor browser test" }).throwOnError();
+    createdStudio = true;
     for (const [actor, name, role] of [[admin, "Labor admin", "admin"], [employee, "Labor employee", "employee"]] as const) {
       const { data, error } = await service.auth.admin.createUser({ email: actor.email, password: actor.password, email_confirm: true });
       if (error) throw error;

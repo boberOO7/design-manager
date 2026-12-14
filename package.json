@@ -13,6 +13,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "perf:check": "STUDIOFLOW_PERF=1 NODE_OPTIONS=--max-old-space-size=6144 playwright test tests/e2e/performance.spec.ts --reporter=line --output=tmp/playwright/performance",
     "visual:convergence": "node --import tsx scripts/visual-convergence.ts",
     "meta:backfill": "node --conditions=react-server --env-file=.env.local --import tsx scripts/backfill-meta-leads.ts"
   },

@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { InstaLoadReady } from "@/components/shared/instaload-motion";
 import { StatisticsSectionBlueprint, StatisticsOverviewBlueprint } from "./statistics-blueprint";
-import Link from "next/link";
+import { NavigationLink as Link } from "@/components/shared/navigation-link";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/shared/page-header";

@@ -1,5 +1,5 @@
 import { Bell } from "lucide-react";
-import Link from "next/link";
+import { NavigationLink as Link } from "@/components/shared/navigation-link";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { NotificationBell } from "@/components/layout/notification-bell";

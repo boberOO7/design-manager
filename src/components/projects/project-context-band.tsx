@@ -1,6 +1,6 @@
 "use client";
 
-import { ProjectsListLink as Link } from "./projects-list-link";
+import { NavigationLink as Link } from "@/components/shared/navigation-link";
 import styles from "./project-context-band.module.css";
 import { ArrowLeft, Building, Building2, Cross, House, MapPin, Pause, Shapes, SlidersHorizontal, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
