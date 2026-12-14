@@ -1,0 +1,88 @@
+:root[data-ui-version="atelier"] :is([data-select-label], [data-select-menu]) [data-crm-status] {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  & > span { overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Status chips are shared by table rows, record details and recruiting history. */
+:root[data-ui-version="atelier"] [data-crm-status]:not([data-select-label] *, [data-select-menu] *) {
+  gap: 6px;
+  min-height: 27px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  color: var(--at-secondary);
+  background: var(--at-soft);
+  font-size: 12px;
+  font-weight: 560;
+  & > svg { color: inherit; }
+  &[data-crm-status="won"], &[data-crm-status="hired"] { color: var(--ui-success-text); background: var(--ui-success-surface); }
+  &[data-crm-status="decision"] { color: var(--ui-violet-text); background: var(--ui-violet-surface); }
+  &[data-crm-status="contacted"], &[data-crm-status="discussion"], &[data-crm-status="interview_scheduled"], &[data-crm-status="interview_completed"] { color: var(--ui-info-text); background: var(--ui-info-surface); }
+  &[data-crm-status="lost"], &[data-crm-status="rejected"] { color: var(--ui-danger-text); background: var(--ui-danger-surface); }
+  &[data-crm-status="proposal"], &[data-crm-status="test_task"], &[data-crm-status="reserve"] { color: var(--ui-warning-text); background: var(--ui-warning-surface); }
+  &[data-crm-status="invalid"] { color: var(--at-muted); }
+}
+
+:root[data-ui-version="atelier"] [data-crm-shell] {
+  color: var(--at-text);
+  & > header {
+    min-height: var(--at-list-intro);
+    gap: 12px;
+    @media (min-width: 1024px) {
+      & > div:first-child { order: 1; }
+      & > div:first-child h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      & > div:last-child { order: 2; }
+    }
+    & > div:first-child button { color: var(--at-muted); }
+    & > div:first-child button:hover { color: var(--at-accent); background: var(--at-tint); }
+    & nav { padding: 3px; border-radius: 11px; background: var(--at-soft2); }
+    & nav a { min-height: 34px; border-radius: 8px; padding-inline: 15px; font-size: 13px; }
+    & nav a[aria-current="page"] { color: var(--at-accent); background: var(--at-surface); box-shadow: 0 1px 3px #17172a12; }
+  }
+  & [data-crm-records] {
+    & table { border-collapse: separate; border-spacing: 0; }
+    & tbody tr { border-color: var(--at-line); transition: background-color 150ms; }
+    & table:not([aria-busy]) tbody tr:is(:hover,:focus-within) { background: color-mix(in srgb, var(--at-tint) 42%, var(--at-surface)); }
+    & tbody td { padding-block: 13px; border-top: 1px solid var(--at-line); vertical-align: middle; }
+    & tbody td:first-child { padding-left: 18px; }
+    & tbody td:last-child { padding-right: 14px; }
+    & [data-crm-record-open] { font-weight: 610; }
+  }
+  & [data-crm-records] > div:has(> table) { overflow-x: auto; }
+  & [data-crm-records] > div:has(> table)::-webkit-scrollbar { height: 7px; }
+  & [data-crm-records] > div:has(> table)::-webkit-scrollbar-thumb { border-radius: 9px; background: color-mix(in srgb, var(--at-muted) 32%, transparent); }
+  & [data-crm-records] label { color: var(--at-secondary); }
+  & [data-crm-attention-label] {
+    display: grid;
+    font-variant-numeric: tabular-nums;
+    & > span { grid-area: 1 / 1; }
+    & > [aria-hidden] { display: block; visibility: hidden; }
+  }
+  & [data-crm-records] [data-ui-button="outline"] { border-radius: 9px; }
+  & [data-crm-records] [data-ui-button][aria-pressed="true"] { color: var(--at-red); background: var(--ui-danger-surface); }
+  & [data-crm-records] tbody td > span { border-radius: 8px; }
+  @media (min-width: 1024px) {
+    & [data-crm-records] tbody tr { height: 84px; }
+    & [data-crm-records] table:not([aria-busy]) tbody tr { cursor: pointer; }
+    & [data-crm-records] tbody td { padding-block: 12px; }
+    & [data-crm-records] tbody td:first-child { padding-left: 20px; }
+  }
+  @media (width < 1024px) {
+    /* The first line can include a lead action aligned beside the contact. */
+    & [data-crm-records] tbody td:is(:first-child, :nth-child(5)) { border-top: 0; }
+    & [data-crm-records] tbody td:nth-child(3) > div:last-child { min-height: 20px; }
+    & [data-crm-records] table[aria-busy] tbody {
+      /* Reserve the contact lines, status with assignee, and text line boxes. */
+      & td:first-child > div { height: 60px; }
+      & td:nth-child(3) > div { height: 55px; }
+      & td > .instaload-mark { margin-block: 4px; }
+      & td:nth-child(4):not(:last-child) { padding-bottom: calc(13px + 1.375rem); }
+    }
+  }
+  @media (max-width: 767px) {
+    & > header { gap: 8px; }
+    & > header nav { flex: 1; }
+    & > header nav a { padding-inline: 8px; }
+  }
+}

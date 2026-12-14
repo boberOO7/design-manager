@@ -14,7 +14,7 @@ export function CrmShell({ action, children, leadsHref = "/crm/leads" }: { actio
   const section = candidatesActive ? "candidates" : "leads";
   const Heading = pathname === "/crm/leads/meta" ? "span" : "h1";
   // CRM owns its data-only reveal; skip the global navigation translate animation.
-  return <div data-instaload-ready="crm" className="space-y-4">
+  return <div data-crm-shell data-instaload-ready="crm" className="space-y-4">
     <header className="flex flex-wrap items-center gap-3 sm:gap-4">
       <div className="flex shrink-0 items-center gap-1">
         <Heading className="text-xl font-semibold sm:text-2xl text-[var(--ui-text)]">{t("title")}</Heading>

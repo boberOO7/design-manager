@@ -10,6 +10,7 @@ export function BirthdayPreviewToggle({ enabled, label }: { enabled: boolean; la
 
   return <Button
     aria-pressed={enabled}
+    title={label}
     disabled={pending}
     onClick={() => startTransition(() => setBirthdayPreview(!enabled))}
     size="compact"

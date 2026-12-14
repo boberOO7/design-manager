@@ -23,7 +23,7 @@ export function StatisticsMetric({ label, value, unit, hint, context, info, clas
     <p className={`flex items-center gap-1 leading-5 ${context ? "mt-2 min-h-9 text-sm font-medium text-[var(--ui-text)]" : "text-xs text-[var(--ui-text-secondary)]"}`}>
       {label}{info ? <StatisticsInfo label={label}>{info}</StatisticsInfo> : null}
     </p>
-    <p className="mt-1 flex flex-wrap items-baseline gap-x-2 font-semibold tabular-nums tracking-tight text-[var(--ui-text)]">
+    <p data-statistics-value className="mt-1 flex flex-wrap items-baseline gap-x-2 font-semibold tabular-nums tracking-tight text-[var(--ui-text)]">
       <span className="text-3xl">{value}</span>{unit ? <span className="text-xs font-normal tracking-normal text-[var(--ui-text-muted)]">{unit}</span> : null}
     </p>
     {hint ? <p className="mt-1 text-xs leading-5 text-[var(--ui-text-muted)]">{hint}</p> : null}

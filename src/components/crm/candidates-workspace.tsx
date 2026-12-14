@@ -132,7 +132,7 @@ export function CandidatesWorkspace({ admins, candidates, positions }: { admins:
   async function remove() { if (!selected || !window.confirm(t("deleteCandidateConfirm", { name: selected.full_name }))) return; setDeleting(true); const result = await deleteCandidate(selected.id); setDeleting(false); if (result.error) { window.alert(result.error); return; } closeRecord(); }
 
   return <CrmShell action={<CrmAddButton section="candidates" onClick={() => setCreating(true)} />}>
-    <div className="rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+    <div data-crm-records className="rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
       <CandidatesToolbar query={query} onQueryChange={(value) => updateCrmListFilter("q", value)} status={status} onStatusChange={(value) => updateCrmListFilter("status", value === "active" ? "" : value)} position={position} onPositionChange={(value) => updateCrmListFilter("position", value)} positions={positions} />
       {visible.length ? <div><table role="table" aria-label={t("candidates.title")} className="block w-full text-left text-sm lg:table lg:table-fixed">
         <CrmTableHead section="candidates" />
@@ -143,7 +143,7 @@ export function CandidatesWorkspace({ admins, candidates, positions }: { admins:
           className="grid cursor-pointer grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-3 px-4 py-4 outline-none transition-colors duration-200 hover:bg-[var(--ui-surface-subtle)] focus-within:bg-[var(--ui-surface-subtle)] focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ui-focus)] motion-reduce:transition-none lg:table-row lg:p-0"
         >
           <td role="cell" className="col-span-2 min-w-0 lg:px-4 lg:py-4"><div className="flex min-w-0 flex-col items-start gap-1">
-            <button type="button" aria-label={t("candidates.openRecord", { name: candidate.full_name })} onClick={() => openRecord(candidate)} className="max-w-full rounded-sm text-left font-semibold text-[var(--ui-text)] outline-none [overflow-wrap:anywhere]">{candidate.full_name}</button>
+            <button data-crm-record-open type="button" aria-label={t("candidates.openRecord", { name: candidate.full_name })} onClick={() => openRecord(candidate)} className="max-w-full rounded-sm text-left font-semibold text-[var(--ui-text)] outline-none [overflow-wrap:anywhere]">{candidate.full_name}</button>
             {candidate.email ? <p className="max-w-full text-xs text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{candidate.email}</p> : null}
             {candidate.phone ? <a href={`tel:${candidate.phone}`} className="whitespace-nowrap rounded-sm text-xs tabular-nums text-[var(--ui-text-secondary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{phoneDisplay(candidate.phone)}</a> : null}
           </div></td>

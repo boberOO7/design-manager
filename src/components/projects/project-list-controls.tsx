@@ -52,7 +52,7 @@ export function ProjectListControls({ action, secondaryAction, disabled = false,
     </>;
   }
 
-  return <><div className="flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 sm:gap-3 sm:p-4">
+  return <><div data-project-filters data-list-toolbar className="flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 sm:gap-3 sm:p-4">
     <label className={`${listToolbarSearchClassName} basis-full flex-1 max-sm:max-w-none sm:basis-64 lg:max-w-sm`}>
       <span className="sr-only">{t("searchLabel")}</span>
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-text-muted)]" />
@@ -63,7 +63,12 @@ export function ProjectListControls({ action, secondaryAction, disabled = false,
     <Button disabled={disabled} type="button" variant="outline" aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => { setFiltersMounted(true); setFiltersOpen(true); }} className="h-11 gap-2 px-3 sm:hidden">
       <SlidersHorizontal aria-hidden="true" className="size-4" />{calendar("filters")}{activeCount ? <span className="ui-numeric text-xs">{activeCount}</span> : null}
     </Button>
-    {action || secondaryAction ? <div inert={disabled} className="ml-auto max-w-full"><div className="flex flex-wrap items-center justify-end gap-2"><div className="hidden sm:contents">{secondaryAction}</div>{action}</div></div> : null}
+    {action || secondaryAction ? <div inert={disabled} className="ml-auto max-w-full"><div className="flex flex-wrap items-center justify-end gap-2"><div className="hidden sm:contents">{secondaryAction}</div>{action}</div></div> : (
+      <div data-project-actions-placeholder aria-hidden="true" className="ml-auto hidden gap-2">
+        <Button asChild variant="ghost" className="hidden min-h-11 gap-2 px-4 sm:inline-flex"><span><span className="size-4" />{t("projectTemplates")}</span></Button>
+        <Button asChild className="min-h-11 gap-2 px-4"><span><span className="size-4" />{t("newProject")}</span></Button>
+      </div>
+    )}
     <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ui-text-muted)] sm:hidden" aria-live="polite">
       {activeLabels.map((label, index) => <span key={index} className="max-w-full break-words">{label}</span>)}
       <span className="inline-flex items-center gap-1">{t(PROJECT_LIST_SORT_LABEL_KEYS[filters.sort])}{filters.direction === "asc" ? <ArrowUp aria-hidden="true" className="size-3" /> : <ArrowDown aria-hidden="true" className="size-3" />}<span className="sr-only">{common(filters.direction === "asc" ? "sortedAscending" : "sortedDescending")}</span></span>

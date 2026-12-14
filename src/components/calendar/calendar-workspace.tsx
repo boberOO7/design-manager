@@ -12,6 +12,7 @@ import { ProjectNavigationLink } from "@/components/projects/project-navigation-
 import { DatePicker } from "@/components/ui/date-picker";
 import { TaskPriorityIcon } from "@/components/tasks/task-select-presentation";
 import { TimePicker } from "@/components/ui/time-picker";
+import { useInterfaceVersion } from "@/components/layout/interface-preference";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Drawer } from "@/components/ui/drawer";
 import { Dialog } from "@/components/ui/dialog";
@@ -72,6 +73,29 @@ function subscribeToMobileCalendar(onChange: () => void) {
 function getMobileCalendarSnapshot() { return window.matchMedia("(max-width: 767px)").matches; }
 function getServerMobileCalendarSnapshot() { return false; }
 function useMobileCalendar() { return useSyncExternalStore(subscribeToMobileCalendar, getMobileCalendarSnapshot, getServerMobileCalendarSnapshot); }
+
+function CalendarViewSwitch({ mobile, view, onChange }: {
+  mobile: boolean;
+  view: CalendarView;
+  onChange: (view: CalendarView) => void;
+}) {
+  const t = useTranslations("Calendar");
+  const atelier = useInterfaceVersion() === "atelier";
+  // Preserve an active day from a direct link or a resized phone.
+  const showDay = mobile || !atelier || view === "day";
+  return <SegmentedControl<CalendarView>
+    className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto"
+    ariaLabel={t("view")}
+    items={[
+      { value: "month", label: t("month") },
+      { value: "week", label: t("week") },
+      ...(showDay ? [{ value: "day" as const, label: t("dayView") }] : []),
+      { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") },
+    ]}
+    value={view}
+    onValueChange={(next) => { if (next !== view) onChange(next); }}
+  />;
+}
 
 function useCalendarSelection(initialView: CalendarView, initialDate: string) {
   const searchParams = useSearchParams();
@@ -456,7 +480,7 @@ export function CalendarWorkspace({ initialData, initialView, initialDate, proje
       </div>
   } filters={
         <div className="calendar-toolbar-filters flex flex-wrap items-center gap-2">
-          <SegmentedControl className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto" ariaLabel={t("view")} items={[{ value: "month", label: t("month") }, { value: "week", label: t("week") }, { value: "day", label: t("dayView") }, { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") }]} value={view} onValueChange={(nextView) => { if (nextView !== view) navigate({ view: nextView }); }} />
+          <CalendarViewSwitch mobile={mobile} view={view} onChange={(view) => navigate({ view })} />
           <div className="calendar-desktop-scope contents"><Suspense fallback={<CalendarScopePlaceholder scope="project" />}><CalendarProjectFilter stream={projects} value={filters.projectId} onChange={(projectId) => navigate({}, true, { projectId })} /></Suspense><Suspense fallback={<CalendarScopePlaceholder scope="person" />}><CalendarPersonFilter stream={people} value={filters.personId} onChange={(personId) => navigate({}, true, { personId })} /></Suspense></div>
           <CalendarFilterMenu isAdmin={initialData.isAdmin} filters={filters} mobile={mobile} projects={projects} people={people} onChange={(patch) => navigate({}, true, patch)} onReset={() => navigate({}, true, { ...DEFAULT_CALENDAR_FILTERS, salaryPayments: initialData.isAdmin && DEFAULT_CALENDAR_FILTERS.salaryPayments })} />
           <CalendarActionsMenu triggerRef={settingsTriggerRef} isAdmin={initialData.isAdmin} pendingCount={pendingCount} onOpenSettings={() => setSettingsOpen(true)} onOpenDaysOff={() => openDrawer({ kind: "days-off" })} onRequestTimeOff={() => openDrawer({ kind: "time-off-form" })} onToday={() => navigate({ date: today })} />
@@ -518,7 +542,7 @@ function CalendarShell({ initialView, initialDate, today, navigate, headerDetail
     : initialView === "week" ? `${dateLabel(week.start, { day: "numeric", month: "short" }, locale)} – ${dateLabel(week.end, { day: "numeric", month: "short" }, locale)}`
     : dateLabel(initialDate, { day: "numeric", month: "long" }, locale);
 
-  return <div className={`${styles.workspace} calendar-viewport min-w-0 space-y-3`} data-calendar-loading={loading ? "" : undefined} data-calendar-ready={loading ? undefined : ""}>
+  return <div data-calendar-workspace className={`${styles.workspace} calendar-viewport min-w-0 space-y-3`} data-calendar-loading={loading ? "" : undefined} data-calendar-ready={loading ? undefined : ""}>
     <header className="calendar-header flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-3xl font-semibold tracking-tight text-[var(--ui-text)]">{t("title")}</h1>
@@ -580,7 +604,7 @@ export function CalendarBlueprint({ initialView, initialDate, timeFormat, timeZo
   return <CalendarTimeZoneContext.Provider value={timeZone}><CalendarShell loading initialView={view} initialDate={date} today={instantToDateOnly(new Date().toISOString(), timeZone)} navigate={navigate} actions={
     <div className="calendar-header-actions flex flex-wrap gap-2 sm:justify-end"><Button disabled size="sm" className="calendar-header-primary min-h-11 gap-2 sm:min-h-0"><CalendarPlus aria-hidden="true" className="size-4" />{t("addEvent")}</Button><Button disabled size="sm" className="calendar-desktop-action min-h-11 gap-2 sm:min-h-0" variant="outline"><CalendarOff aria-hidden="true" className="size-4" />{t("absence")}</Button></div>
   } filters={
-    <div className="calendar-toolbar-filters flex flex-wrap items-center gap-2"><SegmentedControl className="calendar-toolbar-control calendar-toolbar-views w-full sm:w-auto" ariaLabel={t("view")} items={[{ value: "month", label: t("month") }, { value: "week", label: t("week") }, { value: "day", label: t("dayView") }, { value: "agenda", label: t(mobile ? "agendaShort" : "agenda") }]} value={view} onValueChange={(nextView) => { if (nextView !== view) navigate({ view: nextView }); }} /><div className="calendar-desktop-scope contents"><CalendarScopePlaceholder scope="project" /><CalendarScopePlaceholder scope="person" /></div><Button disabled size="sm" className="calendar-filter-trigger calendar-toolbar-control gap-2" variant="outline" aria-label={t("filters")}><Filter aria-hidden="true" className="size-4" /><span className="calendar-filter-label">{t("filters")}</span></Button><Button disabled size="sm" className="calendar-toolbar-control calendar-toolbar-icon" variant="outline" aria-label={t("moreActions")}><Ellipsis aria-hidden="true" className="size-4" /></Button></div>
+    <div className="calendar-toolbar-filters flex flex-wrap items-center gap-2"><CalendarViewSwitch mobile={mobile} view={view} onChange={(view) => navigate({ view })} /><div className="calendar-desktop-scope contents"><CalendarScopePlaceholder scope="project" /><CalendarScopePlaceholder scope="person" /></div><Button disabled size="sm" className="calendar-filter-trigger calendar-toolbar-control gap-2" variant="outline" aria-label={t("filters")}><Filter aria-hidden="true" className="size-4" /><span className="calendar-filter-label">{t("filters")}</span></Button><Button disabled size="sm" className="calendar-toolbar-control calendar-toolbar-icon" variant="outline" aria-label={t("moreActions")}><Ellipsis aria-hidden="true" className="size-4" /></Button></div>
   }>
     {view === "month" ? <MonthView loading anchor={date} today={instantToDateOnly(new Date().toISOString(), timeZone)} items={[]} timeFormat={timeFormat} onDay={() => {}} onItem={() => {}} /> : null}
     {view === "week" || view === "day" ? <WeekView day={view === "day"} loading anchor={date} items={[]} timeFormat={timeFormat} onItem={() => {}} /> : null}
@@ -716,7 +740,7 @@ function MonthView({ anchor, today, items, onDay, onItem, timeFormat, loading = 
           const dateLaneLayout = getMonthDateLaneLayout(weekSegments, date, visibleLaneCount);
           const visibleTimedItems = timedItems.slice(0, Math.max(0, visibleLaneCount - dateLaneLayout.laneCount));
           const overflow = hiddenSpanningItems.size + timedItems.length - visibleTimedItems.length;
-          return <div key={date} className={`calendar-month-day relative min-h-36 border-b border-r border-[var(--ui-border-subtle)] p-2 text-left align-top transition-colors duration-200 ${loading ? "" : "hover:bg-[var(--ui-surface-subtle)]"} ${date.slice(0, 7) !== month ? "bg-[var(--ui-surface-subtle)] text-[var(--ui-text-subtle)]" : ""}`}>
+          return <div key={date} data-today={date === today || undefined} className={`calendar-month-day relative min-h-36 border-b border-r border-[var(--ui-border-subtle)] p-2 text-left align-top transition-colors duration-200 ${loading ? "" : "hover:bg-[var(--ui-surface-subtle)]"} ${date.slice(0, 7) !== month ? "bg-[var(--ui-surface-subtle)] text-[var(--ui-text-subtle)]" : ""}`}>
             <button type="button" disabled={loading} onClick={() => onDay(date)} aria-label={t("openDate", { date: dateLabel(date, { month: "long", day: "numeric" }, locale) })}
               className="absolute inset-0 w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus)] disabled:cursor-default" />
             <span aria-hidden="true" className={`pointer-events-none relative flex size-7 items-center justify-center rounded-full text-xs font-semibold ${date === today ? "bg-[var(--ui-action-primary)] text-[var(--ui-action-primary-text)]" : ""}`}>{Number(date.slice(-2))}</span>

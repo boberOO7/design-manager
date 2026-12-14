@@ -1,0 +1,203 @@
+:root[data-ui-version="atelier"] {
+  [data-ui-panel] { border-color: transparent; }
+  [data-ui-button] {
+    transition: background-color 160ms, border-color 160ms, box-shadow 160ms, color 160ms, transform 160ms var(--at-ease);
+    &:enabled:active { box-shadow: inset 0 2px 4px #17124920; }
+  }
+  [data-work-log-trigger] {
+    color: var(--ui-action-primary-text);
+    background-color: var(--ui-action-primary);
+  }
+  :is([data-ui-button="default"], [data-work-log-trigger]) {
+    box-shadow: inset 0 1px 1px #ffffff35, 0 2px 4px #24217017;
+    @media (hover: hover) and (pointer: fine) {
+      &:where(:not(:disabled, [aria-disabled="true"])):hover {
+        background-color: var(--ui-action-primary-hover);
+        box-shadow: inset 0 1px 1px #ffffff42, 0 3px 9px #3930ba40;
+        transform: none;
+      }
+    }
+    &:not(:disabled, [aria-disabled="true"]):active {
+      background-color: color-mix(in srgb, var(--ui-action-primary-hover) 88%, black);
+      box-shadow: inset 0 2px 4px #17124940;
+      transform: none;
+    }
+  }
+  .calendar-header-primary::after { display: none; }
+  [data-ui-button="outline"], .ui-form-control { box-shadow: 0 1px 2px #181b3510; }
+  .ui-outline-control:not(.ui-outline-danger) {
+    --ui-control-interaction-background: var(--at-tint);
+    --ui-control-interaction-text: var(--at-accent);
+  }
+  :where(.ui-outline-control:not(.ui-outline-danger), .ui-form-control) {
+    --ui-control-interaction-border: color-mix(in srgb, var(--at-accent) 38%, var(--at-edge));
+  }
+  /* A newly focused outline otherwise transitions from the field's currentColor. */
+  .ui-form-control { transition-property: border-color, background-color, color, box-shadow; }
+  @media (forced-colors: none) {
+    .ui-form-control:is(:focus-visible, :has(.ui-form-control-content:focus-visible)) {
+      outline: 1px solid var(--ui-control-focus, var(--at-accent));
+      outline-offset: -1px;
+    }
+  }
+  .ui-form-control:is(:focus-within,[data-state="open"],[data-open="true"]) {
+    border-color: var(--ui-control-focus, var(--at-accent));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-control-focus, var(--at-accent)) 12%, transparent);
+  }
+  :is(input,textarea)::placeholder { color: var(--at-muted); }
+  input.ui-form-control:not(:focus) { text-overflow: ellipsis; }
+  :is(input,textarea) { caret-color: var(--at-accent); }
+  [data-scrollable-tabs] > :first-child > :is(a[aria-current="page"]:not(.underline),button[aria-selected="true"]) {
+    background: var(--at-strong);
+    border-radius: 9px;
+    color: white;
+  }
+  [data-radix-popper-content-wrapper] > :is([role="dialog"],[role="menu"],[role="listbox"],.ui-tooltip) {
+    border-color: var(--at-line);
+    box-shadow: var(--at-lift);
+    transform-origin: var(--radix-popper-transform-origin);
+  }
+  [role="listbox"] [role="option"][data-highlighted],
+  [role="menu"] [role="menuitem"][data-highlighted] { background-color: var(--at-tint); color: var(--at-accent); }
+  [role="listbox"] [aria-selected="true"] { font-weight: 600; }
+  @media (forced-colors: none) {
+    input[type="checkbox"]:is(.size-4, .size-5):not([role="switch"]) {
+      appearance: none;
+      flex-shrink: 0;
+      border: 1px solid color-mix(in srgb, var(--at-accent) 64%, var(--at-edge));
+      border-radius: 5px;
+      background-color: color-mix(in srgb, var(--at-accent) 7%, var(--at-surface));
+      transition: border-color 160ms, background-color 160ms;
+      &:enabled { cursor: pointer; }
+      &:enabled:hover { border-color: var(--at-accent); background-color: var(--at-tint); }
+      &:is(:checked, :indeterminate) {
+        background-color: var(--at-strong);
+        border-color: var(--at-strong);
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: 100%;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8 3 3 6-6' stroke='white' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'/%3E%3C/svg%3E");
+        &:enabled:hover { background-color: var(--ui-action-primary-hover); }
+      }
+      &:indeterminate { background: linear-gradient(white, white) center / 60% 2px no-repeat var(--at-strong); }
+      &:focus-visible { outline: 2px solid var(--at-accent); outline-offset: 2px; }
+      &:disabled { opacity: .55; }
+    }
+  }
+  /* A fixed 100vw overlay includes the browser scrollbar on narrow desktops. */
+  body > .fixed:has(> section[role="dialog"]) { width: 100%; }
+  section[role="dialog"][aria-modal="true"] {
+    border-color: var(--at-line);
+    box-shadow: var(--at-lift);
+    & > header { background: var(--at-surface); border-color: var(--at-line); }
+    & > header h2 { font-size: 17px; font-weight: 650; }
+    & > footer { background: var(--at-soft); border-color: var(--at-line); }
+    &[aria-hidden="true"] { box-shadow: none; }
+  }
+  [data-page-heading] {
+    gap: 12px;
+    & h1 { font-size: 22px; font-weight: 680; }
+    & p { font-size: 13px; line-height: 1.5; margin-block-start: 0; }
+  }
+  @media (min-width: 1024px) {
+    #main-content[data-module-root] [data-page-heading] h1,
+    [data-dashboard-ready="employee"] > div > section:first-child > h1 {
+      /* Keep the actual page title in the accessibility tree. */
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    [data-page-heading]:has(> div:only-child > h1:only-child) { margin-block: 0; }
+    table { font-size: 13px; }
+    thead th { color: var(--at-secondary); font-weight: 550; font-size: 12px; letter-spacing: 0; }
+    tbody tr { transition: background-color 150ms; }
+    tbody tr:has(a,button):hover { background-color: color-mix(in srgb, var(--at-tint) 65%, transparent); }
+    :is([data-ui-button], [role="group"]:has([data-segmented-indicator]) > button) { font-size: 13px; }
+    [role="group"]:has([data-segmented-indicator]) > button { min-height: 30px; }
+    [data-segmented-indicator] { box-shadow: 0 1px 3px #1b214519, 0 0 0 .5px #363c6410; }
+  }
+  @media (max-width: 639px) {
+    :is(input,textarea):is(.ui-form-control,.ui-form-control-content) { font-size: 16px; }
+    [data-appearance-settings] button { min-height: 44px; }
+  }
+  /* Radix portals render outside their trigger's typography context. */
+  [data-ui-select], [data-select-menu] [role="option"] {
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    text-align: start;
+  }
+  [data-ui-select="compact"], [data-select-menu="compact"] [role="option"] { font-size: 13px; }
+  [data-ui-select][aria-expanded="true"] > span:last-child { color: var(--ui-control-focus, var(--at-accent)); }
+  [data-select-label] { align-self: center; }
+  [data-select-menu] {
+    /* Fit long options even when the toolbar trigger is compact. */
+    width: max-content;
+    max-width: min(100vw - 1rem, max(26rem, var(--radix-popover-trigger-width)));
+    /* Keep the search field still while results change. */
+    &:has(input[role="combobox"]) { width: max(16rem, var(--radix-popover-trigger-width)); }
+    & [role="listbox"] { max-height: 22rem; }
+    & [role="option"] {
+      grid-template-columns: minmax(0, 1fr) 1rem;
+      & > :first-child { order: 1; color: var(--at-accent); }
+      @media (pointer: coarse) { min-height: 44px; }
+    }
+  }
+  :is([data-select-label], [data-select-menu] [role="option"] > span) > .inline-flex {
+    vertical-align: top;
+    font: inherit;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not([data-motion="off"]) [data-radix-popper-content-wrapper] > [data-state="open"]:not(.ui-tooltip) {
+      animation: atelier-menu-enter 165ms var(--at-ease);
+      &[data-side="top"] { --menu-enter-y: 3px; }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+  }
+}
+
+@keyframes atelier-menu-enter {
+  from { opacity: 0; translate: 0 var(--menu-enter-y, -3px); }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Let the shared sliding indicator own the selection while the buttons remain full-height targets. */
+:root[data-ui-version="atelier"] {
+  --at-switch-height: 40px;
+  @media (pointer: coarse), (max-width: 767px) { --at-switch-height: 44px; }
+
+  :is(.calendar-toolbar-views, .team-directory-switch, [data-leaderboard-period-controls] [role="group"]):has(> [data-segmented-indicator]) {
+    height: var(--at-switch-height);
+    padding-block: 2px;
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--at-edge);
+    background: var(--at-soft);
+    & > [data-segmented-indicator] {
+      inset-block: 2px;
+      background: var(--at-strong);
+      box-shadow: inset 0 1px 1px #ffffff32, 0 2px 5px color-mix(in srgb,var(--at-strong) 24%,transparent);
+    }
+    & > button {
+      min-height: 0;
+      font-size: 13px;
+      font-weight: 600;
+      padding-inline: 10px;
+      color: var(--at-secondary);
+      &[aria-pressed="true"] { color: white; }
+      &[aria-pressed="false"]:not(:disabled):hover {
+        background: color-mix(in srgb,var(--at-accent) 16%,transparent);
+        color: var(--at-accent);
+      }
+    }
+    @media (max-width: 767px) {
+      & > button { padding-inline: 2px; font-size: 12px; }
+    }
+  }
+}

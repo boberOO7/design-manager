@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
+import { MetricAction, type MetricBar } from "./dashboard-metric-cell";
 import { Panel } from "@/components/ui/panel";
 import { Tooltip } from "@/components/ui/tooltip";
-import { Info } from "lucide-react";
+import { ArrowUpRight, Banknote, BriefcaseBusiness, CalendarDays, CheckCircle2, CircleAlert, Handshake, Info, ListChecks, Play, TrendingUp, ClipboardCheck, type LucideIcon } from "lucide-react";
 import { cn, formatNumber } from "@/lib/utils";
 import type { DashboardMetric } from "@/lib/dashboard-presentation";
 import { useLocale, useTranslations } from "next-intl";
@@ -12,24 +13,41 @@ const metricToneClasses = {
   danger: "text-[var(--ui-danger-text)]",
 } as const;
 
+const metricIcons: Partial<Record<DashboardMetric["labelKey"], LucideIcon>> = {
+  metricActiveProjects: BriefcaseBusiness,
+  metricOpenTasks: ListChecks,
+  metricOverdueTasks: CircleAlert,
+  metricActiveLeads: Handshake,
+  metricExpectedInflow: Banknote,
+  metricProfitLoss: ArrowUpRight,
+  metricInProgress: Play,
+  metricInReview: ClipboardCheck,
+  metricCompletedMonth: CheckCircle2,
+  metricProductivity: TrendingUp,
+  metricVacationBalance: CalendarDays,
+  metricNextAbsence: CalendarDays,
+};
+
 export function MetricPanel({ children, count = 6 }: { children: ReactNode; count?: number }) {
   return <Panel className={cn("dashboard-metric-panel", count === 5 && "dashboard-metric-panel--five")}>{children}</Panel>;
 }
 
-export function MetricCell({ metric }: { metric: DashboardMetric }) {
+export function MetricCell({ metric, bars }: { metric: DashboardMetric; bars?: MetricBar[] }) {
   const t = useTranslations("Dashboard");
   const locale = useLocale();
   const value = typeof metric.value === "number" ? formatNumber(metric.value, locale) : metric.value;
   const groupSeparator = new Intl.NumberFormat(locale).formatToParts(1000).find(part => part.type === "group")?.value;
-  return <div className="dashboard-metric-cell" data-dashboard-arrival={metric.labelKey}>
+  const Icon = metricIcons[metric.labelKey];
+  return <MetricAction labelKey={metric.labelKey} label={`${t(metric.labelKey)} · ${value}`} bars={bars}>
+    {Icon ? <Icon className="dashboard-metric-icon hidden" aria-hidden="true" /> : null}
     <p className="text-xs font-medium leading-4 text-[var(--ui-text-muted)]">{t(metric.labelKey)}</p>
-    <p data-dashboard-value className={cn("ui-numeric mt-auto pt-2 text-xl font-semibold tracking-tight", metricToneClasses[metric.tone])}>
+    <p data-dashboard-value data-tone={metric.tone} className={cn("ui-numeric mt-auto pt-2 text-xl font-semibold tracking-tight", metricToneClasses[metric.tone])}>
       {/* Wrap at localized group separators while keeping short units and currency codes intact. */}
-      {value.split(/(\s+)/).map((part, index) => index % 2 ? " " : <span key={index} className="inline-block max-w-full [overflow-wrap:anywhere]">
+      {value.split(/(\s+)/).map((part, index) => index % 2 ? " " : <span key={index} data-currency={/^[A-Z]{3}$/.test(part) || undefined} className="inline-block max-w-full [overflow-wrap:anywhere]">
         {(groupSeparator ? part.split(groupSeparator) : [part]).map((group, groupIndex) => <Fragment key={groupIndex}>{groupIndex > 0 ? <>{groupSeparator}<wbr /></> : null}{group}</Fragment>)}
       </span>)}
     </p>
-  </div>;
+  </MetricAction>;
 }
 
 export function MetricStrip({ metrics }: { metrics: DashboardMetric[] }) {

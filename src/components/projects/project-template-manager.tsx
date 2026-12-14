@@ -205,7 +205,7 @@ export function ProjectTemplateManager({ initialTemplates, studioId, checklistTe
     setTemplates(next); setSelectedId(visibleTemplates.find(item => item.id !== template.id)?.id ?? null); setDraft(null); setMode("preview");
   }
 
-  return <div className={cn("grid min-w-0 grid-cols-1 gap-5 transition-[grid-template-columns,gap] duration-200 ease-out motion-reduce:transition-none xl:grid-cols-[19rem_minmax(0,1fr)]", sidebarHidden && "gap-0 xl:grid-cols-[0rem_minmax(0,1fr)]")}>
+  return <div data-project-template-manager className={cn("grid min-w-0 grid-cols-1 gap-5 transition-[grid-template-columns,gap] duration-200 ease-out motion-reduce:transition-none xl:grid-cols-[19rem_minmax(0,1fr)]", sidebarHidden && "gap-0 xl:grid-cols-[0rem_minmax(0,1fr)]")}>
     <div aria-hidden={sidebarHidden} inert={sidebarHidden} className={cn("min-w-0 overflow-hidden transition-opacity duration-200 ease-out motion-reduce:transition-none", sidebarHidden && "pointer-events-none opacity-0", mobilePreviewOpen && "max-sm:hidden")}>
       <div className={cn("grid min-h-0 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none xl:grid-rows-[1fr]", sidebarHidden && "grid-rows-[0fr] xl:grid-rows-[1fr]")}>
         <div className="min-h-0 overflow-hidden">

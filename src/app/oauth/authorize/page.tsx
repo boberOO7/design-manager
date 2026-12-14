@@ -53,7 +53,7 @@ async function failure(reason: ConsentError, returnToClient?: (error: string) =>
   const t = await getTranslations("AiIntegrations");
   const [error, message] = consentErrors[reason];
   return (
-    <main className="grid min-h-svh place-items-center bg-[var(--ui-surface-muted)] px-4 py-10">
+    <main data-account-page className="grid min-h-svh place-items-center bg-[var(--ui-surface-muted)] px-4 py-10">
       <Panel className="w-full max-w-lg p-6 sm:p-8">
         <h1 className="text-xl font-semibold text-[var(--ui-text)]">{t("consentTitle")}</h1>
         <p className="mt-2 text-sm text-[var(--ui-text-secondary)]">{t(message)}</p>
@@ -177,7 +177,7 @@ export default async function AiConsentPage({
   const t = await getTranslations("AiIntegrations");
   const callbackHost = new URL(approvedRequest.redirect_uri).host;
   return (
-    <main className="grid min-h-svh place-items-center bg-[var(--ui-surface-muted)] px-4 py-10">
+    <main data-account-page className="grid min-h-svh place-items-center bg-[var(--ui-surface-muted)] px-4 py-10">
       <Panel className="w-full max-w-lg space-y-5 p-6 sm:p-8">
         <header className="space-y-1">
           <h1 className="text-xl font-semibold text-[var(--ui-text)]">{t("consentTitle")}</h1>

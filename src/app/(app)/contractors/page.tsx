@@ -16,9 +16,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ContractorsPage() {
   const t = await getTranslations("Contractors");
-  return <div className="w-full min-w-0 space-y-5">
+  return <div data-contractor-page className="w-full min-w-0 space-y-5">
     <PageHeader title={t("title")} />
-    <Suspense fallback={<ContractorLoadingRows rows={8} />}>
+    <Suspense fallback={<ContractorLoadingRows directory rows={8} />}>
       <ContractorDirectoryContent />
     </Suspense>
   </div>;

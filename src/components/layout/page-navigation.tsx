@@ -61,7 +61,7 @@ export function PageNavigation({ children }: { children: ReactNode }) {
     if (!root || previousPath.current === pathname) return;
     previousPath.current = pathname;
     // Streamed pages continue their own CSS/GSAP clock, including their fallback.
-    if (root.querySelector(motionOwners)) return;
+    if (document.documentElement.dataset.uiVersion === "atelier" || root.querySelector(motionOwners)) return;
     let context: gsap.Context | undefined;
     const finish = () => {
       context?.revert();
@@ -90,6 +90,6 @@ export function PageNavigation({ children }: { children: ReactNode }) {
   return <>
     <div data-navigation-feedback={pending ? "pending" : "idle"} className="page-navigation-feedback" aria-hidden="true"><span /></div>
     <span role="status" className="sr-only">{pending ? t("loading") : ""}</span>
-    <main ref={main} id="main-content" tabIndex={-1} data-page-navigation="ready" aria-busy={pending} className="relative flex flex-1 flex-col p-5 outline-none lg:min-h-0 lg:overflow-y-auto lg:p-8">{children}</main>
+    <main data-module={pathname.split("/")[1]} data-module-root={pathname.lastIndexOf("/") === 0 || undefined} ref={main} id="main-content" tabIndex={-1} data-page-navigation="ready" aria-busy={pending} className="relative flex flex-1 flex-col p-5 outline-none lg:min-h-0 lg:overflow-y-auto lg:p-8">{children}</main>
   </>;
 }

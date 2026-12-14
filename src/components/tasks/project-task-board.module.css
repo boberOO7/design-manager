@@ -122,6 +122,67 @@
   .stageHeaderActions .stageChevron { display: none; }
   .stageMenu .stageMenuActions button { min-height: 44px; }
 }
+
+/* Atelier keeps board presentation inside this module so these class names
+   remain local and Classic retains its current board treatment. */
+:global(html[data-ui-version="atelier"]) .boardHeader { min-height: 42px; align-items: center; }
+:global(html[data-ui-version="atelier"]) .stagePanel {
+  overflow: hidden;
+  border-color: var(--at-edge);
+  border-radius: 14px;
+  background: var(--at-surface);
+  box-shadow: var(--at-shadow);
+}
+:global(html[data-ui-version="atelier"]) .stageHeader {
+  min-height: 52px;
+  padding-inline: 16px;
+  border-radius: 0;
+  background: var(--at-soft);
+}
+:global(html[data-ui-version="atelier"]) .stageHeader:hover { background: color-mix(in srgb, var(--at-tint) 65%, var(--at-soft)); }
+:global(html[data-ui-version="atelier"]) .stageHeading > button { font-size: 14px; font-weight: 620; }
+:global(html[data-ui-version="atelier"]) .stageCount { border-radius: 7px; background: var(--at-surface); }
+:global(html[data-ui-version="atelier"]) .columnSurface {
+  border-color: var(--at-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--at-soft) 70%, var(--at-surface));
+}
+:global(html[data-ui-version="atelier"]) .taskCard {
+  border: 1px solid var(--at-edge);
+  --board-card-surface: var(--at-surface);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--at-text) 9%, transparent);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+:global(html[data-ui-version="atelier"]) .taskCard:hover {
+  border-color: color-mix(in srgb, var(--at-accent) 34%, var(--at-edge));
+  box-shadow: var(--at-shadow);
+}
+:global(html[data-ui-version="atelier"]) .stageHeaderActions button:hover { color: var(--at-accent); background: var(--at-tint); }
+:global(html[data-ui-version="atelier"]) .stageHairline { background: var(--at-line); }
+:global(html[data-ui-version="atelier"]) .stageProgressFill { background: var(--at-accent); }
+:global(html[data-ui-version="atelier"]) .minimalBoard .stagePanel {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+:global(html[data-ui-version="atelier"]) .minimalBoard .stageHeader {
+  border-bottom: 1px solid var(--at-line);
+  background: transparent;
+}
+:global(html[data-ui-version="atelier"]) .minimalBoard .columnSurface {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--at-soft) 58%, var(--at-surface));
+}
+:global(html[data-ui-version="atelier"]) .minimalBoard .taskCard {
+  border-color: var(--at-line);
+  --board-card-surface: var(--at-surface);
+  box-shadow: none;
+}
+:global(html[data-ui-version="atelier"]) .minimalBoard .taskCard:hover {
+  border-color: color-mix(in srgb, var(--at-accent) 34%, var(--at-edge));
+  background: var(--at-tint);
+}
 @media (prefers-reduced-motion: reduce) { .mobileTaskGroups { animation: none; } .stageToggleIcon, .mobileTaskActions { transition: none; } }
 .minimalBoard .stageHeader { background: var(--ui-surface-subtle); }
 .minimalBoard .columnSurface { background: var(--ui-surface-muted); border-color: transparent; }

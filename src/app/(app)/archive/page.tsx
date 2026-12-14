@@ -22,7 +22,7 @@ export default async function ArchivePage() {
   const result = await getArchivedProjects();
 
   return (
-    <div className="space-y-6">
+    <div data-project-archive className="space-y-6">
       <PageHeader title={t("title")} description={t("description")} />
       {result.error ? (
         <div className="rounded-xl border border-[var(--ui-danger-border)] bg-[var(--ui-danger-surface)] p-6 text-center">

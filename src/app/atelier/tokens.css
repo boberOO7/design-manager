@@ -1,0 +1,126 @@
+@font-face {
+  font-family: "Atelier Display";
+  src: url("/fonts/unbounded/Unbounded-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root[data-ui-version="atelier"] {
+  --at-display: "Atelier Display", var(--font-geist-sans), sans-serif;
+  --at-bg: #f2f3f8;
+  --at-surface: #fff;
+  --at-soft: #f6f7fb;
+  --at-soft2: #ebedf5;
+  --at-text: #191b2b;
+  --at-secondary: #50576f;
+  --at-muted: #636a81;
+  --at-line: #e7e9f1;
+  --at-edge: #dce0ec;
+  --at-rail: #191b2c;
+  --at-accent: #5146da;
+  --at-strong: #554aea;
+  --at-tint: #efefff;
+  --at-blue: #375edb;
+  --at-purple: #824cc6;
+  --at-red: #c93754;
+  --at-amber: #ac500e;
+  --at-green: #15755c;
+  --at-bar1: #a5afc7;
+  --at-bar2: #5375ff;
+  --at-bar3: #b089f8;
+  --at-shadow: 0 1px 2px #24244407, 0 3px 8px #25254d04, 0 0 0 1px #2e37500a;
+  --at-lift: 0 8px 20px -4px #2525491f, 0 20px 55px -12px #20204a20, 0 0 0 1px #2825490f;
+  --at-ease: cubic-bezier(.18,.77,.2,1);
+  --at-pad: clamp(18px, 1.75vw, 32px);
+  --at-gap: 16px;
+
+  &[data-theme="dark"] {
+    --at-bg: #13141c;
+    --at-surface: #1d1f2a;
+    --at-soft: #242633;
+    --at-soft2: #303242;
+    --at-text: #f1f1fa;
+    --at-secondary: #c5c8da;
+    --at-muted: #a3a8bd;
+    --at-line: #2d303e;
+    --at-edge: #3b3e50;
+    --at-rail: #101119;
+    --at-accent: #aba6ff;
+    --at-strong: #6155ed;
+    --at-tint: #312f50;
+    --at-blue: #94acff;
+    --at-purple: #c7a1ff;
+    --at-red: #ff879a;
+    --at-amber: #ffb975;
+    --at-green: #62d9b9;
+    --at-bar1: #78839e;
+    --at-bar2: #6f8eff;
+    --at-bar3: #ad84f7;
+    --at-shadow: 0 2px 6px #07081726, 0 0 0 1px #c8c9f613;
+    --at-lift: 0 16px 48px #05060e66, 0 0 0 1px #c8c9f61f;
+  }
+
+  /* Reuse the component contract, including portals mounted on body. */
+  --background: var(--at-bg);
+  --foreground: var(--at-text);
+  --ui-page: var(--at-bg);
+  --ui-surface: var(--at-surface);
+  --ui-surface-subtle: var(--at-soft);
+  --ui-surface-muted: var(--at-soft);
+  --ui-surface-strong: var(--at-soft2);
+  --ui-text: var(--at-text);
+  --ui-text-secondary: var(--at-secondary);
+  --ui-text-muted: var(--at-muted);
+  --ui-text-subtle: color-mix(in srgb, var(--at-muted) 75%, var(--at-surface));
+  --ui-border: var(--at-line);
+  --ui-border-subtle: var(--at-line);
+  --ui-border-strong: var(--at-edge);
+  --ui-action-primary: var(--at-strong);
+  --ui-action-primary-hover: #463bc8;
+  --ui-action-primary-text: white;
+  --ui-focus: var(--at-accent);
+  --ui-focus-ring: var(--at-accent);
+  --ui-focus-soft: var(--at-tint);
+  --ui-focus-offset: var(--at-surface);
+  --ui-overlay: rgb(11 12 32 / 46%);
+  --ui-progress-track: var(--at-soft2);
+  --ui-neutral-surface: var(--at-soft2);
+  --ui-neutral-border: var(--at-edge);
+  --ui-neutral-text: var(--at-secondary);
+  --ui-info-text: var(--at-blue);
+  --ui-info-border: var(--at-blue);
+  --ui-info-surface: color-mix(in srgb, var(--at-bar2) 11%, var(--at-surface));
+  --ui-info-accent: var(--at-bar2);
+  --ui-violet-text: var(--at-purple);
+  --ui-violet-border: var(--at-purple);
+  --ui-violet-surface: color-mix(in srgb, var(--at-purple) 10%, var(--at-surface));
+  --ui-success-text: var(--at-green);
+  --ui-success-border: var(--at-green);
+  --ui-success-surface: color-mix(in srgb, var(--at-green) 10%, var(--at-surface));
+  --ui-warning-text: var(--at-amber);
+  --ui-warning-border: var(--at-amber);
+  --ui-warning-surface: color-mix(in srgb, var(--at-amber) 10%, var(--at-surface));
+  --ui-urgent-text: color-mix(in srgb, var(--at-amber) 65%, var(--at-red));
+  --ui-urgent-border: var(--ui-urgent-text);
+  --ui-urgent-surface: color-mix(in srgb, var(--ui-urgent-text) 12%, var(--at-surface));
+  --ui-danger-text: var(--at-red);
+  --ui-danger-border: var(--at-red);
+  --ui-danger-surface: color-mix(in srgb, var(--at-red) 9%, var(--at-surface));
+  --ui-danger-solid: #cc304f;
+  --ui-radius-panel: 16px;
+  --ui-radius-control: 10px;
+  --ui-radius-drawer: 18px;
+  --ui-shadow-panel: var(--at-shadow);
+  --ui-shadow-popover: var(--at-lift);
+  --ui-shadow-sticky: 0 -6px 18px #12132f0a;
+  --ui-scrollbar-size: 8px;
+
+  body { font-size: 14px; font-weight: 450; letter-spacing: -.01em; }
+  :is(button,input,select,textarea) { letter-spacing: inherit; }
+  :is(h1,h2,h3) { letter-spacing: -.022em; }
+  ::selection { background: #c9c7ff; color: #272458; }
+  * { scrollbar-color: color-mix(in srgb, var(--at-muted) 33%, transparent) transparent; scrollbar-width: thin; }
+  @media (min-width: 1650px) { --at-gap: 20px; --ui-shell-header-height: 84px; }
+  @media (max-width: 1350px) { --at-gap: 13px; --at-pad: 18px; --ui-shell-header-height: 70px; }
+  @media (max-width: 639px) { --at-pad: 12px; --at-gap: 12px; --ui-radius-panel: 14px; }
+}

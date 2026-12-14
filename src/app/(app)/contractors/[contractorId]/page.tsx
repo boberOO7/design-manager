@@ -30,7 +30,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ con
   const webLinks = getContractorWebLinks(contractor.website_url, contractor.external_links);
   const contactChannels = Boolean(contractor.phone || contractor.emails.length || webLinks.website || webLinks.socials.length);
 
-  return <div className="@container mx-auto w-full max-w-6xl space-y-4">
+  return <div data-contractor-profile className="@container mx-auto w-full max-w-6xl space-y-4">
     <Button asChild variant="ghost" size="sm" className="-ml-2 min-h-10 gap-2 text-[var(--ui-text-secondary)]">
       <Link href="/contractors"><ArrowLeft aria-hidden="true" className="size-4" />{t("title")}</Link>
     </Button>

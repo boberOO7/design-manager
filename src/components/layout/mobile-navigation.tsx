@@ -11,6 +11,7 @@ import { StudioFlowMark } from "@/components/brand/studioflow-mark";
 import { Drawer } from "@/components/ui/drawer";
 import { ShellControl } from "@/components/layout/shell-control";
 import { cn } from "@/lib/utils";
+import { AppearanceSettings } from "./appearance-settings";
 import { ThemeSwitch } from "@/components/layout/theme-switch";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 
@@ -68,11 +69,12 @@ export function MobileNavigation({ account, crmAttentionCount, leaderboardVisibl
             </NavigationLink>;
           })}
         </nav>
-        <div className="shrink-0 space-y-3 border-t border-[var(--ui-border)] px-5 py-4">
+        <div className="max-h-[60dvh] shrink-0 space-y-3 overflow-y-auto border-t border-[var(--ui-border)] px-5 py-4">
           {account ? <Link href={account.href} aria-label={`${accountLabels("viewProfile")}: ${account.fullName} · ${account.roleLabel}`} onClick={() => setOpen(false)} className="flex min-h-11 flex-col justify-center rounded-[var(--ui-radius-control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
             <span className="break-words text-sm font-semibold text-[var(--ui-text)]">{account.fullName}</span>
             <span className="break-words text-xs text-[var(--ui-text-muted)]">{account.roleLabel}</span>
           </Link> : null}
+          <details className="group"><summary className="cursor-pointer py-2 text-sm font-medium">{accountLabels("appearance")}</summary><AppearanceSettings embedded /></details>
           <div className="flex flex-wrap items-center gap-2"><ThemeSwitch /><SignOutButton /></div>
         </div>
       </div>

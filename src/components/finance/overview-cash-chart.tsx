@@ -9,6 +9,8 @@ import mobile from "./finance-mobile.module.css";
 
 export const cashInColor = "var(--ui-success-accent)";
 export const cashOutColor = "light-dark(#d97732, #f0a365)";
+const chartIncomingColor = "var(--finance-chart-incoming, var(--ui-success-accent))";
+const chartOutgoingColor = "var(--finance-chart-outgoing, light-dark(#d97732, #f0a365))";
 const cashMetrics = ["received", "spent", "net"] as const;
 
 export function OverviewCashChart({ points, currency }: { points: OverviewCashMonth[]; currency: FinanceCurrency }) {
@@ -47,7 +49,7 @@ export function OverviewCashChart({ points, currency }: { points: OverviewCashMo
   const summary = (point: OverviewCashMonth) => `${monthLabel(point.month, true)} · ${t("received")}: ${money(point.incoming)} · ${t("spent")}: ${money(point.outgoing)} · ${t("net")}: ${money(point.net)} ${currency.code}`;
   return <div ref={container} className="min-w-0" data-testid="monthly-cash-chart">
     <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--ui-text-secondary)]">
-      {([["received", cashInColor], ["spent", cashOutColor]] as const).map(([label, color]) => <span key={label} className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-sm" style={{ background: color }}/>{t(label)}</span>)}
+      {([["received", chartIncomingColor], ["spent", chartOutgoingColor]] as const).map(([label, color]) => <span key={label} className="inline-flex items-center gap-2"><span aria-hidden="true" className="size-2 rounded-sm" style={{ background: color }}/>{t(label)}</span>)}
       <span className="ml-auto text-[var(--ui-text-muted)]">{currency.code}</span>
     </div>
     {safe && recorded ? <div className="relative" onPointerLeave={event => { if (event.pointerType === "mouse") setSelected(null); }}>
@@ -66,7 +68,7 @@ export function OverviewCashChart({ points, currency }: { points: OverviewCashMo
               <g data-statistics-bar>{(["incoming", "outgoing"] as const).map((direction, offset) => {
                 const amount = point[direction];
                 return amount === null ? <text key={direction} x={x(index) + (offset ? 8 : -8)} y={y(0) - 6} textAnchor="middle" fontSize="12" fill="var(--ui-text-muted)">—</text>
-                  : <rect key={direction} x={x(index) + (offset ? gap / 2 : -barWidth - gap / 2)} y={Math.min(y(Number(amount)), y(0))} width={barWidth} height={Math.abs(y(Number(amount)) - y(0))} rx="3" fill={offset ? cashOutColor : cashInColor}/>;
+                  : <rect key={direction} x={x(index) + (offset ? gap / 2 : -barWidth - gap / 2)} y={Math.min(y(Number(amount)), y(0))} width={barWidth} height={Math.abs(y(Number(amount)) - y(0))} rx="3" fill={offset ? chartOutgoingColor : chartIncomingColor}/>;
               })}</g>
               {index === points.length - 1 || (index % tickEvery === 0 && points.length - 1 - index >= tickEvery) ? <text x={x(index)} y={bottom + 25} textAnchor="middle" fill="var(--ui-text-muted)" fontSize="10">{monthLabel(point.month)}</text> : null}
               <rect data-point={index} x={x(index) - step / 2} y={top - 8} width={step} height={bottom - top + 12} fill="transparent" role="button" tabIndex={index === (selected ?? 0) ? 0 : -1} aria-label={summary(point)}
@@ -85,7 +87,7 @@ export function OverviewCashChart({ points, currency }: { points: OverviewCashMo
       </svg>
       {active ? <div aria-hidden="true" data-testid="monthly-cash-tooltip" className={`${mobile.cashTooltip} pointer-events-none absolute top-1 z-10 w-64 max-w-full rounded-[var(--ui-radius-control)] border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-3 text-xs shadow-[var(--ui-shadow-popover)]`} style={tooltipStyle}>
         <p className="mb-2 font-medium capitalize text-[var(--ui-text-secondary)]">{monthLabel(active.month, true)}</p>
-        <dl className="space-y-2">{([["received", active.incoming, cashInColor], ["spent", active.outgoing, cashOutColor], ["net", active.net, "var(--ui-text)"]] as const).map(([label, amount, color]) => <div key={label} className={`flex justify-between gap-3 ${label === "net" ? "border-t border-[var(--ui-border)] pt-2 font-semibold" : ""}`}><dt className="flex items-center gap-2"><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: color }}/>{t(label)}</dt><dd className="min-w-0 text-right tabular-nums max-sm:[overflow-wrap:anywhere]">{money(amount)}</dd></div>)}</dl>
+        <dl className="space-y-2">{([["received", active.incoming, chartIncomingColor], ["spent", active.outgoing, chartOutgoingColor], ["net", active.net, "var(--ui-text)"]] as const).map(([label, amount, color]) => <div key={label} className={`flex justify-between gap-3 ${label === "net" ? "border-t border-[var(--ui-border)] pt-2 font-semibold" : ""}`}><dt className="flex items-center gap-2"><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: color }}/>{t(label)}</dt><dd className="min-w-0 text-right tabular-nums max-sm:[overflow-wrap:anywhere]">{money(amount)}</dd></div>)}</dl>
         <p className="mt-2 text-right text-[var(--ui-text-muted)]">{currency.code}</p>
         {!active.recorded ? <p className="mt-1 text-[var(--ui-text-muted)]">{t("emptyActual")}</p> : null}
       </div> : null}

@@ -3,6 +3,7 @@
 import { useServerInsertedHTML } from "next/navigation";
 import { useRef } from "react";
 import { motionBootstrapScript } from "@/lib/motion";
+import { interfaceBootstrapScript } from "@/lib/interface-version";
 import { themeBootstrapScript } from "@/lib/theme";
 
 export function DocumentBootstrap() {
@@ -15,7 +16,7 @@ export function DocumentBootstrap() {
     inserted.current = true;
     return <>
       <script id="motion-bootstrap" dangerouslySetInnerHTML={{ __html: motionBootstrapScript }} />
-      <script id="theme-bootstrap" dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
+      <script id="theme-bootstrap" dangerouslySetInnerHTML={{ __html: interfaceBootstrapScript() + themeBootstrapScript }} />
     </>;
   });
 

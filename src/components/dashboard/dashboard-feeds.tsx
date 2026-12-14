@@ -55,9 +55,10 @@ export function AttentionFeed({ items: base, finance }: { items: AttentionItem[]
     {count ? <ul className={grid}>{items.map(item => {
       if ("pending" in item) return <li key={item.key}><BlueprintRows kind="attention" rows={1} /></li>;
       const Icon = icons[item.icon];
+      const prefix = item.title.match(/^[\d.,\u00a0\u202f]+(?= )/)?.[0];
       return <li key={item.key} data-dashboard-arrival={`attention:${item.key}`}><Link href={item.href} className="group grid min-h-[5.25rem] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[calc(var(--ui-radius-panel)-0.125rem)] px-3 py-3 transition-colors duration-[180ms] ease-out hover:bg-[var(--ui-surface-muted)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus-ring)]">
         <span data-dashboard-icon className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-danger-surface)] text-[var(--ui-danger-text)] shadow-sm"><Icon className="size-4" aria-hidden="true" /></span>
-        <span className="min-w-0"><b className="block text-sm leading-5">{item.title}</b><small className="mt-0.5 block text-[var(--ui-text-muted)]">{item.context}</small></span>
+        <span className="min-w-0"><b className="block text-sm leading-5">{prefix ? <><span data-attention-count>{prefix}</span>{item.title.slice(prefix.length)}</> : item.title}</b><small className="mt-0.5 block text-[var(--ui-text-muted)]">{item.context}</small></span>
         <ArrowUpRight className="size-4 shrink-0 text-[var(--ui-text-muted)] transition-colors duration-200 group-hover:text-[var(--ui-text)]" aria-hidden="true" />
       </Link></li>;
     })}</ul> : <div data-dashboard-arrival="attention:empty" className="flex min-h-[5.25rem] items-center gap-3 rounded-[calc(var(--ui-radius-panel)-0.125rem)] px-3 py-3 text-sm text-[var(--ui-text-secondary)]"><span data-dashboard-icon className="flex size-9 items-center justify-center rounded-full bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]"><Check className="size-4" aria-hidden="true" /></span>{t("emptyOperationalAttention")}</div>}
@@ -87,7 +88,7 @@ function UpcomingRow({ item, locale }: { item: AdminUpcomingItem; locale: string
   const iconByKind: Record<AdminUpcomingItem["kind"], LucideIcon> = { task: ListChecks, project: FolderKanban, finance: Banknote, crm: PhoneCall, assignment: ClipboardCheck, equipment: Wrench };
   const Icon = iconByKind[item.kind];
   const dateLabel = item.kind === "crm" ? formatCalendarDateTime(item.date, locale) : formatDate(item.date, locale);
-  return <li data-dashboard-arrival={`upcoming:${item.key}`}><Link href={item.href} className="group grid min-h-[4.5rem] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[calc(var(--ui-radius-panel)-0.125rem)] px-3 py-2.5 transition-colors duration-[180ms] ease-out hover:bg-[var(--ui-surface-muted)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus-ring)]">
+  return <li data-upcoming-kind={item.kind} data-dashboard-arrival={`upcoming:${item.key}`}><Link href={item.href} className="group grid min-h-[4.5rem] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[calc(var(--ui-radius-panel)-0.125rem)] px-3 py-2.5 transition-colors duration-[180ms] ease-out hover:bg-[var(--ui-surface-muted)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus-ring)]">
     <span data-dashboard-icon className="flex size-8 items-center justify-center rounded-full bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)]"><Icon className="size-4" aria-hidden="true" /></span>
     <span className="min-w-0"><b className="block truncate text-sm">{item.title}</b>{item.context ? <small className="mt-0.5 block break-words text-[var(--ui-text-muted)]">{item.context}</small> : null}</span>
     <time dateTime={item.date} className="ui-numeric whitespace-nowrap text-right text-xs font-medium text-[var(--ui-text-secondary)]">{dateLabel}</time>

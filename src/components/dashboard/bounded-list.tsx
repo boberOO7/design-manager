@@ -22,11 +22,13 @@ export function BoundedDashboardList({ children, resizable = false, resizeLabel 
     if (!(list instanceof HTMLElement)) return;
     const rows = Array.from(list.children).filter((row): row is HTMLElement => row instanceof HTMLElement);
     const surfaces = rows.map((row) => row.firstElementChild).filter((row): row is HTMLElement => row instanceof HTMLElement);
+    const heading = ref.current?.querySelector<HTMLElement>(".dashboard-workload-header");
     const measure = () => {
       if (resizable) {
-        setRowHeight(surfaces[0]?.getBoundingClientRect().height);
+        const gap = rows[0] ? parseFloat(getComputedStyle(rows[0]).marginBlockEnd) : 0;
+        setRowHeight(surfaces[0] ? surfaces[0].getBoundingClientRect().height + gap : undefined);
         const visible = surfaces.slice(0, visibleRows);
-        setMaxHeight(visible.reduce((height, row) => height + row.getBoundingClientRect().height, 0) + 4 * Math.max(0, visible.length - 1));
+        setMaxHeight((heading?.offsetHeight ?? 0) + visible.reduce((height, row) => height + row.getBoundingClientRect().height, 0) + gap * Math.max(0, visible.length - 1));
       }
       else {
         const last = rows[5];
@@ -35,6 +37,7 @@ export function BoundedDashboardList({ children, resizable = false, resizeLabel 
     };
     const observer = new ResizeObserver(measure);
     observer.observe(list);
+    if (heading) observer.observe(heading);
     if (resizable) surfaces.forEach((row) => observer.observe(row));
     else rows.slice(0, 6).forEach((item) => observer.observe(item));
     measure();
@@ -43,7 +46,7 @@ export function BoundedDashboardList({ children, resizable = false, resizeLabel 
 
   function resizeStart(event: PointerEvent<HTMLButtonElement>) {
     if (!rowHeight || event.button !== 0) return;
-    drag.current = { y: event.clientY, rows: visibleRows, rowHeight: rowHeight + 4 };
+    drag.current = { y: event.clientY, rows: visibleRows, rowHeight };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 

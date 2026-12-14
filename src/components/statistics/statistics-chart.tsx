@@ -57,7 +57,7 @@ export function StatisticsChart({ title, unit, points, kind = "bar", color = "va
     if (point.value !== null && previous?.value != null) lineLength += Math.hypot(x(index) - x(index - 1), y(point.value) - y(previous.value));
     return lineLength;
   });
-  return <div ref={container} className="min-w-0">
+  return <div ref={container} data-statistics-chart className="min-w-0">
     <div className="mb-1 flex items-center justify-between gap-3 text-xs text-[var(--ui-text-muted)]"><span>{title}</span><span className="shrink-0 tabular-nums">{unit}</span></div>
     {values.length ? <div className="relative" onMouseLeave={() => setSelectedMonth(null)}>
       {/* Reserve the final SVG height on the server; plot only at the measured width. */}

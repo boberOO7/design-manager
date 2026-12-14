@@ -1,3 +1,5 @@
+import { getCanonicalRoleTranslationKey } from "@/lib/professional-roles";
+import { AccountInterface } from "@/components/layout/interface-preference";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { getCurrentUserProfile } from "@/data/queries";
@@ -21,6 +23,9 @@ import { getKyivDateOnly } from "@/lib/validation/project";
 
 export const dynamic = "force-dynamic";
 
+// Temporary single-account Atelier preview. Keep the account ID on the server.
+const atelierPreviewUserId = "206cf078-654e-4c37-8596-820a37707f98";
+
 export async function generateMetadata(): Promise<Metadata> {
   const access = await resolveActiveStudioMembership();
   const studio = access.status === "ACTIVE_STUDIO" ? access.membership : null;
@@ -35,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const projectsPrefetch = (await headers()).get(PROJECTS_PREFETCH_HEADER) === "1";
-  const [t, access] = await Promise.all([getTranslations("Common"), resolveActiveStudioMembership()]);
+  const [t, access, roles] = await Promise.all([getTranslations("Common"), resolveActiveStudioMembership(), getTranslations("Roles")]);
 
   if (access.status === "UNAUTHENTICATED" || access.status === "AUTH_ERROR") {
     redirect("/login");
@@ -58,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getBirthdayPreviewUserId(),
   ]);
   if (!profile) throw new Error("Authenticated user with active studio membership is missing a Profile.");
+  const roleKey = getCanonicalRoleTranslationKey(profile.job_title);
   const today = getKyivDateOnly();
   const birthdayOccurrence = getBirthdayGreetingOccurrence(profile.birth_date, today);
   const birthdayPreview = birthdayPreviewUserId === profile.id;
@@ -65,19 +71,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <DomainMessages scope="shell">
+    <AccountInterface userId={studio.authenticatedUserId} allowAtelier={studio.authenticatedUserId === atelierPreviewUserId}>
     <PushLifecycle key={studio.authenticatedUserId} userId={studio.authenticatedUserId} />
     <BirthdayDayRefresh nextMidnight={nextMidnight} />
     <ReviewTimerProvider key={`${studio.studio_id}:${studio.authenticatedUserId}`} initialSnapshot={reviewTimer}>
-    <div className="flex min-h-screen bg-[var(--ui-page)] text-[var(--ui-text)] lg:h-dvh lg:overflow-hidden">
+    <div data-app-shell data-studio-admin={studio.system_role === "admin" || undefined} className="flex min-h-screen bg-[var(--ui-page)] text-[var(--ui-text)] lg:h-dvh lg:overflow-hidden">
       <a href="#main-content" className="sr-only z-[60] rounded-[var(--ui-radius-control)] bg-[var(--ui-action-primary)] px-4 py-3 text-sm font-semibold text-[var(--ui-action-primary-text)] focus:not-sr-only focus:fixed focus:left-4 focus:top-4">{t("skipToContent")}</a>
       {birthdayOccurrence || birthdayPreview ? <BirthdayGreeting key={`${studio.studio_id}:${profile.id}:${birthdayPreview ? "preview" : birthdayOccurrence}`} name={profile.full_name} preview={birthdayPreview} studioName={studio.studioName} studioId={studio.studio_id} userId={profile.id} /> : null}
-      <AppSidebar crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} systemRole={studio.system_role} />
-      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+      <AppSidebar account={{ name: profile.full_name, role: roleKey ? roles(roleKey) : profile.job_title, avatar: profile.avatar_url ?? null, href: `/team/${profile.id}`, birthday: birthdayPreview || birthdayOccurrence === today }} crmAttentionCount={crmAttentionCount} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} systemRole={studio.system_role} />
+      <div data-app-canvas className="flex min-w-0 flex-1 flex-col lg:min-h-0">
         <AppHeader birthday={birthdayPreview || birthdayOccurrence === today} crmAttentionCount={crmAttentionCount} joinedAt={studio.joined_at} leaderboardVisibleToEmployees={studio.leaderboardVisibleToEmployees} profile={profile} systemRole={studio.system_role} />
         <PageNavigation>{children}</PageNavigation>
       </div>
     </div>
     </ReviewTimerProvider>
+    </AccountInterface>
     </DomainMessages>
   );
 }

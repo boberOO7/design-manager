@@ -211,7 +211,7 @@ export function TaskReviewQueue({ rounds, currentUserId, stageNames }: {
     {rounds.length ? <p className="mb-2 hidden text-xs text-[var(--ui-text-muted)] sm:block">{timerText("selectionHelp")}</p> : null}
     {timer.error ? <p role="alert" className="mb-3 text-sm text-[var(--ui-danger-text)]">{timerText(timer.error === "conflict" ? "overlap" : "failed")}</p> : null}
     {error && !rework ? <p role="alert" className="mb-3 text-sm text-[var(--ui-danger-text)]">{error}</p> : null}
-    {!rounds.length ? <p className="py-10 text-center text-sm text-[var(--ui-text-muted)]">{t("reviewQueueEmpty")}</p> : <ul ref={queueRef} aria-label={t("reviewQueue")} className="border-x border-b border-[var(--ui-border)] bg-[var(--ui-surface)]">
+    {!rounds.length ? <p className="py-10 text-center text-sm text-[var(--ui-text-muted)]">{t("reviewQueueEmpty")}</p> : <ul data-atelier-review-queue ref={queueRef} aria-label={t("reviewQueue")} className="border-x border-b border-[var(--ui-border)] bg-[var(--ui-surface)]">
       {[...groups].map(([key, items], index) => {
         if (items.length === 1) return <li key={key} data-review-group={key}>{renderRound(items[0])}</li>;
         const eligible = items.filter(round => round.reviewer_id === currentUserId);

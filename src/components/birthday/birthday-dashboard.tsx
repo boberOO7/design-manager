@@ -25,8 +25,8 @@ export async function BirthdayDashboard({ membership, profile, today }: {
   const personal = preview || isBirthdayToday(profile.birth_date, today);
   if (!dev && !personal && !coworkers.length) return null;
 
-  return <div className="grid gap-3">
-    {dev ? <div className="flex justify-end"><BirthdayPreviewToggle enabled={preview} label={t("previewToggle")} /></div> : null}
+  return <div data-dashboard-birthdays className="grid gap-3">
+    {dev ? <div data-birthday-dev className="flex justify-end"><BirthdayPreviewToggle enabled={preview} label={t("previewToggle")} /></div> : null}
     {personal ? <section aria-labelledby="dashboard-birthday-title" className={styles.banner}>
       <div className={styles.bannerCopy}>
         <h2 id="dashboard-birthday-title">{t("todayTitle", { name: profile.full_name })}</h2>

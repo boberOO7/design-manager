@@ -4,6 +4,7 @@ import { CakeSlice, MapPin, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { StudioFlowMark } from "@/components/brand/studioflow-mark";
 import { Dialog } from "@/components/ui/dialog";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { getAvatarOriginalImageUrl } from "@/lib/user-avatar";
@@ -41,12 +42,13 @@ export function TeamMemberCard({ avatarUrl, birthDate, birthday, birthdayLabel, 
   const imageUrl = getAvatarOriginalImageUrl(avatarUrl);
   const canViewAvatar = Boolean(imageUrl) && !hasFailedImage;
 
-  return <article className={`relative flex h-full w-full min-w-0 items-start gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-left sm:max-w-[18.75rem] sm:flex-col sm:items-center sm:gap-0 sm:px-4 sm:pb-4 sm:pt-5 sm:text-center ${isActive ? "" : "opacity-75"}`}>
+  return <article data-member-card className={`relative flex h-full w-full min-w-0 items-start gap-3 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-left sm:max-w-[18.75rem] sm:flex-col sm:items-center sm:gap-0 sm:px-4 sm:pb-4 sm:pt-5 sm:text-center ${isActive ? "" : "opacity-75"}`}>
+    <StudioFlowMark className="member-mark hidden" />
     {isAdmin ? <StudioMemberLifecycleControls birthDate={birthDate} canEditProfile={canEditProfile} city={city} cityGeoNamesId={cityGeoNamesId} countryCode={countryCode} isFormer={!isActive} jobTitle={editableJobTitle} joinedAt={joinedAt} vacationOpeningDays={vacationOpeningDays} vacationOpeningDate={vacationOpeningDate} name={fullName} systemRole={systemRole} userId={userId} /> : null}
     {canViewAvatar ? <button aria-label={t("viewAvatar", { name: fullName })} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2" onClick={() => setIsAvatarOpen(true)} type="button">
       <UserAvatar birthday={birthday} className="ring-4 ring-[var(--ui-surface)] transition-opacity hover:opacity-85 max-sm:size-12 max-sm:text-sm" decorative imageUrl={avatarUrl} name={fullName} size="directoryPortrait" />
     </button> : <UserAvatar birthday={birthday} className="ring-4 ring-[var(--ui-surface)] max-sm:size-12 max-sm:text-sm" imageUrl={avatarUrl} name={fullName} size="directoryPortrait" />}
-    <div className="flex min-w-0 w-full flex-1 flex-col sm:pt-4">
+    <div data-member-details className="flex min-w-0 w-full flex-1 flex-col sm:pt-4">
       <h3 className={`min-w-0 text-base font-semibold leading-6 text-[var(--ui-text)] [overflow-wrap:anywhere] sm:truncate sm:text-lg ${isAdmin ? "pr-10 sm:pr-0" : ""}`}><Link href={`/team/${userId}`} className="flex min-h-11 items-center rounded-sm transition-colors hover:text-[var(--ui-action-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] sm:inline sm:min-h-0">{fullName}</Link></h3>
       {jobTitle ? <p className="break-words text-sm leading-5 text-[var(--ui-text-secondary)] sm:mt-1 sm:truncate">{jobTitle}</p> : <p className="text-sm leading-5 text-[var(--ui-text-subtle)] sm:mt-1">{t("jobTitleUnavailable")}</p>}
       {location ? <p className="mt-1 flex min-w-0 items-start gap-1.5 text-xs leading-5 text-[var(--ui-text-muted)] sm:mt-3 sm:items-center sm:justify-center sm:text-sm"><MapPin aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-[var(--ui-text-subtle)] sm:mt-0" /><Tooltip content={location}><span className="min-w-0 break-words sm:truncate" tabIndex={0}>{location}</span></Tooltip></p> : null}

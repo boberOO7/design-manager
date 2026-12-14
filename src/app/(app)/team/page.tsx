@@ -1,5 +1,4 @@
 import { InviteEmployeeForm } from "@/components/team/invite-employee-form";
-import { PageHeader } from "@/components/shared/page-header";
 import { getActiveStudioAdmin } from "@/data/queries/active-studio-admin";
 import { getCurrentStudioTeam } from "@/data/queries/team";
 import type { Metadata } from "next";
@@ -47,15 +46,8 @@ export default async function TeamPage() {
 
   const isAdmin = Boolean(adminMembership);
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title={t("title")}
-        description={t("description")}
-      />
-
-      {adminMembership ? <InviteEmployeeForm /> : null}
-
-      <TeamDirectory currentUserId={adminMembership?.authenticatedUserId ?? null} isAdmin={isAdmin} members={directoryMembers.map((member) => ({ ...member, editableJobTitle: member.job_title, jobTitle: member.job_title ? (() => { const key = getCanonicalRoleTranslationKey(member.job_title); return key ? roles(key) : member.job_title; })() : null, roleLabel: member.system_role === "admin" ? roles("administrator") : t("employee"), systemRole: member.system_role }))} />
+    <div data-team-page className="space-y-8">
+      <TeamDirectory invite={adminMembership ? <InviteEmployeeForm /> : null} currentUserId={adminMembership?.authenticatedUserId ?? null} isAdmin={isAdmin} members={directoryMembers.map((member) => ({ ...member, editableJobTitle: member.job_title, jobTitle: member.job_title ? (() => { const key = getCanonicalRoleTranslationKey(member.job_title); return key ? roles(key) : member.job_title; })() : null, roleLabel: member.system_role === "admin" ? roles("administrator") : t("employee"), systemRole: member.system_role }))} />
     </div>
   );
 }

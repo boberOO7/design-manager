@@ -26,7 +26,7 @@ async function presentation() {
   return { t, number, date };
 }
 function Comparison({ label, value, total, detail, color, eventType }: { label: React.ReactNode; value: number; total: number; detail?: string; color?: string; eventType?: string }) {
-  return <div><div className="mb-2 flex justify-between gap-4 text-xs"><span className="min-w-0 text-[var(--ui-text-secondary)]">{label}</span><span className="text-right tabular-nums text-[var(--ui-text)]">{value}{detail ? <span className="mt-1 block text-[var(--ui-text-muted)]">{detail}</span> : null}</span></div><div aria-hidden="true" className="h-1.5 rounded bg-[var(--ui-surface-muted)]"><div data-statistics-progress data-event-type={eventType} className="h-full rounded" style={{ width: `${total ? value / total * 100 : 0}%`, backgroundColor: color ?? "var(--ui-text-secondary)" }} /></div></div>;
+  return <div data-statistics-comparison><div className="mb-2 flex justify-between gap-4 text-xs"><span className="min-w-0 text-[var(--ui-text-secondary)]">{label}</span><span className="text-right tabular-nums text-[var(--ui-text)]">{value}{detail ? <span className="mt-1 block text-[var(--ui-text-muted)]">{detail}</span> : null}</span></div><div data-statistics-comparison-track aria-hidden="true" className="h-1.5 rounded bg-[var(--ui-surface-muted)]"><div data-statistics-progress data-event-type={eventType} className="h-full rounded" style={{ width: `${total ? value / total * 100 : 0}%`, backgroundColor: color ?? "var(--ui-text-secondary)" }} /></div></div>;
 }
 
 export async function WorkStatistics({ report }: { report: ReturnType<typeof buildWorkStatistics> }) {

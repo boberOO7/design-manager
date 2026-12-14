@@ -142,7 +142,7 @@ export function LeadsWorkspace({ admins, currentUserId, defaultStartDate, initia
   }
 
   return <CrmShell action={<CrmAddButton section="leads" onClick={openCreate} />}>
-    <div className="rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+    <div data-crm-records className="rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
       <LeadsToolbar query={query} onQueryChange={(value) => updateCrmListFilter("q", value)} status={status} onStatusChange={(value) => updateCrmListFilter("status", value === "active" ? "" : value)} attentionOnly={attentionOnly} attentionCount={attentionLeads.length} onAttentionChange={() => updateCrmListFilter("attention", attentionOnly ? "" : "1")} metaHref={`/crm/leads/meta${crmLeadFilterQuery((key) => searchParams.get(key))}`} />
       {visible.length ? <div><table role="table" aria-label={t("leads.title")} className="block w-full text-left text-sm lg:table lg:table-fixed">
         <CrmTableHead section="leads" />
@@ -154,7 +154,7 @@ export function LeadsWorkspace({ admins, currentUserId, defaultStartDate, initia
         >
           <td role="cell" className="min-w-0 lg:px-4 lg:py-4">
             <div className="flex min-w-0 flex-col items-start gap-1">
-              <button type="button" aria-label={t("leads.openRecord", { name: item.client_name })} onClick={() => openRecord(item)} className="max-w-full rounded-sm text-left font-semibold text-[var(--ui-text)] outline-none [overflow-wrap:anywhere]">{item.client_name}</button>
+              <button data-crm-record-open type="button" aria-label={t("leads.openRecord", { name: item.client_name })} onClick={() => openRecord(item)} className="max-w-full rounded-sm text-left font-semibold text-[var(--ui-text)] outline-none [overflow-wrap:anywhere]">{item.client_name}</button>
               {item.company || item.email ? <p className="max-w-full text-xs text-[var(--ui-text-muted)] [overflow-wrap:anywhere]">{item.company || item.email}</p> : null}
               {item.phone ? <a href={`tel:${item.phone}`} className="whitespace-nowrap rounded-sm text-xs tabular-nums text-[var(--ui-text-secondary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">{phoneDisplay(item.phone)}</a> : null}
             </div>

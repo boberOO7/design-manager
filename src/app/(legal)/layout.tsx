@@ -8,7 +8,7 @@ export default async function LegalLayout({ children }: Readonly<{ children: Rea
   const t = await getTranslations("Legal.navigation");
 
   return (
-    <div className="min-h-dvh bg-[var(--ui-page)] lg:h-dvh lg:overflow-y-auto">
+    <div data-legal-page className="min-h-dvh bg-[var(--ui-page)] lg:h-dvh lg:overflow-y-auto">
       <a
         href="#main-content"
         className="fixed left-4 top-4 z-50 -translate-y-24 rounded-md bg-[var(--ui-text)] px-4 py-2 text-sm font-medium text-[var(--ui-page)] shadow-lg transition-transform focus:translate-y-0 focus:outline-none"

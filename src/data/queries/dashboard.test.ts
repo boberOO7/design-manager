@@ -7,6 +7,7 @@ import { getDashboard } from "./dashboard";
 
 const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createAdminClient: vi.fn(), membership: vi.fn(), refresh: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: mocks.createAdminClient }));
 vi.mock("@/data/mutations/refresh-task-schedules", () => ({ refreshProjectTaskSchedules: mocks.refresh }));
@@ -54,7 +55,7 @@ it("loads supporting data while task pages are pending, after schedule refresh",
   }));
   const pending = getDashboard();
   await vi.waitFor(() => expect(requests).toEqual(expect.arrayContaining([
-    "tasks", "studio_members", "project_task_stage_columns", "task_status_periods", "project_members",
+    "tasks", "studio_members", "project_task_stage_columns", "task_status_periods", "project_members", "get_direction_productivity_workload",
   ])));
   releaseTasks();
   expect((await pending)?.kind).toBe("admin");
@@ -87,7 +88,7 @@ it("loads tasks and current status periods beyond the Data API cap before calcul
     projects: [{ id: "project", name: "0 IN SPACE", project_code: null, client_name: null, due_date: null, status: "active", total_area_m2: 100, include_in_productivity: false }],
     tasks,
     studio_members: [{ profile: { id: "member", full_name: "Member", job_title: "Designer", is_active: true } }],
-    project_task_stage_columns: [], project_members: [],
+    project_task_stage_columns: [], project_members: [], get_direction_productivity_workload: [],
     task_status_periods: tasks.map(({ id, status }) => ({ task_id: id, status, entered_at: id === tasks[1006].id ? "2026-09-03T00:00:00Z" : "2026-09-01T00:00:00Z" })),
   };
   const requests: Array<{ table: string; offset: number; limit: number; order: string | null; studio: string | null }> = [];
@@ -125,7 +126,7 @@ it("loads tasks and current status periods beyond the Data API cap before calcul
   }
 });
 
-it("loads the private task snapshot only after admin verification and scopes it to visible studio tasks", async () => {
+it("requests workload only for verified admins and only for visible projects, with the caller client", async () => {
   const currentTask = task(1, { stage: "stage_2", status: "in_progress", completed_area_m2: 10 });
   const tables: Record<string, unknown[]> = {
     projects: [{ id: "project", name: "Project", status: "active", total_area_m2: 100, include_in_productivity: true }],
@@ -133,38 +134,31 @@ it("loads the private task snapshot only after admin verification and scopes it 
     project_members: [{ project_id: "project", user_id: "member" }], project_task_stage_columns: [], task_status_periods: [],
     office_assignments: [], time_off_requests: [],
   };
+  const workloadRequests: unknown[] = [];
   const caller = createClient<Database>("http://localhost:54321", "caller-test-key", {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      if (url.pathname.endsWith("/rpc/get_direction_productivity_workload")) {
+        workloadRequests.push(JSON.parse(String(init?.body)));
+        return Response.json([{ task_id: currentTask.id, area_m2: 25 }]);
+      }
       expect(url.searchParams.get("select")).not.toContain("productivity_area_m2");
       const table = url.pathname.split("/").at(-1)!;
       if (!tables[table]) throw new Error(`Unexpected table ${table}`);
       return init?.method === "HEAD" ? new Response(null, { headers: { "Content-Range": "*/0" } }) : Response.json(tables[table]);
     } },
   });
-  const snapshotRequests: URL[] = [];
-  const admin = createClient<Database>("http://localhost:54321", "admin-test-key", {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: async (input) => {
-      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-      snapshotRequests.push(url);
-      return Response.json([{ id: currentTask.id, productivity_area_m2: 25, project: { studio_id: "studio" } }]);
-    } },
-  });
   mocks.createClient.mockResolvedValue(caller);
-  mocks.createAdminClient.mockReturnValue(admin);
   const adminDashboard = await getDashboard();
   if (adminDashboard?.kind !== "admin") throw new Error("Expected admin Dashboard");
   expect(adminDashboard.workload[0].workloadAreaM2).toBe(25);
-  expect(snapshotRequests).toHaveLength(1);
-  expect(snapshotRequests[0].searchParams.get("project.studio_id")).toBe("eq.studio");
-  expect(snapshotRequests[0].searchParams.get("id")).toContain(currentTask.id);
+  expect(workloadRequests).toEqual([{ p_project_ids: ["project"] }]);
+  expect(mocks.createAdminClient).not.toHaveBeenCalled();
 
-  mocks.createAdminClient.mockClear();
   mocks.membership.mockResolvedValue({ studio_id: "studio", authenticatedUserId: "member", system_role: "employee", vacationVisibleToEmployees: false });
   const employeeDashboard = await getDashboard();
   expect(employeeDashboard?.kind).toBe("employee");
   expect(mocks.createAdminClient).not.toHaveBeenCalled();
-  expect(snapshotRequests).toHaveLength(1);
+  expect(workloadRequests).toHaveLength(1);
 });

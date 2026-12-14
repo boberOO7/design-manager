@@ -579,7 +579,7 @@ function MobileStageTasks({ columns, groups, getMoveColumns, onMove, onFilterCha
     </Select>
     <div key={filter} className={styles.mobileTaskGroups}>
       {visibleColumns.length === 0 ? <p className={styles.mobileEmpty}>{t("noTasks")}</p> : visibleColumns.map(column => <section key={column.id} aria-labelledby={`mobile-${stage}-${column.id}`}>
-        <h3 id={`mobile-${stage}-${column.id}`} className={filter === "all" ? cn(styles.mobileGroupHeading, getTaskStatusColumnStyle(column.status).headerClassName) : "sr-only"}>
+        <h3 id={`mobile-${stage}-${column.id}`} data-column-status={column.status} className={filter === "all" ? cn(styles.mobileGroupHeading, getTaskStatusColumnStyle(column.status).headerClassName) : "sr-only"}>
           <span>{statusLabel(column.status)}</span><span className="ui-numeric">{groups[column.id].length}</span>
         </h3>
         <div className={styles.mobileTaskList}>
@@ -612,7 +612,7 @@ function StatusColumnHeader({ canBulkDrag, columnId, label, status, stage, taskI
   const columnStyle = getTaskStatusColumnStyle(status);
 
   return (
-    <div className={cn("mb-2 grid min-h-11 min-w-0 grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-1.5 rounded-lg border px-2 py-2", columnStyle.headerClassName, styles.columnHeader)}>
+    <div data-column-status={status} className={cn("mb-2 grid min-h-11 min-w-0 grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-1.5 rounded-lg border px-2 py-2", columnStyle.headerClassName, styles.columnHeader)}>
       <BulkColumnDragHandle columnId={columnId} disabled={!canBulkDrag} label={label} stage={stage} status={status} taskIds={taskIds} />
       <h3 id={`column-${columnId}`} className="min-w-0 break-words text-sm font-semibold">{label}</h3>
       <span data-empty={taskCount === 0} className={cn("ui-numeric justify-self-end rounded-full px-1.5 py-0.5 text-xs font-medium leading-4", getTaskStatusCountBadgeClassName(status, taskCount), styles.columnCount)}>{taskCount}</span>
@@ -1548,7 +1548,7 @@ export function ProjectTaskBoard({
   }
 
   return (
-    <section aria-labelledby="project-board-heading" data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={cn(styles.board, minimalistBoard && styles.minimalBoard)}>
+    <section aria-labelledby="project-board-heading" data-project-board data-board-appearance={minimalistBoard ? "minimalist" : "classic"} className={cn(styles.board, minimalistBoard && styles.minimalBoard)}>
       <div className={cn("mb-4", styles.boardHeader, visibleStages ? directionWorkspaceHeaderClass : "flex flex-wrap items-center justify-between gap-4")}>
         <div className="flex min-w-0 items-center gap-1">
           <h2 id="project-board-heading" className={visibleStages ? directionWorkspaceHeadingClass : "font-semibold text-[var(--ui-text)]"}>{visibleStages ? t("directionBoard") : t("board")}</h2>

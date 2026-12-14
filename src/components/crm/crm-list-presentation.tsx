@@ -32,9 +32,14 @@ function CrmSearch({ section, query = "", onQueryChange, loading }: SearchProps 
 
 export function LeadsToolbar({ query, onQueryChange, loading = false, status = "active", onStatusChange, attentionOnly = false, attentionCount = 0, onAttentionChange, metaHref = "/crm/leads/meta" }: SearchProps & { status?: string; onStatusChange?: (value: string) => void; attentionOnly?: boolean; attentionCount?: number; onAttentionChange?: () => void; metaHref?: string }) {
   const t = useTranslations("Crm");
-  return <div className="flex flex-col gap-3 border-b border-[var(--ui-border)] p-4 md:flex-row md:flex-wrap md:items-center">
+  return <div data-list-toolbar className="flex flex-col gap-3 border-b border-[var(--ui-border)] p-4 md:flex-row md:flex-wrap md:items-center">
     <CrmSearch section="leads" query={query} onQueryChange={onQueryChange} loading={loading} />
-    <Button type="button" variant="ghost" aria-pressed={attentionOnly} disabled={loading || (!attentionOnly && attentionCount === 0)} onClick={onAttentionChange} className={cn("gap-2", attentionOnly && "bg-[var(--ui-danger-surface)] text-[var(--ui-danger-text)] hover:bg-[var(--ui-danger-surface)]")}><AlertCircle className="size-4" aria-hidden="true" />{t("filters.needsAttention", { count: loading ? "—" : attentionCount })}</Button>
+    <Button type="button" variant="ghost" aria-pressed={attentionOnly} disabled={loading || (!attentionOnly && attentionCount === 0)} onClick={onAttentionChange} className={cn("gap-2", attentionOnly && "bg-[var(--ui-danger-surface)] text-[var(--ui-danger-text)] hover:bg-[var(--ui-danger-surface)]")}><AlertCircle className="size-4" aria-hidden="true" />
+      <span data-crm-attention-label>
+        <span>{t("filters.needsAttention", { count: loading ? "—" : attentionCount })}</span>
+        <span aria-hidden="true" className="hidden">{t("filters.needsAttention", { count: "00" })}</span>
+      </span>
+    </Button>
     <Select aria-label={t("statusFilter")} value={status} onValueChange={onStatusChange} disabled={loading} className="md:w-60 disabled:opacity-100 disabled:bg-[var(--ui-surface)]">
       <SelectItem value="active">{t("filters.activeLeads")}</SelectItem>
       <SelectItem value="all">{t("filters.all")}</SelectItem>
@@ -47,7 +52,7 @@ export function LeadsToolbar({ query, onQueryChange, loading = false, status = "
 export function CandidatesToolbar({ query, onQueryChange, loading = false, status = "active", onStatusChange, position = "", onPositionChange, positions }: SearchProps & { status?: CandidateStatusFilter; onStatusChange?: (value: CandidateStatusFilter) => void; position?: string; onPositionChange?: (value: string) => void; positions: readonly ProfessionalRole[] }) {
   const t = useTranslations("Crm");
   const roles = useTranslations("Roles");
-  return <div className="flex flex-col gap-3 border-b border-[var(--ui-border)] p-4 md:flex-row md:flex-wrap md:items-center">
+  return <div data-list-toolbar className="flex flex-col gap-3 border-b border-[var(--ui-border)] p-4 md:flex-row md:flex-wrap md:items-center">
     <CrmSearch section="candidates" query={query} onQueryChange={onQueryChange} loading={loading} />
     <Select aria-label={t("statusFilter")} value={status} onValueChange={(value) => { if (isCandidateStatusFilter(value)) onStatusChange?.(value); }} disabled={loading} className="md:w-64 md:shrink-0 disabled:opacity-100 disabled:bg-[var(--ui-surface)]">{(["active", "reserve", "hired", "rejected", "all"] as const).map((value) => <SelectItem key={value} value={value} textValue={t(`filters.${value}`)}><CandidateStatusLabel status={value} label={t(`filters.${value}`)} /></SelectItem>)}</Select>
     <Select aria-label={t("positionFilter")} value={position} onValueChange={onPositionChange} disabled={loading} placeholder={t("filters.allPositions")} className="md:w-60 md:shrink-0 disabled:opacity-100 disabled:bg-[var(--ui-surface)]"><SelectItem value="">{t("filters.allPositions")}</SelectItem>{positions.map((value) => { const key = getCanonicalRoleTranslationKey(value); return <SelectItem key={value} value={value}>{key ? roles(key) : value}</SelectItem>; })}</Select>
@@ -85,7 +90,7 @@ const candidateStatusPresentation: Record<CandidateStatus, { Icon: LucideIcon; c
 
 export function CandidateStatusLabel({ label, status }: { label: string; status: CandidateStatus }) {
   const { Icon, color } = candidateStatusPresentation[status];
-  return <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={`size-3.5 shrink-0 ${color}`} aria-hidden="true" /><span>{label}</span></span>;
+  return <span data-crm-status={status} className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={`size-3.5 shrink-0 ${color}`} aria-hidden="true" /><span>{label}</span></span>;
 }
 
 const leadStatusIcons: Record<CrmLead["status"], LucideIcon> = {
@@ -101,6 +106,6 @@ const leadStatusIcons: Record<CrmLead["status"], LucideIcon> = {
 export function LeadStatusLabel({ label, status }: { label: string; status: CrmLead["status"] }) {
   const style = getCrmLeadStatusBadgeStyle(status);
   const Icon = leadStatusIcons[status];
-  return <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={cn("size-3.5 shrink-0", style.className, "border-0 bg-transparent")} aria-hidden="true" /><span>{label}</span></span>;
+  return <span data-crm-status={status} className="inline-flex min-w-0 items-center gap-2 text-sm font-medium leading-5 text-[var(--ui-text-secondary)]"><Icon className={cn("size-3.5 shrink-0", style.className, "border-0 bg-transparent")} aria-hidden="true" /><span>{label}</span></span>;
 }
 

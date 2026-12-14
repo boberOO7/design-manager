@@ -17,6 +17,18 @@ export function getNextTheme(theme: ResolvedTheme): ResolvedTheme {
   return theme === "light" ? "dark" : "light";
 }
 
+/** Match browser chrome to the active interface and color theme. */
+export function syncThemeColor() {
+  const root = document.documentElement;
+  const classic = root.dataset.theme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
+  const color = root.dataset.uiVersion === "atelier"
+    ? getComputedStyle(root).getPropertyValue("--at-bg").trim() || classic
+    : classic;
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(meta => {
+    meta.content = color;
+  });
+}
+
 export const themeBootstrapScript = `(() => {
   try {
     const stored = localStorage.getItem("${THEME_STORAGE_KEY}");

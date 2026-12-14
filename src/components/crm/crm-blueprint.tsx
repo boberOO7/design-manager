@@ -8,7 +8,7 @@ import { PROFESSIONAL_ROLES } from "@/lib/validation/employee-invitation";
 export function CrmListBlueprint({ section = "leads" }: { section?: CrmSection }) {
   const common = useTranslations("Common");
   const t = useTranslations("Crm");
-  return <div className="instaload-blueprint rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
+  return <div data-crm-records className="instaload-blueprint rounded-[var(--ui-radius-panel)] border border-[var(--ui-border)] bg-[var(--ui-surface)]">
     {section === "leads" ? <LeadsToolbar loading /> : <CandidatesToolbar loading positions={PROFESSIONAL_ROLES} />}
     <span role="status" className="sr-only">{common("loading")}</span>
     <table role="table" aria-label={t(`${section}.title`)} aria-busy="true" className="block w-full text-left text-sm lg:table lg:table-fixed">

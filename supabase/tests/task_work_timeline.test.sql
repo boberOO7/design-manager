@@ -1,6 +1,6 @@
 begin;
 
-select plan(78);
+select plan(81);
 create function pg_temp.tid(n integer) returns uuid language sql immutable
   as $$ select ('421da200-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.work_day() returns date language sql stable
@@ -171,8 +171,6 @@ select throws_like($$select public.save_daily_work_log(pg_temp.work_day(),jsonb_
   '%lunch_policy_conflict%', 'the canonical saver rejects timed work during fixed lunch');
 select is((select minutes from public.work_log_entries where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
   60, 'a rejected overlapping save leaves prior work unchanged');
-select throws_like($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),'[]','[]','{}')$$,
-  '%lunch_policy_conflict%', 'a stale client cannot clear a fixed lunch interval');
 select set_config('request.jwt.claim.sub', pg_temp.tid(12)::text, true);
 select throws_like($$select public.save_daily_work_log(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
   'activity_kind','task','task_id',pg_temp.tid(30),'minutes',60,
@@ -186,6 +184,20 @@ select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(
 select is((select to_char((intervals->0->>'startsAt')::timestamptz at time zone 'Europe/Kyiv','HH24:MI')
   from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
   '12:00', 'a settings change preserves a previously snapped fixed lunch');
+select set_config('request.jwt.claim.sub', pg_temp.tid(11)::text, true);
+select lives_ok($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','task','task_id',pg_temp.tid(30),'minutes',60,
+  'time_blocks',pg_temp.minute_block(pg_temp.work_day(),720,780))), pg_temp.minute_block(pg_temp.work_day(),780,840), '{}')$$,
+  'a saved studio lunch can move while work takes its previous slot');
+select is((select intervals from public.work_log_lunch_breaks where user_id=pg_temp.tid(11) and work_date=pg_temp.work_day()),
+  pg_temp.minute_block(pg_temp.work_day(),780,840), 'the moved lunch is persisted');
+select set_config('request.jwt.claim.sub', pg_temp.tid(12)::text, true);
+select lives_ok($$select public.save_daily_work_log_with_lunch(pg_temp.work_day(),jsonb_build_array(jsonb_build_object(
+  'activity_kind','task','task_id',pg_temp.tid(30),'minutes',60,
+  'time_blocks',pg_temp.minute_block(pg_temp.work_day(),780,840))), pg_temp.minute_block(pg_temp.work_day(),840,900), '{}')$$,
+  'a first submission can put work in the default slot and lunch later');
+select is((select intervals from public.work_log_lunch_breaks where user_id=pg_temp.tid(12) and work_date=pg_temp.work_day()),
+  pg_temp.minute_block(pg_temp.work_day(),840,900), 'first submission stores the explicit interval');
 select set_config('request.jwt.claim.sub', pg_temp.tid(10)::text, true);
 select lives_ok($$select public.set_studio_workday_guide_with_lunch(pg_temp.tid(1),570,1110,null,null)$$,
   'an administrator can turn fixed lunch off');

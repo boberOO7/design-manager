@@ -11,7 +11,7 @@ export function FinanceNavigation() {
   const pathname = usePathname();
   const manageActive = pathname.startsWith("/finance/trips") || pathname === "/finance/accounts" || pathname === "/finance/categories";
   const linkClassName = "flex min-h-11 items-center rounded-[var(--ui-radius-control)] px-3 py-2 text-[var(--ui-text-secondary)] transition-colors duration-[220ms] hover:bg-[var(--ui-surface-subtle)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-focus)] motion-reduce:transition-none aria-[current=page]:bg-[var(--ui-surface)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--ui-text)] aria-[current=page]:shadow-[var(--ui-shadow-panel)]";
-  return <nav aria-label={t("title")} className="mb-7 flex w-full min-w-0 items-start gap-2 rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-muted)] p-1.5 text-sm">
+  return <nav data-finance-navigation aria-label={t("title")} className="mb-7 flex w-full min-w-0 items-start gap-2 rounded-[var(--ui-radius-panel)] bg-[var(--ui-surface-muted)] p-1.5 text-sm">
     <ScrollableTabs activeKey={pathname} className="flex-1" contentClassName="flex gap-1 sm:flex-wrap [&>a]:shrink-0 max-sm:[&>a]:max-w-[calc(100%-2.5rem)]">
       {[["/finance", t("overview.title")], ["/finance/reports", t("management.title")], ["/finance/planning", t("forecast.title")], ["/finance/movements", t("movements.title")], ["/finance/expected", t("planning.title")], ["/finance/schedules", t("schedules.title")]].map(([href, label]) => <Link key={href} href={href} title={label} aria-current={pathname === href ? "page" : undefined} className={linkClassName}><span className="truncate">{label}</span></Link>)}
     </ScrollableTabs>

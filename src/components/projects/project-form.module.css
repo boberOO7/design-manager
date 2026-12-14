@@ -37,3 +37,46 @@
 .coefficientStepper button:disabled { color: var(--ui-text-muted); opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) { .coefficientStepper button { transition: none; } }
 :global(html[data-motion="off"]) .coefficientStepper button { transition: none; }
+
+/* Atelier project creation keeps its form treatment local to these components. */
+:global(html[data-ui-version="atelier"]) .directions {
+  border-color: var(--at-line);
+}
+:global(html[data-ui-version="atelier"]) .sectionHeading {
+  min-height: 38px;
+  font-size: 15px;
+  font-weight: 650;
+}
+:global(html[data-ui-version="atelier"]) .sectionHeading > span {
+  min-width: 24px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--at-soft);
+  color: var(--at-accent);
+  text-align: center;
+  font-weight: 600;
+}
+:global(html[data-ui-version="atelier"]) .directionCard {
+  border-color: var(--at-edge);
+  border-radius: 12px;
+  background: var(--at-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--at-text) 6%, transparent);
+}
+:global(html[data-ui-version="atelier"]) .directionHeader > svg { color: var(--at-accent); }
+:global(html[data-ui-version="atelier"]) .directionCaption { color: var(--at-muted); }
+:global(html[data-ui-version="atelier"]) .draftToggle:hover { background: var(--at-soft); }
+:global(html[data-ui-version="atelier"]) .equivalent {
+  padding-top: 8px;
+  border-top: 1px solid var(--at-line);
+  color: var(--at-muted);
+}
+:global(html[data-ui-version="atelier"]) .equivalent strong { color: var(--at-accent); }
+:global(html[data-ui-version="atelier"]) .coefficientStepper {
+  border-color: var(--at-edge);
+  border-radius: 9px;
+  background: var(--at-surface);
+}
+:global(html[data-ui-version="atelier"]) .coefficientStepper button:hover:not(:disabled) {
+  background: var(--at-soft);
+  color: var(--at-accent);
+}

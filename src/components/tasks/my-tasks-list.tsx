@@ -3,7 +3,7 @@
 import { getStageLabel } from "@/lib/task-stages";
 
 import Link from "next/link";
-import { ChevronDown, FolderKanban, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronDown, Flag, FolderKanban, Layers3, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { LifecycleDot } from "@/components/projects/project-lifecycle-dot";
@@ -28,7 +28,7 @@ const defaultFilters: InboxFilters = { period: "all", search: "", project: "all"
 // Keep the hidden rows laid out at their natural width so they can still be measured.
 const hiddenPreviewClass = "invisible h-0 overflow-hidden";
 
-export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, stageNames, today }: { currentUserId: string; tasks: MyTask[]; assignments: MyOfficeAssignment[]; stageNames: Record<string, string>; today: string }) {
+export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, stageNames, today, initialFilter }: { currentUserId: string; tasks: MyTask[]; assignments: MyOfficeAssignment[]; stageNames: Record<string, string>; today: string; initialFilter?: "overdue" | "completed" }) {
   const t = useTranslations("Tasks");
   const status = useTranslations("Status");
   const priority = useTranslations("Priority");
@@ -37,7 +37,11 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
   const common = useTranslations("Common");
   const locale = useLocale();
   const [tasks, setTasks] = useState(initialTasks);
-  const [filters, setFilters] = useState<InboxFilters>(defaultFilters);
+  const [filters, setFilters] = useState<InboxFilters>(() => ({
+    ...defaultFilters,
+    period: initialFilter === "overdue" ? initialFilter : defaultFilters.period,
+    state: initialFilter === "completed" ? initialFilter : defaultFilters.state,
+  }));
   const [sort, setSort] = useState<InboxSort>("deadline");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
@@ -106,22 +110,25 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
 
   function secondaryFilters(mobile = false) {
     return <>
-      <label className={mobile ? "block min-w-0" : "contents"}>
+      <label data-atelier-filter="project" className={mobile ? "block min-w-0" : "contents"}>
         <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("inboxProject")}</span>
+        {!mobile ? <FolderKanban data-atelier-filter-icon aria-hidden="true" className="hidden size-4" /> : null}
         <Select aria-label={t("inboxProject")} value={filters.project} onValueChange={(project) => setFilters((current) => ({ ...current, project }))} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 max-w-52 text-sm"}>
           <SelectItem value="all">{t("inboxAllProjects")}</SelectItem>
           {projects.map(([id, project]) => <SelectItem key={id} value={id}>{project.name}</SelectItem>)}
           {assignments.length ? <SelectItem value="office">{t("inboxOffice")}</SelectItem> : null}
         </Select>
       </label>
-      <label className={mobile ? "block min-w-0" : "contents"}>
+      <label data-atelier-filter="type" className={mobile ? "block min-w-0" : "contents"}>
         <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("inboxType")}</span>
+        {!mobile ? <Layers3 data-atelier-filter-icon aria-hidden="true" className="hidden size-4" /> : null}
         <Select aria-label={t("inboxType")} value={filters.type} onValueChange={(value) => { if (value === "all" || value === "project" || value === "office") setFilters((current) => ({ ...current, type: value })); }} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 text-sm"}>
           <SelectItem value="all">{t("inboxTypes.all")}</SelectItem><SelectItem value="project">{t("inboxTypes.project")}</SelectItem><SelectItem value="office">{t("inboxTypes.office")}</SelectItem>
         </Select>
       </label>
-      <label className={mobile ? "block min-w-0" : "contents"}>
+      <label data-atelier-filter="priority" className={mobile ? "block min-w-0" : "contents"}>
         <span className={mobile ? "mb-1.5 block text-sm font-medium text-[var(--ui-text-secondary)]" : "sr-only"}>{t("priority")}</span>
+        {!mobile ? <Flag data-atelier-filter-icon aria-hidden="true" className="hidden size-4" /> : null}
         <Select aria-label={t("priority")} value={filters.priority} onValueChange={(value) => { if (value === "all" || isTaskPriority(value)) setFilters((current) => ({ ...current, priority: value })); }} size={mobile ? "default" : "compact"} width={mobile ? "full" : "content"} className={mobile ? "text-sm" : "h-9 text-sm"}>
           <SelectItem value="all">{t("inboxAllPriorities")}</SelectItem>
           {TASK_PRIORITY_VALUES.map((value) => taskPrioritySelectItem(value, priority(value)))}
@@ -160,6 +167,7 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
   function rowContent(item: InboxItem) {
     const correction = item.kind === "project" ? getActiveCorrection(item.task) : null;
     const itemStatus = correction ? t(correction.status === "review" ? "correctionClientReview" : correction.status === "internal_review" ? "correctionReview" : "correctionInProgress") : item.kind === "project" ? status(item.task.status === "in_progress" ? "inProgress" : item.task.status) : office(`statuses.${item.assignment.status}`);
+    const itemStatusCode = item.kind === "project" ? correction?.status ?? item.task.status : item.assignment.status;
     const statusClass = item.kind === "project" ? getTaskStatusBadgeStyle(correction?.status ?? item.task.status).className : item.assignment.status === "done" ? "bg-[var(--ui-success-surface)] text-[var(--ui-success-text)]" : item.assignment.status === "in_progress" ? "bg-[var(--ui-info-surface)] text-[var(--ui-info-text)]" : "bg-[var(--ui-surface-muted)] text-[var(--ui-text-secondary)]";
     return <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-left lg:grid lg:grid-cols-[minmax(0,1fr)_9.5rem_8rem_10rem]">
       <span className="min-w-0 basis-full [overflow-wrap:anywhere]">
@@ -169,37 +177,41 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
       <span data-inbox-deadline className={`ui-numeric min-w-0 text-xs ${item.overdue ? "font-semibold text-[var(--ui-danger-text)]" : item.deadline === today ? "font-medium text-[var(--ui-warning-text)]" : "text-[var(--ui-text-muted)]"}`}>
         {item.overdue ? `${t("overdue")} · ` : null}{item.deadline ? formatDateOnly(item.deadline, locale) : t("noDueDate")}
       </span>
-      <span id={item.kind === "project" ? `inbox-priority-${item.task.id}` : undefined} data-inbox-priority className={cn("inline-flex min-w-0 w-fit max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs font-medium leading-4", getPriorityBadgeStyle(item.priority).className, "border-0")}>
+      <span id={item.kind === "project" ? `inbox-priority-${item.task.id}` : undefined} data-inbox-priority={item.priority} className={cn("inline-flex min-w-0 w-fit max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs font-medium leading-4", getPriorityBadgeStyle(item.priority).className, "border-0")}>
         <TaskPriorityIcon priority={item.priority} /><span className="sr-only">{t("priority")} </span>{isTaskPriority(item.priority) ? priority(item.priority) : t("unknown")}
       </span>
-      <span data-inbox-status className={cn("min-w-0 w-fit max-w-full rounded-md px-2 py-1 text-xs font-medium leading-4", statusClass, "border-0")}>{itemStatus}</span>
+      <span data-inbox-status={itemStatusCode} className={cn("min-w-0 w-fit max-w-full rounded-md px-2 py-1 text-xs font-medium leading-4", statusClass, "border-0")}>{itemStatus}</span>
     </span>;
   }
 
   return <>
-    <div className="space-y-4">
-      <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center" aria-label={t("inboxFilters")}>
-        <div className="flex min-w-0 gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxPeriod")}>
+    <div data-task-results className="space-y-4">
+      <div data-atelier-task-filterbar data-list-toolbar className="grid gap-2 sm:flex sm:flex-wrap sm:items-center" aria-label={t("inboxFilters")}>
+        <div data-atelier-filter-period className="flex min-w-0 gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxPeriod")}>
           {periods.map((period) => <button key={period} type="button" aria-pressed={filters.period === period} onClick={() => setFilters((current) => ({ ...current, period }))} className={`min-h-11 min-w-11 cursor-pointer whitespace-nowrap rounded-[var(--ui-radius-control)] px-2 text-sm font-medium transition-colors duration-200 sm:min-h-9 sm:min-w-0 sm:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.period === period ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxPeriods.${period}`)}</button>)}
         </div>
-        <div className="flex gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxState")}>
+        <div data-atelier-filter-state className="flex gap-1 rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] p-1 sm:flex-wrap" role="group" aria-label={t("inboxState")}>
           {states.map((state) => <button key={state} type="button" aria-pressed={filters.state === state} onClick={() => setFilters((current) => ({ ...current, state }))} className={`min-h-11 cursor-pointer rounded-[var(--ui-radius-control)] px-3 text-sm font-medium transition-colors duration-200 sm:min-h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${filters.state === state ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-sm" : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"}`}>{t(`inboxStates.${state}`)}</button>)}
         </div>
-        <div className="flex min-w-0 gap-2 sm:contents">
-          <input type="search" aria-label={t("inboxSearch")} placeholder={t("inboxSearch")} value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} className={`${controlClass} min-w-0 flex-1 max-sm:h-11 sm:min-w-40 sm:max-w-64`} />
+        <div data-atelier-search-tools className="flex min-w-0 gap-2 sm:contents">
+          <label data-atelier-search-field className="contents">
+            <Search data-atelier-search-icon aria-hidden="true" className="absolute left-3 top-1/2 hidden size-4 -translate-y-1/2 text-[var(--ui-text-muted)]" />
+            <input type="search" aria-label={t("inboxSearch")} placeholder={t("inboxSearch")} value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} className={`${controlClass} min-w-0 flex-1 max-sm:h-11 sm:min-w-40 sm:max-w-64`} />
+          </label>
           <Button type="button" variant="outline" className="h-11 shrink-0 gap-2 px-3 sm:hidden" aria-label={t("inboxFilters")} aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => { setFiltersMounted(true); setFiltersOpen(true); }}><SlidersHorizontal className="size-4" aria-hidden="true" />{t("inboxMoreFilters")}{activeFilterCount ? <span className="ui-numeric text-xs">{activeFilterCount}</span> : null}</Button>
         </div>
-        <div className="hidden sm:contents">{secondaryFilters()}</div>
-        <Select aria-label={t("inboxSort")} value={sort} onValueChange={(value) => { const option = INBOX_SORT_OPTIONS.find((option) => option === value); if (option) setSort(option); }} width="content" className="h-11 sm:h-9">
+        <div data-atelier-filter-selects className="hidden sm:contents">{secondaryFilters()}
+        <button data-atelier-reset type="button" aria-label={t("inboxResetFilters")} title={t("inboxResetFilters")} onClick={() => { setFilters(defaultFilters); setSort("deadline"); }} className="hidden size-9 items-center justify-center rounded-lg text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-surface-muted)] hover:text-[var(--ui-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><RotateCcw aria-hidden="true" className="size-4" /></button></div>
+        <div data-atelier-sort-wrap className="contents"><ArrowDownWideNarrow data-atelier-sort-icon aria-hidden="true" className="hidden size-4" /><Select aria-label={t("inboxSort")} value={sort} onValueChange={(value) => { const option = INBOX_SORT_OPTIONS.find((option) => option === value); if (option) setSort(option); }} width="content" className="h-11 sm:h-9">
           {INBOX_SORT_OPTIONS.map((option) => <SelectItem key={option} value={option}>{t(`inboxSortOptions.${option}`)}</SelectItem>)}
-        </Select>
+        </Select></div>
         {activeFilterCount > 0 ? <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--ui-text-muted)] sm:hidden" aria-live="polite">
           {filters.project !== "all" ? <span className="min-w-0 break-words">{filters.project === "office" ? t("inboxOffice") : projects.find(([id]) => id === filters.project)?.[1].name}</span> : null}
           {filters.type !== "all" ? <span>{t(`inboxTypes.${filters.type}`)}</span> : null}
           {filters.priority !== "all" ? <span>{priority(filters.priority)}</span> : null}
         </div> : null}
       </div>
-      {groups.length ? <div ref={listRef} className="divide-y divide-[var(--ui-border)] border-y border-[var(--ui-border)] bg-[var(--ui-surface)]">
+      {groups.length ? <div ref={listRef} data-inbox-list className="divide-y divide-[var(--ui-border)] border-y border-[var(--ui-border)] bg-[var(--ui-surface)]">
         {groups.map((group) => {
           const isCollapsed = collapsed.has(group.id);
           const isExpanded = expanded.has(group.id);
@@ -211,7 +223,7 @@ export function MyTasksList({ currentUserId, tasks: initialTasks, assignments, s
               <h2 className="min-w-0 flex-1"><button type="button" aria-expanded={!isCollapsed} aria-label={t("inboxToggleGroup", { name })} onClick={() => toggle(setCollapsed, group.id)} className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
                 {group.status ? <LifecycleDot label={status(group.status)} status={group.status} /> : <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--ui-violet-text)]" />}
                 <span className="min-w-0 truncate text-sm font-semibold text-[var(--ui-text)]">{name}</span>
-                <span className="ui-numeric rounded-md bg-[var(--ui-surface-muted)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)]">{group.items.length}</span>
+                <span data-inbox-group-count className="ui-numeric rounded-md bg-[var(--ui-surface-muted)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)]">{group.items.length}</span>
                 <ChevronDown className={`ml-auto size-4 shrink-0 text-[var(--ui-text-muted)] transition-transform ${isCollapsed ? "-rotate-90" : ""}`} aria-hidden="true" />
               </button></h2>
               {group.id !== "office" ? <Link href={`/projects/${group.id}`} aria-label={t("goToProject")} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]"><FolderKanban className="size-4" aria-hidden="true" /></Link> : null}

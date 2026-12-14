@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type SegmentedControlItem<T extends string> = { label: string; value: T };
+export type SegmentedControlItem<T extends string> = { label: ReactNode; value: T };
 
 export function getSegmentedControlItemProps(selected: boolean) {
   return { "aria-pressed": selected };
