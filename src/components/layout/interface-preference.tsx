@@ -2,7 +2,7 @@
 
 import { syncThemeColor } from "@/lib/theme";
 import { useServerInsertedHTML } from "next/navigation";
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ATELIER_ENABLED, interfaceBootstrapScript, railKey, resolveInterface, UI_VERSION_KEY, type InterfaceVersion } from "@/lib/interface-version";
 
 const changeEvent = "studioflow-interface-change";
@@ -46,17 +46,30 @@ export function chooseInterface(version: InterfaceVersion) {
   apply(next);
 }
 
-export function AccountInterface({ userId }: { userId: string }) {
+const AtelierAccess = createContext(false);
+
+export function useAtelierAccess() {
+  return useContext(AtelierAccess);
+}
+
+export function AccountInterface({ userId, allowAtelier, children }: { userId: string; allowAtelier: boolean; children: ReactNode }) {
+  const enabled = ATELIER_ENABLED && allowAtelier;
   const key = `${UI_VERSION_KEY}:${userId}`;
   const inserted = useRef(false);
   useServerInsertedHTML(() => {
     if (inserted.current || !ATELIER_ENABLED) return null;
     inserted.current = true;
-    return <script id="account-interface" dangerouslySetInnerHTML={{ __html: interfaceBootstrapScript(key) }} />;
+    return <script id="account-interface" dangerouslySetInnerHTML={{ __html: interfaceBootstrapScript(key, enabled) }} />;
   });
 
   useLayoutEffect(() => {
     const root = document.documentElement;
+    if (!enabled) {
+      delete root.dataset.interfaceKey;
+      delete root.dataset.atelierRail;
+      apply("classic");
+      return;
+    }
     root.dataset.interfaceKey = key;
     function restore() {
       let value = null;
@@ -77,7 +90,7 @@ export function AccountInterface({ userId }: { userId: string }) {
       window.removeEventListener("storage", sync);
       delete root.dataset.interfaceKey;
     };
-  }, [key]);
+  }, [key, enabled]);
 
-  return null;
+  return <AtelierAccess.Provider value={enabled}>{children}</AtelierAccess.Provider>;
 }

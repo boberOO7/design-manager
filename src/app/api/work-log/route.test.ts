@@ -40,6 +40,15 @@ const taskPayload = { date: "2026-05-20", entries: [{ activity_kind: "task", tas
   review_round_id: null, minutes: 60, time_blocks: [{ startsAt: "2026-05-20T08:00:00.000Z", endsAt: "2026-05-20T09:00:00.000Z" }] }] };
 const taskRequest = (payload: unknown = taskPayload) => new Request("http://localhost/api/work-log", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 
+it("allows work in a saved default lunch slot when lunch moves in the same save", async () => {
+  mocks.resolve.mockResolvedValue({ status: "ACTIVE_STUDIO", membership: { system_role: "employee", studio_id: "studio", authenticatedUserId: "member" } });
+  mocks.savedLunch.mockResolvedValue({ data: { is_fixed: true, intervals: taskPayload.entries[0].time_blocks }, error: null });
+  mocks.rpc.mockResolvedValue({ error: null });
+  const lunchBreaks = [{ startsAt: "2026-05-20T09:00:00.000Z", endsAt: "2026-05-20T10:00:00.000Z" }];
+  expect((await PUT(taskRequest({ ...taskPayload, lunchBreaks }))).status).toBe(200);
+  expect(mocks.rpc).toHaveBeenCalledWith("save_daily_work_log_with_lunch", expect.objectContaining({ p_lunch_breaks: lunchBreaks }));
+});
+
 it("limits the combined duration of manual lunch breaks to one hour", async () => {
   const lunch = { ...taskPayload.entries[0].time_blocks[0] };
   const extra = { startsAt: lunch.endsAt, endsAt: "2026-05-20T09:01:00.000Z" };

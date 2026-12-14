@@ -18,11 +18,10 @@ import styles from "./work-log-dialog.module.css";
 const HOUR_HEIGHT = 48;
 const PIXELS_PER_MINUTE = HOUR_HEIGHT / 60;
 const LUNCH_KEY = "lunch";
-const FIXED_LUNCH_KEY = "fixed-lunch";
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
 
 type MinuteRange = { startMinute: number; endMinute: number };
-type Activity = { key: string; title: string; blocks: TaskTimeBlock[]; row: WorkLogRow | null; locked?: boolean };
+type Activity = { key: string; title: string; blocks: TaskTimeBlock[]; row: WorkLogRow | null };
 type Placement = { activity: Activity; block?: TaskTimeBlock };
 type Mode = "select" | "place" | "move" | "resize";
 type Gesture = Placement & { mode: Mode; pointerId: number; minute: number; x: number; y: number; moved: boolean };
@@ -50,7 +49,7 @@ function workActivity(row: WorkLogRow, fallback: string, reviewRound: string): A
 }
 
 function timelineCardTone(activity: Activity) {
-  if (activity.key === LUNCH_KEY || activity.key === FIXED_LUNCH_KEY) return styles.lunchCard;
+  if (activity.key === LUNCH_KEY) return styles.lunchCard;
   if (activity.row?.activity_kind === "internal") return styles.internalCard;
   return styles.taskCard;
 }
@@ -82,14 +81,13 @@ function TimelineCardContent({ Icon, title, label, minutes, locked, subtitle }: 
 
 function ActivityCardContent({ activity, label, minutes }: { activity: Activity; label: string; minutes: number }) {
   return <TimelineCardContent Icon={activityIcon(activity)} title={activity.title} subtitle={activity.row?.projectName}
-    label={label} minutes={minutes} locked={activity.locked} />;
+    label={label} minutes={minutes} />;
 }
 
-export function WorkLogTimeline({ date, rows, lunchBreaks, fixedLunch, dayBlocks, busyBlocks, workdayGuide, canLogInternalWork, disabled, invalid, onIntervalChange, onLunchChange, onRangeValidityChange }: {
+export function WorkLogTimeline({ date, rows, lunchBreaks, dayBlocks, busyBlocks, workdayGuide, canLogInternalWork, disabled, invalid, onIntervalChange, onLunchChange, onRangeValidityChange }: {
   date: string;
   rows: WorkLogRow[];
   lunchBreaks: TaskTimeBlock[];
-  fixedLunch: TaskTimeBlock | null;
   dayBlocks: readonly TaskTimeBlock[];
   busyBlocks: readonly WorkLogBusyBlock[];
   workdayGuide: WorkdayGuide;
@@ -113,9 +111,8 @@ export function WorkLogTimeline({ date, rows, lunchBreaks, fixedLunch, dayBlocks
   const blockButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const lunch = useMemo<Activity>(() => ({
-    key: fixedLunch ? FIXED_LUNCH_KEY : LUNCH_KEY, title: t("lunchBreak"), row: null,
-    blocks: fixedLunch ? [fixedLunch] : lunchBreaks, locked: Boolean(fixedLunch),
-  }), [fixedLunch, lunchBreaks, t]);
+    key: LUNCH_KEY, title: t("lunchBreak"), row: null, blocks: lunchBreaks,
+  }), [lunchBreaks, t]);
   const workActivities = useMemo(() => rows.filter(row => row.activity_kind !== "internal").map(row => workActivity(row, t("unavailableTask"),
     t("reviewRound", { number: row.roundNumber ?? "?" }))), [rows, t]);
   const internalActivities = useMemo<Activity[]>(() => canLogInternalWork ? INTERNAL_WORK_TYPES.map(type => {
@@ -227,7 +224,7 @@ export function WorkLogTimeline({ date, rows, lunchBreaks, fixedLunch, dayBlocks
 
   function begin(event: PointerEvent<HTMLButtonElement>, placement: Placement, mode: Mode) {
     suppressClick.current = false;
-    if (placement.activity.locked || disabled || invalid || gesture.current || !event.isPrimary || !canStartWeekPointerGesture(event) && !(mode === "resize" && event.pointerType === "touch")) return;
+    if (disabled || invalid || gesture.current || !event.isPrimary || !canStartWeekPointerGesture(event) && !(mode === "resize" && event.pointerType === "touch")) return;
     gesture.current = { ...placement, mode, pointerId: event.pointerId, minute: minuteAt(event.clientY), x: event.clientX, y: event.clientY, moved: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -273,19 +270,19 @@ export function WorkLogTimeline({ date, rows, lunchBreaks, fixedLunch, dayBlocks
   }
 
   function renderActivity(activity: Activity) {
-    const isLunch = activity.key === LUNCH_KEY || activity.key === FIXED_LUNCH_KEY;
+    const isLunch = activity.key === LUNCH_KEY;
     const isInternal = activity.row?.activity_kind === "internal";
     const Icon = isLunch ? Utensils : isInternal ? BriefcaseBusiness : GripVertical;
     const remaining = (activity.row?.minutes ?? 0) - taskBlocksMinutes(activity.blocks);
     const subtitle = isLunch ? t("lunchBreakMinutes", { minutes: taskBlocksMinutes(activity.blocks) })
       : remaining > 0 ? t("timelineUntimed", { minutes: remaining }) : activity.row?.projectName;
-    return <button key={activity.key} type="button" aria-pressed={selected?.key === activity.key} disabled={disabled || activity.locked}
+    return <button key={activity.key} type="button" aria-pressed={selected?.key === activity.key} disabled={disabled}
       onClick={event => { if (!consumeClick(event)) selectActivity(activity); }}
       onPointerDown={event => begin(event, { activity }, "place")}
       className={`${styles.trayActivity} flex min-h-12 w-full min-w-0 select-none items-center gap-2 rounded-[var(--ui-radius-control)] border px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] [@media(hover:hover)_and_(pointer:fine)]:enabled:cursor-grab`}
       data-lunch={isLunch || undefined} data-internal={isInternal || undefined}>
       <Icon aria-hidden className={`size-4 shrink-0 ${isLunch || isInternal ? "" : "text-[var(--ui-text-muted)]"}`} />
-      <span className="min-w-0"><span className="flex items-center gap-1 text-sm font-medium leading-snug"><span className="line-clamp-2 break-words" title={activity.title}>{activity.title}</span>{activity.locked ? <LockKeyhole aria-hidden className="size-3 shrink-0" /> : null}</span>
+      <span className="min-w-0"><span className="flex items-center gap-1 text-sm font-medium leading-snug"><span className="line-clamp-2 break-words" title={activity.title}>{activity.title}</span></span>
         {subtitle ? <span className="block truncate text-[11px] text-[var(--ui-text-secondary)]">{subtitle}</span> : null}</span>
     </button>;
   }
@@ -410,13 +407,9 @@ export function WorkLogTimeline({ date, rows, lunchBreaks, fixedLunch, dayBlocks
             }
             return <div key={item.key} className={`${styles.timeBlock} absolute rounded-md border ${timelineCardTone(activity)}
                 ${moving ? "z-20" : "z-[1] focus-within:z-10"} ${moving && !moving.valid ? styles.invalidPreview : ""}`}
-              role={activity.locked ? "group" : undefined} aria-label={activity.locked ? description : undefined} title={activity.locked ? description : undefined}
               data-editing={active || undefined} data-short={visibleMinutes <= 30 || undefined} data-work-log-drag-preview={moving ? "" : undefined}
               style={{ top: position.startMinute * PIXELS_PER_MINUTE + 1, height: Math.max(12, visibleMinutes * PIXELS_PER_MINUTE - 2),
                 left: `calc(${segment.column / segment.columnCount * 100}% + 3px)`, width: `calc(${100 / segment.columnCount}% - 6px)` }}>
-              {activity.locked ? <div className="h-full overflow-hidden">
-                <ActivityCardContent activity={activity} label={label} minutes={visibleMinutes} />
-              </div> : <>
               <button ref={node => { if (node) blockButtons.current.set(item.key, node); else blockButtons.current.delete(item.key); }}
                 type="button" disabled={disabled} aria-label={description} aria-pressed={active} title={description}
                 onPointerDown={event => begin(event, placement, "move")} onClick={openBlock}
@@ -427,7 +420,6 @@ export function WorkLogTimeline({ date, rows, lunchBreaks, fixedLunch, dayBlocks
                 className={styles.resizeHandle} onPointerDown={event => begin(event, placement, "resize")} onClick={openBlock}>
                 <span aria-hidden="true" />
               </button>
-              </>}
             </div>;
           })}
           {newPreview ? <div aria-hidden="true" data-work-log-drag-preview data-short={newPreview.endMinute - newPreview.startMinute <= 30 || undefined}

@@ -39,17 +39,24 @@ export default function LoginPage() {
   const onSubmit = async (data: { email: string; password: string }) => {
     setError(null);
     setRememberMe(rememberMe);
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: data.email,
-      password: data.password,
-    });
-
-    if (authError) {
-      setError(authError.message);
-    } else {
-      router.push(loginDestination(window.location.search));
-      router.refresh();
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: data.email,
+        password: data.password,
+      });
+      if (authError) {
+        if (authError.code === "invalid_credentials") setError(t("loginInvalid"));
+        else if (authError.status === 429) setError(t("loginRateLimit"));
+        else if (authError.code === "email_not_confirmed") setError(t("loginUnconfirmed"));
+        else setError(t("loginUnavailable"));
+        return;
+      }
+    } catch {
+      setError(t("loginUnavailable"));
+      return;
     }
+    router.push(loginDestination(window.location.search));
+    router.refresh();
   };
 
   return (
@@ -75,7 +82,7 @@ export default function LoginPage() {
             <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMeChecked(event.target.checked)} className="size-4 accent-[var(--ui-action-primary)]" />
             {t("rememberMe")}
           </label>
-          {error && <p className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
+          {error && <p role="alert" className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
           <div className="text-right">
             <Link href="/forgot-password" className="text-sm font-medium text-[var(--ui-text-secondary)] underline underline-offset-4">
               Forgot your password?

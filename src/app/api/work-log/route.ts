@@ -70,7 +70,7 @@ export async function PUT(request: Request) {
       if (savedLunch.error) throw new Error("Unable to check saved lunch intervals.", { cause: savedLunch.error });
       const prior = taskTimeBlocksSchema.safeParse(savedLunch.data?.intervals);
       if (prior.success) savedLunchIntervals = prior.data;
-      if (savedLunch.data?.is_fixed && newTaskIntervals.some(block => !canPlaceTaskTimeBlock(block, savedLunchIntervals))) {
+      if (input.data.lunchBreaks === undefined && savedLunch.data?.is_fixed && newTaskIntervals.some(block => !canPlaceTaskTimeBlock(block, savedLunchIntervals))) {
         return NextResponse.json({ success: false, reason: "lunch_policy_conflict", fixedLunch: savedLunchIntervals[0], lunchBreaks: [] }, { status: 409 });
       }
     }

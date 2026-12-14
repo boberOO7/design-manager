@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { CalendarClock, BriefcaseBusiness, ChevronLeft, ChevronRight, ListTodo, LockKeyhole, Plus, RotateCcw, ShieldCheck, Utensils, X } from "lucide-react";
+import { CalendarClock, BriefcaseBusiness, ChevronLeft, ChevronRight, ListTodo, Plus, RotateCcw, ShieldCheck, Utensils, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { addCalendarDays, instantToDateOnly, instantToWallInput, parseDateOnly, startOfMondayWeek } from "@/lib/calendar";
+import { addCalendarDays, instantToDateOnly, parseDateOnly, startOfMondayWeek } from "@/lib/calendar";
 import { dailyWorkLogSchema, groupWorkLogRows, INTERNAL_WORK_TYPES, isWithinLunchLimit, isWorkLogDateEditable, previewWorkLogWeek, summarizeLoggedTime, weeklyWorkLogSchema, workLogBusyBlocksSchema, workLogInputSchema, workLogRowKey, type WeeklyWorkLog, type WorkLogRow } from "@/lib/work-log";
 import { taskBlockMinutes, taskBlocksMinutes, taskTimeBlockSchema, taskTimeBlocksSchema, type TaskTimeBlock } from "@/lib/task-work-timeline";
 import { buildWorkLogDraft, clearWorkLogDraft, readLastWorkLogDraftDate, readWorkLogDraft, restoreWorkLogDraft, writeWorkLogDraft } from "@/lib/work-log-draft";
@@ -81,7 +81,9 @@ export function WorkLogDialog({ onClose, initialDate, initialTaskId, resumeDraft
     if (date === initialDate && initialTaskId) params.set("taskId", initialTaskId);
     void fetch(`/api/work-log?${params}`, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error("Unable to load log");
-      const log = dailyWorkLogSchema.parse(await response.json());
+      const day = dailyWorkLogSchema.parse(await response.json());
+      // Both the studio default and a saved snapshot are editable day intervals.
+      const log = { ...day, lunchBreaks: day.fixedLunch ? [day.fixedLunch] : day.lunchBreaks };
       if (controller.signal.aborted) return;
       let savedDraft: ReturnType<typeof readWorkLogDraft> = null;
       try {
@@ -93,9 +95,7 @@ export function WorkLogDialog({ onClose, initialDate, initialTaskId, resumeDraft
         }
         savedDraft = readWorkLogDraft(storage, log.draftScope, date);
       } catch { /* Storage can be unavailable in the browser. */ }
-      const draft = savedDraft && log.fixedLunch
-        ? { ...savedDraft.draft, lunchBreaks: undefined }
-        : savedDraft?.draft;
+      const draft = savedDraft?.draft;
       const restored = draft ? restoreWorkLogDraft(log, draft) : null;
       storedDraft.current = savedDraft?.raw ?? null;
       setData(log);
@@ -161,7 +161,7 @@ export function WorkLogDialog({ onClose, initialDate, initialTaskId, resumeDraft
   const weekRange = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: showYear ? "numeric" : undefined })
     .formatRange(parseDateOnly(weekDate), parseDateOnly(weekEnd));
   const rowKeys = new Set(rows.map(workLogRowKey));
-  const dayBlocks = useMemo(() => [...rows.flatMap(row => row.time_blocks ?? []), ...lunchBreaks, ...(data?.fixedLunch ? [data.fixedLunch] : [])], [data?.fixedLunch, rows, lunchBreaks]);
+  const dayBlocks = useMemo(() => [...rows.flatMap(row => row.time_blocks ?? []), ...lunchBreaks], [rows, lunchBreaks]);
 
   function changeInterval(row: WorkLogRow, previous: TaskTimeBlock | undefined, next: TaskTimeBlock | undefined) {
     if (previous?.startsAt === next?.startsAt && previous?.endsAt === next?.endsAt) return;
@@ -218,13 +218,11 @@ export function WorkLogDialog({ onClose, initialDate, initialTaskId, resumeDraft
           const fixedLunch = taskTimeBlockSchema.nullable().safeParse("fixedLunch" in conflict ? conflict.fixedLunch : undefined);
           const latestLunchBreaks = taskTimeBlocksSchema.safeParse("lunchBreaks" in conflict ? conflict.lunchBreaks : undefined);
           if (fixedLunch.success && latestLunchBreaks.success) {
-            setData(current => current ? { ...current, fixedLunch: fixedLunch.data, lunchBreaks: latestLunchBreaks.data } : current);
-            if (fixedLunch.data) setLunchBreaks([]);
-            else if (!lunchChanged) setLunchBreaks(latestLunchBreaks.data);
+            const latest = fixedLunch.data ? [fixedLunch.data] : latestLunchBreaks.data;
+            setData(current => current ? { ...current, fixedLunch: fixedLunch.data, lunchBreaks: latest } : current);
+            if (!lunchChanged) setLunchBreaks(latest);
           }
-          setError(fixedLunch.success && fixedLunch.data
-            ? t(lunchChanged ? "fixedLunchOverrideRejected" : "fixedLunchConflict")
-            : t("lunchPolicyRefreshed"));
+          setError(t("lunchPolicyRefreshed"));
           setSaving(false);
           return;
         }
@@ -308,19 +306,14 @@ export function WorkLogDialog({ onClose, initialDate, initialTaskId, resumeDraft
                 setRows(current => current.map(row => { const minutes = byKey.get(workLogRowKey(row)); return minutes === undefined ? row : { ...row, minutes }; }));
               }} />)}
           </section>;
-        }) : !data.fixedLunch && !lunchBreaks.length ? <p className="text-sm text-[var(--ui-text-muted)]">{t("empty")}</p> : null}
-        {data.fixedLunch || lunchBreaks.length ? <section className="border-t border-[var(--ui-border-subtle)]" aria-label={t("lunchBreak")}>
+        }) : !lunchBreaks.length ? <p className="text-sm text-[var(--ui-text-muted)]">{t("empty")}</p> : null}
+        {lunchBreaks.length ? <section className="border-t border-[var(--ui-border-subtle)]" aria-label={t("lunchBreak")}>
           <div className={styles.entry}>
             <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-[var(--ui-warning-text)]">
-              <Utensils aria-hidden className="size-4 shrink-0" />{t("lunchBreak")}{data.fixedLunch ? <LockKeyhole aria-hidden className="size-3 shrink-0 text-[var(--ui-text-muted)]" /> : null}
+              <Utensils aria-hidden className="size-4 shrink-0" />{t("lunchBreak")}
             </div>
             <div className={styles.entryFields}>
-              {data.fixedLunch ? <div className={styles.rangeFields} role="group" aria-label={t("fixedLunchLabel")}>
-                {[[t("intervalStart"), instantToWallInput(data.fixedLunch.startsAt).slice(11)],
-                  [t("intervalEnd"), instantToWallInput(data.fixedLunch.endsAt).slice(11)],
-                  [t("durationLabel"), duration(taskBlockMinutes(data.fixedLunch))]].map(([label, value]) =>
-                  <div key={label} className={styles.timeField}><span>{label}</span><span className="tabular-nums font-semibold text-[var(--ui-text)]">{value}</span></div>)}
-              </div> : lunchBreaks.map((block, index) => <WorkLogRangeFields key={index} date={data.date} title={t("lunchBreak")} block={block} blocks={dayBlocks} busyBlocks={data.busyBlocks} editDuration
+              {lunchBreaks.map((block, index) => <WorkLogRangeFields key={index} date={data.date} title={t("lunchBreak")} block={block} blocks={dayBlocks} busyBlocks={data.busyBlocks} editDuration
                 disabled={editorDisabled} lunchBlocks={lunchBreaks} onChange={changeLunch} onValidityChange={setRangeValidity} />)}
             </div>
           </div>
@@ -363,7 +356,7 @@ export function WorkLogDialog({ onClose, initialDate, initialTaskId, resumeDraft
       </div> : null}
     </div> : null}
     {data ? <div data-active={view === "timeline"} inert={view !== "timeline" || editorDisabled} aria-hidden={view !== "timeline"} className={styles.view}>
-      <WorkLogTimeline key={data.date} date={data.date} rows={rows} lunchBreaks={lunchBreaks} fixedLunch={data.fixedLunch ?? null} dayBlocks={dayBlocks} busyBlocks={data.busyBlocks}
+      <WorkLogTimeline key={data.date} date={data.date} rows={rows} lunchBreaks={lunchBreaks} dayBlocks={dayBlocks} busyBlocks={data.busyBlocks}
         workdayGuide={data.workdayGuide} canLogInternalWork={data.canLogInternalWork} disabled={editorDisabled || view !== "timeline"}
         invalid={hasInvalidRange} onIntervalChange={changeInterval} onLunchChange={changeLunch} onRangeValidityChange={setRangeValidity} />
     </div> : null}

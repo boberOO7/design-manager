@@ -23,6 +23,9 @@ import { getKyivDateOnly } from "@/lib/validation/project";
 
 export const dynamic = "force-dynamic";
 
+// Temporary single-account Atelier preview. Keep the account ID on the server.
+const atelierPreviewUserId = "206cf078-654e-4c37-8596-820a37707f98";
+
 export async function generateMetadata(): Promise<Metadata> {
   const access = await resolveActiveStudioMembership();
   const studio = access.status === "ACTIVE_STUDIO" ? access.membership : null;
@@ -68,7 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <DomainMessages scope="shell">
-    <AccountInterface userId={studio.authenticatedUserId} />
+    <AccountInterface userId={studio.authenticatedUserId} allowAtelier={studio.authenticatedUserId === atelierPreviewUserId}>
     <PushLifecycle key={studio.authenticatedUserId} userId={studio.authenticatedUserId} />
     <BirthdayDayRefresh nextMidnight={nextMidnight} />
     <ReviewTimerProvider key={`${studio.studio_id}:${studio.authenticatedUserId}`} initialSnapshot={reviewTimer}>
@@ -82,6 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
     </div>
     </ReviewTimerProvider>
+    </AccountInterface>
     </DomainMessages>
   );
 }
