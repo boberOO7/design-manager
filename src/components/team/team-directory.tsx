@@ -17,9 +17,9 @@ export function TeamDirectory({ currentUserId, invite, isAdmin, members }: { cur
 
   return <>
     <PageHeader title={t("title")} description={t(atelier && mode === "former" ? "formerDescription" : "description")} />
-    {invite}
+    {!atelier && invite}
     <section aria-labelledby="team-directory-heading">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div data-team-toolbar className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="team-directory-heading" className="text-lg font-semibold text-[var(--ui-text)]">{t("directory")}</h2>
           <p className="text-sm text-[var(--ui-text-muted)]">{mode === "active" ? t("memberCount", { count: visible.length }) : t("formerMemberCount", { count: visible.length })}</p>
@@ -34,6 +34,7 @@ export function TeamDirectory({ currentUserId, invite, isAdmin, members }: { cur
           onValueChange={setMode}
           value={mode}
         /> : null}
+        {atelier && invite}
       </div>
       {visible.length === 0 ? <div className="rounded-2xl border border-dashed border-[var(--ui-border-strong)] bg-[var(--ui-surface-subtle)] p-8 text-center"><p className="font-medium text-[var(--ui-text)]">{mode === "active" ? t("noMembers") : t("noFormerMembers")}</p><p className="mt-1 text-sm text-[var(--ui-text-muted)]">{mode === "active" ? t("noMembersDescription") : t("noFormerMembersDescription")}</p></div> : <div data-member-directory className="grid grid-cols-1 justify-items-start gap-2 sm:grid-cols-[repeat(auto-fill,minmax(16.25rem,18.75rem))] sm:gap-4">{visible.map((member) => <TeamMemberCard avatarUrl={member.avatar_url} birthDate={member.birth_date} birthday={member.birthday} birthdayLabel={member.birthdayLabel} canEditProfile={isAdmin && member.is_active && member.id !== currentUserId} city={member.city} cityGeoNamesId={member.city_geonames_id} countryCode={member.country_code} editableJobTitle={member.editableJobTitle} fullName={member.full_name} isActive={member.is_active} isAdmin={isAdmin} jobTitle={member.jobTitle} joinedAt={member.joined_at} vacationOpeningDays={member.vacation_opening_days} vacationOpeningDate={member.vacation_opening_date} key={member.id} location={member.location} removedAt={member.removed_at} roleLabel={member.roleLabel} systemRole={member.systemRole} userId={member.id} />)}</div>}
     </section>

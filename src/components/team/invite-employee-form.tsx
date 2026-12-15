@@ -150,7 +150,7 @@ export function InviteEmployeeForm() {
         </div>
         <Button
           type="button"
-          variant={!atelier && isOpen ? "outline" : "default"}
+          variant={atelier || isOpen ? "outline" : "default"}
           className="w-full shrink-0 sm:w-auto"
           aria-haspopup={atelier ? "dialog" : undefined}
           aria-expanded={atelier ? undefined : isOpen}
