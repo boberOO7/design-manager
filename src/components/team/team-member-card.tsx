@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, CakeSlice, MapPin, X } from "lucide-react";
+import { ArrowUpRight, CakeSlice, MapPin, X, ZoomIn } from "lucide-react";
 import Link from "next/link";
 import { useState, type PointerEvent } from "react";
 import { useTranslations } from "next-intl";
@@ -71,6 +71,7 @@ export function TeamMemberCard({ avatarUrl, birthDate, birthday, birthdayLabel, 
       {isAdmin ? <StudioMemberLifecycleControls birthDate={birthDate} canEditProfile={canEditProfile} city={city} cityGeoNamesId={cityGeoNamesId} countryCode={countryCode} isFormer={!isActive} jobTitle={editableJobTitle} joinedAt={joinedAt} vacationOpeningDays={vacationOpeningDays} vacationOpeningDate={vacationOpeningDate} name={fullName} systemRole={systemRole} userId={userId} /> : null}
       {canViewAvatar ? <button aria-label={t("viewAvatar", { name: fullName })} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] focus-visible:ring-offset-2" onClick={() => setIsAvatarOpen(true)} type="button">
         <UserAvatar birthday={birthday} className="ring-4 ring-[var(--ui-surface)] transition-opacity hover:opacity-85 max-sm:size-12 max-sm:text-sm" decorative imageUrl={avatarUrl} name={fullName} size="directoryPortrait" />
+        <ZoomIn aria-hidden="true" className="member-zoom hidden" />
       </button> : <UserAvatar birthday={birthday} className="ring-4 ring-[var(--ui-surface)] max-sm:size-12 max-sm:text-sm" imageUrl={avatarUrl} name={fullName} size="directoryPortrait" />}
       <div data-member-details className="flex min-w-0 w-full flex-1 flex-col sm:pt-4">
         <h3 className={`min-w-0 text-base font-semibold leading-6 text-[var(--ui-text)] [overflow-wrap:anywhere] sm:truncate sm:text-lg ${isAdmin ? "pr-10 sm:pr-0" : ""}`}>
@@ -91,7 +92,7 @@ export function TeamMemberCard({ avatarUrl, birthDate, birthday, birthdayLabel, 
           </span>
         </div>
       </div>
-      <Dialog ariaLabel={t("avatar", { name: fullName })} className="max-w-[min(92vw,48rem)] border-0 bg-transparent shadow-none sm:h-[min(92dvh,48rem)]" closeLabel={t("closeAvatar")} hideHeader isOpen={isAvatarOpen} onRequestClose={() => setIsAvatarOpen(false)}>
+      <Dialog ariaLabel={t("avatar", { name: fullName })} className="member-photo-viewer max-w-[min(92vw,48rem)] border-0 bg-transparent shadow-none sm:h-[min(92dvh,48rem)]" closeLabel={t("closeAvatar")} hideHeader isOpen={isAvatarOpen} onRequestClose={() => setIsAvatarOpen(false)}>
         <div className="relative flex min-h-0 flex-1 items-center justify-center">
           {/* The public Storage URL is not configured for Next Image and remains covered by the existing image-error fallback. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}

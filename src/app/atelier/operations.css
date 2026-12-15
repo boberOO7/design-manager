@@ -219,7 +219,29 @@
         }
         & > button:is(:hover,[aria-expanded="true"]) { background: var(--at-surface); color: var(--at-accent); }
       }
-      & > button { position: relative; display: flex; border-radius: 26px; }
+      & > button {
+        position: relative;
+        display: flex;
+        border-radius: 26px;
+        cursor: zoom-in;
+        & > span[aria-hidden] { opacity: 1; }
+        & > .member-zoom {
+          display: block;
+          position: absolute;
+          bottom: 7px;
+          right: 7px;
+          width: 32px;
+          height: 32px;
+          padding: 7px;
+          border-radius: 50%;
+          color: white;
+          background: #000a;
+          pointer-events: none;
+          opacity: 0;
+          transition: opacity 160ms;
+        }
+        &:is(:hover,:focus-visible) > .member-zoom { opacity: 1; }
+      }
       & > [role="img"], & > button > span[aria-hidden] {
         position: relative;
         width: var(--portrait-size); height: var(--portrait-size);
@@ -231,6 +253,20 @@
         background: linear-gradient(145deg,color-mix(in srgb,currentColor 22%,var(--at-surface)),color-mix(in srgb,currentColor 7%,var(--at-surface)));
         box-shadow: 0 6px 16px #10112c18;
       }
+    }
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    &:not([data-motion="off"]) [data-member-card] > button {
+      & img { transition: transform 200ms var(--at-ease); }
+      &:is(:hover,:focus-visible) img { transform: scale(1.07); }
+    }
+  }
+  .member-photo-viewer {
+    width: fit-content;
+    height: auto;
+    & img {
+      max-width: min(92vw, 48rem, 100vw - 2rem);
+      max-height: min(92dvh, 48rem, var(--overlay-height, 100dvh) - 2rem);
     }
   }
   [data-member-menu] {
